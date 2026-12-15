@@ -1,0 +1,14 @@
+# OS / editor noise
+.DS_Store
+.vscode/
+.idea/
+
+# Pebble build output (timbus-demo.pbw at the repo root is the tracked demo bundle)
+timbus-watch/build/
+timbus-watch/.lock-waf*
+timbus-watch/.waf-*
+
+# Python caches
+__pycache__/
+*.py[cod]
+.pytest_cache/

@@ -1,0 +1,110 @@
+{
+  "_note": "Captured live 2026-12-15 from timbus.vn (HTTP). Station 157 = Dai hoc Bach Khoa - 64 Giai Phong, Hanoi.",
+  "eta_station_157": {
+    "success": true,
+    "st": true,
+    "dt": [
+      {
+        "BienKiemSoat": "29F05294",
+        "FleetCode": "03A (Về Bến xe Giáp Bát)",
+        "Fleet": "03A",
+        "PartRemained": 3197,
+        "TimeRemained": 767,
+        "Speed": 0
+      },
+      {
+        "BienKiemSoat": "29F05192",
+        "FleetCode": "32 (Về Bến xe Giáp Bát)",
+        "Fleet": "32",
+        "PartRemained": 4400,
+        "TimeRemained": 609,
+        "Speed": 0
+      },
+      {
+        "BienKiemSoat": "29B05818",
+        "FleetCode": "41 (Đi BX Giáp Bát)",
+        "Fleet": "41",
+        "PartRemained": 6241,
+        "TimeRemained": 1872,
+        "Speed": 0
+      },
+      {
+        "BienKiemSoat": "29E95744",
+        "FleetCode": "28 (Về BX Nước Ngầm)",
+        "Fleet": "28",
+        "PartRemained": 8419,
+        "TimeRemained": 865,
+        "Speed": 0
+      },
+      {
+        "BienKiemSoat": "29B41538",
+        "FleetCode": "25 (Đi Bến xe Giáp Bát)",
+        "Fleet": "25",
+        "PartRemained": 9586,
+        "TimeRemained": 1232,
+        "Speed": 0
+      }
+    ],
+    "msg": "Construct"
+  },
+  "stop_search_bach_khoa_first3": {
+    "dt": {
+      "Data": [
+        {
+          "ObjectType": 2,
+          "ObjectID": 157,
+          "Code": "",
+          "Street": "Giải Phóng",
+          "Name": " Đại học Bách Khoa - 64 Giải Phóng",
+          "PrivateName": " Đại học Bách Khoa - 64 Giải Phóng",
+          "CompanyId": 5,
+          "NameNoSign": "dai hoc bach khoa - 64 giai phong",
+          "FleetOver": "03A,08B,08BCT,21A,21B,25,28,32,41,E08",
+          "Geo": {
+            "ID": 0,
+            "Lng": 105.8412,
+            "Lat": 21.0049166666667
+          },
+          "Distance": 0,
+          "LandmarkCatalogueID": 2
+        },
+        {
+          "ObjectType": 2,
+          "ObjectID": 170,
+          "Code": "",
+          "Street": "Giải Phóng",
+          "Name": "17 Giải Phóng - ĐH Bách Khoa Hà Nội",
+          "PrivateName": "17 Giải Phóng - ĐH Bách Khoa Hà Nội",
+          "CompanyId": 5,
+          "NameNoSign": "17 giai phong - dh bach khoa ha noi",
+          "FleetOver": "21A,21B,26",
+          "Geo": {
+            "ID": 0,
+            "Lng": 105.84155,
+            "Lat": 21.0049166666667
+          },
+          "Distance": 0,
+          "LandmarkCatalogueID": 2
+        },
+        {
+          "ObjectType": 2,
+          "ObjectID": 171,
+          "Code": "",
+          "Street": "Giải Phóng",
+          "Name": "Đại Học Bách Khoa - 17 Giải Phóng",
+          "PrivateName": "Đại Học Bách Khoa - 17 Giải Phóng",
+          "CompanyId": 5,
+          "NameNoSign": "dai hoc bach khoa - 17 giai phong",
+          "FleetOver": "03A,08B,08BCT,25,28,32,41,E08",
+          "Geo": {
+            "ID": 0,
+            "Lng": 105.841519,
+            "Lat": 21.004917
+          },
+          "Distance": 0,
+          "LandmarkCatalogueID": 2
+        }
+      ]
+    }
+  }
+}

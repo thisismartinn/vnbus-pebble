@@ -1,0 +1,77 @@
+{
+  "name": "timbus-watch",
+  "author": "MakeAwesomeHappen",
+  "version": "0.1.0",
+  "keywords": [
+    "pebble-app"
+  ],
+  "private": true,
+  "dependencies": {},
+  "pebble": {
+    "displayName": "TimBus VN",
+    "uuid": "ce081029-41e5-4dae-8829-3f25b56ea747",
+    "sdkVersion": "3",
+    "enableMultiJS": true,
+    "targetPlatforms": [
+      "aplite",
+      "basalt",
+      "chalk",
+      "diorite",
+      "emery",
+      "flint",
+      "gabbro"
+    ],
+    "watchapp": {
+      "watchface": false
+    },
+    "messageKeys": [
+      "JSReady"
+    ],
+    "resources": {
+      "media": [
+        {
+          "type": "font",
+          "name": "FONT_RENAISSANCE_14",
+          "file": "fonts/renaissance_14.ttf",
+          "characterRegex": "[\\x20-\\x7E\\xA0-\\xFF]"
+        },
+        {
+          "type": "font",
+          "name": "FONT_RENAISSANCE_14_BOLD",
+          "file": "fonts/renaissance_14_bold.ttf",
+          "characterRegex": "[\\x20-\\x7E\\xA0-\\xFF]"
+        },
+        {
+          "type": "font",
+          "name": "FONT_RENAISSANCE_18",
+          "file": "fonts/renaissance_18.ttf",
+          "characterRegex": "[\\x20-\\x7E\\xA0-\\xFF]"
+        },
+        {
+          "type": "font",
+          "name": "FONT_RENAISSANCE_18_BOLD",
+          "file": "fonts/renaissance_18_bold.ttf",
+          "characterRegex": "[\\x20-\\x7E\\xA0-\\xFF]"
+        },
+        {
+          "type": "font",
+          "name": "FONT_RENAISSANCE_24_BOLD",
+          "file": "fonts/renaissance_24_bold.ttf",
+          "characterRegex": "[\\x20-\\x7E\\xA0-\\xFF]"
+        },
+        {
+          "type": "font",
+          "name": "FONT_MONTSERRAT_42_BLACK",
+          "file": "fonts/montserrat_black.ttf",
+          "characterRegex": "[0-9p]"
+        },
+        {
+          "type": "font",
+          "name": "FONT_MONTSERRAT_30_BLACK",
+          "file": "fonts/montserrat_black.ttf",
+          "characterRegex": "[0-9p]"
+        }
+      ]
+    }
+  }
+}
