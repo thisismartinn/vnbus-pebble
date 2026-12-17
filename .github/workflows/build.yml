@@ -56,16 +56,21 @@ jobs:
           if [[ "$GITHUB_REF_TYPE" != "tag" ]]; then
             TAG="v${VERSION}-build-${GITHUB_RUN_NUMBER}"
           fi
+          cat <<'EOF' > /tmp/release-notes.md
+          Automated Pebble SDK build of **HanoiBus** (.pbw) for all 7 Pebble platforms (`aplite`, `basalt`, `chalk`, `diorite`, `emery`, `flint`, `gabbro`).
+
+          ### What's included
+          - Light-mode-only UI matching `figma/HanoiBus.fig` (`asterix`, `obelix`, `getafix`)
+          - PebbleOS System Gothic typography (full native support for Pebble Vietnamese language packs)
+          - Sharp bus launcher icon & PDC Timeline Pin bus vector
+          - GPS-dynamic Saved Routes (both directions with Outbound/Inbound removal)
+          - Stock Pebble transitions, native `ActionMenu` + result screens, and animated `multi-route` collapse
+          - Auto-refresh with local watch-clock countdown & `Offline` fallback
+
+          Install `hanoibus.pbw` via the official Pebble mobile app (iOS & Android).
+          EOF
+          sed -i 's/^          //' /tmp/release-notes.md
           gh release create "$TAG" timbus-watch/build/hanoibus.pbw \
             --draft \
             --title "HanoiBus ${TAG} (Draft)" \
-            --notes "Automated Pebble SDK build of **HanoiBus** (.pbw) for all 7 Pebble platforms (\`aplite\`, \`basalt\`, \`chalk\`, \`diorite\`, \`emery\`, \`flint\`, \`gabbro\`).
-
-### What's included
-- Light-mode-only UI matching \`figma/HanoiBus.fig\` (\`asterix\`, \`obelix\`, \`getafix\`)
-- Sharp bus launcher icon & PDC Timeline Pin bus vector
-- GPS-dynamic Saved Routes (both directions with Outbound/Inbound removal)
-- Stock Pebble transitions, native \`ActionMenu\` + result screens, and animated \`multi-route\` collapse
-- Auto-refresh with local watch-clock countdown & \`Offline\` fallback
-
-Install \`hanoibus.pbw\` via the official Pebble mobile app (iOS & Android)."
+            --notes-file /tmp/release-notes.md
