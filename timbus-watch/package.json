@@ -1,14 +1,14 @@
 {
-  "name": "timbus-watch",
+  "name": "hanoibus-pebble",
   "author": "MakeAwesomeHappen",
-  "version": "0.2.0",
+  "version": "1.0.0",
   "keywords": [
     "pebble-app"
   ],
   "private": true,
   "dependencies": {},
   "pebble": {
-    "displayName": "TimBus VN",
+    "displayName": "HanoiBus",
     "uuid": "ce081029-41e5-4dae-8829-3f25b56ea747",
     "sdkVersion": "3",
     "enableMultiJS": true,
@@ -24,64 +24,66 @@
     "watchapp": {
       "watchface": false
     },
+    "manifestVersion": 2,
     "capabilities": [
-      "location"
+      "location",
+      "configurable"
+    ],
+    "usesPermissions": [
+      "Location",
+      "Internet"
     ],
     "messageKeys": [
-      "JSReady"
+      "JSReady",
+      "Cmd",
+      "Status",
+      "GpsAcc",
+      "GpsLoc",
+      "StopCount",
+      "StopIdx",
+      "StopId",
+      "StopName",
+      "StopDist",
+      "StopDir",
+      "StopNextRoute",
+      "StopNextMin",
+      "EtaStopId",
+      "EtaStopName",
+      "EtaStopDir",
+      "EtaCount",
+      "EtaIdx",
+      "EtaRoute",
+      "EtaDest",
+      "EtaSec",
+      "EtaDir",
+      "EtaOutDest",
+      "EtaInDest",
+      "PollSec",
+      "QueryRoute",
+      "QueryDirMask",
+      "PinRoute",
+      "PinStopName",
+      "PinEtaSec",
+      "ConfigAlertMin"
     ],
     "resources": {
       "media": [
         {
-          "type": "font",
-          "name": "FONT_RENAISSANCE_14",
-          "file": "fonts/renaissance_14.ttf",
-          "characterRegex": "[\\x20-\\x7E\\xA0-\\xFF\\u2014\\u2026]"
+          "type": "png",
+          "name": "MENU_ICON_BUS",
+          "file": "images/menu_icon_bus.png",
+          "menuIcon": true
+        },
+        {
+          "type": "raw",
+          "name": "BUS_PIN_PDC",
+          "file": "images/bus_pin.pdc"
         },
         {
           "type": "font",
-          "name": "FONT_RENAISSANCE_14_BOLD",
-          "file": "fonts/renaissance_14_bold.ttf",
-          "characterRegex": "[\\x20-\\x7E\\xA0-\\xFF\\u2014\\u2026]",
-          "targetPlatforms": [
-            "aplite",
-            "basalt",
-            "chalk",
-            "diorite",
-            "flint"
-          ]
-        },
-        {
-          "type": "font",
-          "name": "FONT_RENAISSANCE_18",
-          "file": "fonts/renaissance_18.ttf",
-          "characterRegex": "[\\x20-\\x7E\\xA0-\\xFF\\u2014\\u2026]",
-          "targetPlatforms": [
-            "emery",
-            "gabbro"
-          ]
-        },
-        {
-          "type": "font",
-          "name": "FONT_RENAISSANCE_18_BOLD",
-          "file": "fonts/renaissance_18_bold.ttf",
-          "characterRegex": "[\\x20-\\x7E\\xA0-\\xFF\\u2014\\u2026]"
-        },
-        {
-          "type": "font",
-          "name": "FONT_RENAISSANCE_24_BOLD",
-          "file": "fonts/renaissance_24_bold.ttf",
-          "characterRegex": "[\\x20-\\x7E\\xA0-\\xFF\\u2014\\u2026]",
-          "targetPlatforms": [
-            "emery",
-            "gabbro"
-          ]
-        },
-        {
-          "type": "font",
-          "name": "FONT_MONTSERRAT_42_BLACK",
+          "name": "FONT_MONTSERRAT_34_BLACK",
           "file": "fonts/montserrat_black.ttf",
-          "characterRegex": "[0-9p]",
+          "characterRegex": "[0-9A-Z]",
           "targetPlatforms": [
             "emery",
             "gabbro"
@@ -89,9 +91,9 @@
         },
         {
           "type": "font",
-          "name": "FONT_MONTSERRAT_30_BLACK",
+          "name": "FONT_MONTSERRAT_28_BLACK",
           "file": "fonts/montserrat_black.ttf",
-          "characterRegex": "[0-9p]",
+          "characterRegex": "[0-9A-Z]",
           "targetPlatforms": [
             "aplite",
             "basalt",

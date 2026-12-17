@@ -1,24 +1,535 @@
-// TimBus VN — PebbleKit JS stub (zero separate phone companion app).
+// =============================================================================
+// HanoiBus — PebbleKit JS (Standalone .pbw, zero separate companion app)
 // Runs inside the official Pebble mobile app (iOS & Android).
 //
-// Target Pebble App 2.0+ architecture (see ../docs/ARCHITECTURE.md):
-//   - Single standalone .pbw (no separate native iOS/Android companion app)
-//   - plugin.js + PKJS: navigator.geolocation, 5,580-stop localStorage cache,
-//     adaptive fetch() to the ~30-line HTTPS proxy -> timbus.vn, Local Timeline
-//     Pins (Pebble.insertTimelinePin), Watchface Complications source, and
-//     built-in weather/location sunrise/sunset for Auto Dark Mode.
-//   - Bundled config.html ("configPage" in package.json) with live
-//     Pebble.sendMessage() Vietnamese stop search (replaces legacy Clay).
-//   - AppGlance is updated in C on the watch via app_glance_reload() because
-//     Pebble.appGlanceReload() in PKJS is unsupported in Pebble App 2.0+.
-Pebble.addEventListener('ready', function () {
+// Features:
+//   - GPS nearest-stops discovery over cached 5,580 Hanoi TimBus stops
+//   - GPS-dynamic Saved Routes resolution (Outbound = Tuyen di, Inbound = Tuyen ve)
+//   - Live TimBus partremained ETAs via HTTPS proxy (with demo fallback)
+//   - Local Timeline Pin 2m reminders using bundled bus_pin.pdc icon
+//   - Settings page (config.html) for proxy URL, demo mode, and alert lead time
+// =============================================================================
+
+var HANOI_BOUNDS = { minLat: 20.53, maxLat: 21.40, minLng: 105.28, maxLng: 106.05 };
+var CACHE_KEY_STOPS = 'hb_stops_v1';
+var CACHE_KEY_CFG   = 'hb_cfg_v1';
+var STOPS_TTL_MS    = 24 * 60 * 60 * 1000; // 24 hours
+
+// Default configuration (can be overridden in Pebble App settings page)
+var cfg = {
+  proxyUrl: '',        // e.g. https://hanoibus-proxy.<your-subdomain>.workers.dev
+  demoMode: true,      // auto-fallback when proxyUrl is unset
+  alertMin: 2
+};
+
+// Built-in Hanoi Bach Khoa / Giai Phong demo dataset for offline/emulator testing
+var DEMO_STOPS = [
+  { id: 157, name: '64 Giai Phong',  dist: 60,  dir: 0, lat: 21.00492, lng: 105.84120, nextRoute: '32',  nextMin: 5,  routes: ['03A','08B','08BCT','21A','25','28','32','41','E08'] },
+  { id: 170, name: '17 Giai Phong',  dist: 85,  dir: 1, lat: 21.00492, lng: 105.84155, nextRoute: '21A', nextMin: 9,  routes: ['21A','21B','26'] },
+  { id: 171, name: 'Ta Quang Buu',   dist: 190, dir: 0, lat: 21.00380, lng: 105.84510, nextRoute: '32',  nextMin: 10, routes: ['03A','08B','08BCT','25','28','32','41'] },
+  { id: 185, name: 'Phuong Mai',     dist: 310, dir: 0, lat: 21.00120, lng: 105.84110, nextRoute: '107', nextMin: 12, routes: ['107','32','28'] }
+];
+
+var DEMO_ETAS = {
+  157: [
+    { route: '32',    dest: 'Giáp Bát',     sec: 600,  dir: 2, outDest: 'Nhổn',     inDest: 'Giáp Bát' },
+    { route: '32',    dest: 'Gia Lâm',      sec: 1080, dir: 1, outDest: 'Nhổn',     inDest: 'Giáp Bát' },
+    { route: '03A',   dest: 'Giáp Bát',     sec: 780,  dir: 2, outDest: 'Gia Lâm',  inDest: 'Giáp Bát' },
+    { route: '28',    dest: 'Nước Ngầm',    sec: 865,  dir: 2, outDest: 'ĐH Mỏ',    inDest: 'Nước Ngầm' },
+    { route: '08BCT', dest: 'Đông Mỹ',      sec: 1440, dir: 1, outDest: 'Đông Mỹ',  inDest: 'Long Biên' }
+  ],
+  170: [
+    { route: '21A',   dest: 'Yên Nghĩa',    sec: 540,  dir: 1, outDest: 'Yên Nghĩa', inDest: 'Giáp Bát' },
+    { route: '26',    dest: 'SVĐ Quốc gia', sec: 960,  dir: 1, outDest: 'SVĐ Quốc gia', inDest: 'Mai Động' }
+  ],
+  171: [
+    { route: '32',    dest: 'Nhổn',         sec: 480,  dir: 1, outDest: 'Nhổn',     inDest: 'Giáp Bát' },
+    { route: '03A',   dest: 'Gia Lâm',      sec: 840,  dir: 1, outDest: 'Gia Lâm',  inDest: 'Giáp Bát' }
+  ],
+  185: [
+    { route: '107',   dest: 'Hoà Lạc',      sec: 720,  dir: 1, outDest: 'Hoà Lạc',  inDest: 'Kim Mã' },
+    { route: '32',    dest: 'Giáp Bát',     sec: 900,  dir: 2, outDest: 'Nhổn',     inDest: 'Giáp Bát' }
+  ]
+};
+
+function loadConfig() {
+  try {
+    var raw = localStorage.getItem(CACHE_KEY_CFG);
+    if (raw) {
+      var parsed = JSON.parse(raw);
+      if (typeof parsed.proxyUrl === 'string') cfg.proxyUrl = parsed.proxyUrl.replace(/\/+$/, '');
+      if (typeof parsed.demoMode === 'boolean') cfg.demoMode = parsed.demoMode;
+      if (typeof parsed.alertMin === 'number') cfg.alertMin = parsed.alertMin;
+    }
+  } catch (e) {}
+}
+
+function saveConfig() {
+  try { localStorage.setItem(CACHE_KEY_CFG, JSON.stringify(cfg)); } catch (e) {}
+}
+
+// Sequential AppMessage queue (prevents Pebble outbox collisions)
+var msgQueue = [];
+var msgBusy = false;
+
+function enqueueMessage(dict) {
+  msgQueue.push(dict);
+  if (!msgBusy) pumpQueue();
+}
+
+function pumpQueue() {
+  if (msgQueue.length === 0) {
+    msgBusy = false;
+    return;
+  }
+  msgBusy = true;
+  var next = msgQueue.shift();
   Pebble.sendAppMessage(
-    { JSReady: 1 },
-    function () { console.log('JSReady sent'); },
-    function (e) { console.log('JSReady failed: ' + JSON.stringify(e)); }
+    next,
+    function () { pumpQueue(); },
+    function (err) {
+      console.log('AppMessage send failed: ' + JSON.stringify(err));
+      pumpQueue();
+    }
   );
+}
+
+function haversineMeters(lat1, lon1, lat2, lon2) {
+  var R = 6371000;
+  var dLat = (lat2 - lat1) * Math.PI / 180;
+  var dLon = (lon2 - lon1) * Math.PI / 180;
+  var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+          Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+          Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+}
+
+function inHanoi(lat, lng) {
+  return lat >= HANOI_BOUNDS.minLat && lat <= HANOI_BOUNDS.maxLat &&
+         lng >= HANOI_BOUNDS.minLng && lng <= HANOI_BOUNDS.maxLng;
+}
+
+// Parse TimBus FleetCode e.g. "32 (Về Bến xe Giáp Bát)" -> { dir: 2, dest: "Giáp Bát" }
+function parseFleetCode(fleetCode) {
+  var dir = 1; // Outbound (Đi)
+  var dest = '';
+  if (!fleetCode) return { dir: dir, dest: dest };
+  var m = fleetCode.match(/\(([^)]+)\)/);
+  if (m && m[1]) {
+    var inner = m[1].trim();
+    if (/^Về\s/i.test(inner)) {
+      dir = 2; // Inbound (Về)
+      inner = inner.replace(/^Về\s+/i, '');
+    } else if (/^Đi\s/i.test(inner)) {
+      dir = 1;
+      inner = inner.replace(/^Đi\s+/i, '');
+    }
+    dest = inner.replace(/^Bến xe\s+/i, '').replace(/^BX\s+/i, '').trim();
+  }
+  return { dir: dir, dest: dest || fleetCode };
+}
+
+function shortenStopName(name) {
+  if (!name) return '';
+  var s = name.trim();
+  // Prefer street number portion after " - " when overly long for watch top bar
+  if (s.length > 22 && s.indexOf(' - ') !== -1) {
+    var parts = s.split(' - ');
+    s = parts[parts.length - 1].trim();
+  }
+  return s.slice(0, 28);
+}
+
+function httpGetJson(url, cb) {
+  var xhr = new XMLHttpRequest();
+  xhr.open('GET', url, true);
+  xhr.timeout = 8000;
+  xhr.onload = function () {
+    if (xhr.status >= 200 && xhr.status < 300) {
+      try {
+        cb(null, JSON.parse(xhr.responseText));
+      } catch (e) {
+        cb(e);
+      }
+    } else {
+      cb(new Error('HTTP ' + xhr.status));
+    }
+  };
+  xhr.onerror = function () { cb(new Error('Network error')); };
+  xhr.ontimeout = function () { cb(new Error('Timeout')); };
+  xhr.send();
+}
+
+function fetchAllStops(cb) {
+  try {
+    var cached = localStorage.getItem(CACHE_KEY_STOPS);
+    if (cached) {
+      var obj = JSON.parse(cached);
+      if (obj && obj.ts && (Date.now() - obj.ts) < STOPS_TTL_MS && obj.stops && obj.stops.length > 100) {
+        cb(null, obj.stops);
+        return;
+      }
+    }
+  } catch (e) {}
+
+  if (!cfg.proxyUrl) {
+    cb(null, null);
+    return;
+  }
+
+  httpGetJson(cfg.proxyUrl + '/stops', function (err, data) {
+    if (err || !data || !data.stops) {
+      cb(err || new Error('Bad stops payload'));
+      return;
+    }
+    try {
+      localStorage.setItem(CACHE_KEY_STOPS, JSON.stringify({ ts: Date.now(), stops: data.stops }));
+    } catch (e) {}
+    cb(null, data.stops);
+  });
+}
+
+function fetchStopEtasLive(stationId, cb) {
+  if (!cfg.proxyUrl) {
+    var demo = DEMO_ETAS[stationId] || DEMO_ETAS[157];
+    cb(null, demo);
+    return;
+  }
+  httpGetJson(cfg.proxyUrl + '/eta?stationId=' + encodeURIComponent(stationId), function (err, data) {
+    if (err || !data || !data.dt) {
+      cb(err || new Error('Bad ETA payload'));
+      return;
+    }
+    var list = [];
+    for (var i = 0; i < data.dt.length; i++) {
+      var row = data.dt[i];
+      var sec = parseInt(row.TimeRemained, 10);
+      if (isNaN(sec) || sec < 0) continue;
+      var parsed = parseFleetCode(row.FleetCode);
+      list.push({
+        route: String(row.Fleet || '').trim(),
+        dest: parsed.dest,
+        sec: sec,
+        dir: parsed.dir,
+        outDest: parsed.dir === 1 ? parsed.dest : '',
+        inDest:  parsed.dir === 2 ? parsed.dest : ''
+      });
+    }
+    list.sort(function (a, b) { return a.sec - b.sec; });
+    cb(null, list);
+  });
+}
+
+function sendStopsToWatch(stops, gpsLoc, gpsAcc) {
+  var count = Math.min(stops.length, 10);
+  if (count === 0) {
+    enqueueMessage({ Status: 3 }); // Not available (outside Hanoi)
+    return;
+  }
+  for (var i = 0; i < count; i++) {
+    var s = stops[i];
+    var msg = {
+      Status: 0,
+      StopCount: count,
+      StopIdx: i,
+      StopId: s.id,
+      StopName: s.name,
+      StopDist: s.dist,
+      StopDir: s.dir || 0,
+      StopNextRoute: s.nextRoute || '',
+      StopNextMin: (typeof s.nextMin === 'number') ? s.nextMin : -1
+    };
+    if (i === 0) {
+      msg.GpsLoc = gpsLoc || s.name;
+      msg.GpsAcc = gpsAcc || 8;
+    }
+    enqueueMessage(msg);
+  }
+}
+
+function sendEtasToWatch(stopId, stopName, stopDir, etas) {
+  var count = Math.min(etas.length, 8);
+  var pollSec = (count > 0 && etas[0].sec <= 180) ? 15 : 30;
+  if (count === 0) {
+    enqueueMessage({
+      Status: 0,
+      EtaStopId: stopId,
+      EtaStopName: stopName,
+      EtaStopDir: stopDir || 0,
+      EtaCount: 0,
+      PollSec: 30
+    });
+    return;
+  }
+  for (var i = 0; i < count; i++) {
+    var b = etas[i];
+    enqueueMessage({
+      Status: 0,
+      EtaStopId: stopId,
+      EtaStopName: stopName,
+      EtaStopDir: stopDir || 0,
+      EtaCount: count,
+      EtaIdx: i,
+      EtaRoute: b.route,
+      EtaDest: b.dest,
+      EtaSec: b.sec,
+      EtaDir: b.dir || 1,
+      EtaOutDest: b.outDest || '',
+      EtaInDest: b.inDest || '',
+      PollSec: pollSec
+    });
+  }
+}
+
+function handleFindStops() {
+  if (!cfg.proxyUrl && cfg.demoMode) {
+    sendStopsToWatch(DEMO_STOPS, '64 Giai Phong', 8);
+    return;
+  }
+  navigator.geolocation.getCurrentPosition(
+    function (pos) {
+      var lat = pos.coords.latitude;
+      var lng = pos.coords.longitude;
+      var acc = Math.round(pos.coords.accuracy || 10);
+      if (!inHanoi(lat, lng)) {
+        if (cfg.demoMode) {
+          sendStopsToWatch(DEMO_STOPS, '64 Giai Phong', acc);
+        } else {
+          enqueueMessage({ Status: 3 }); // Not available
+        }
+        return;
+      }
+      fetchAllStops(function (err, catalog) {
+        if (err || !catalog) {
+          enqueueMessage({ Status: 1 }); // Offline
+          return;
+        }
+        var ranked = [];
+        for (var i = 0; i < catalog.length; i++) {
+          var st = catalog[i];
+          var d = haversineMeters(lat, lng, st.lat, st.lng);
+          if (d <= 1500) {
+            ranked.push({
+              id: st.id,
+              name: shortenStopName(st.name),
+              dist: d,
+              dir: (i % 2),
+              routes: st.routes || [],
+              nextRoute: (st.routes && st.routes.length) ? st.routes[0] : '',
+              nextMin: -1
+            });
+          }
+        }
+        ranked.sort(function (a, b) { return a.dist - b.dist; });
+        var top = ranked.slice(0, 10);
+        if (top.length === 0) {
+          enqueueMessage({ Status: 3 });
+          return;
+        }
+        // Pre-fetch soonest bus for top stop so row 0 shows "60 m · (32) in 5m"
+        fetchStopEtasLive(top[0].id, function (_e, etas) {
+          if (etas && etas.length > 0) {
+            top[0].nextRoute = etas[0].route;
+            top[0].nextMin = Math.max(1, Math.round(etas[0].sec / 60));
+          }
+          sendStopsToWatch(top, top[0].name, acc);
+        });
+      });
+    },
+    function () {
+      if (cfg.demoMode && !cfg.proxyUrl) {
+        sendStopsToWatch(DEMO_STOPS, '64 Giai Phong', 8);
+      } else {
+        enqueueMessage({ Status: 2 }); // Location off
+      }
+    },
+    { timeout: 10000, maximumAge: 30000, enableHighAccuracy: true }
+  );
+}
+
+// GPS-dynamic resolution for Saved Routes: find closest stop serving `route`
+function handleFindSavedRoute(route, dirMask) {
+  if (!cfg.proxyUrl && cfg.demoMode) {
+    var best = DEMO_STOPS[0];
+    for (var i = 0; i < DEMO_STOPS.length; i++) {
+      if (DEMO_STOPS[i].routes.indexOf(route) !== -1) {
+        best = DEMO_STOPS[i];
+        break;
+      }
+    }
+    var etas = (DEMO_ETAS[best.id] || DEMO_ETAS[157]).filter(function (e) {
+      if (e.route !== route) return true;
+      return (e.dir & dirMask) !== 0;
+    });
+    sendEtasToWatch(best.id, best.name, best.dir, etas);
+    return;
+  }
+
+  navigator.geolocation.getCurrentPosition(
+    function (pos) {
+      var lat = pos.coords.latitude;
+      var lng = pos.coords.longitude;
+      if (!inHanoi(lat, lng)) {
+        enqueueMessage({ Status: 3 });
+        return;
+      }
+      fetchAllStops(function (err, catalog) {
+        if (err || !catalog) {
+          enqueueMessage({ Status: 1 });
+          return;
+        }
+        var candidates = [];
+        for (var i = 0; i < catalog.length; i++) {
+          var st = catalog[i];
+          if (st.routes && st.routes.indexOf(route) !== -1) {
+            candidates.push({
+              id: st.id,
+              name: shortenStopName(st.name),
+              dist: haversineMeters(lat, lng, st.lat, st.lng),
+              dir: 0
+            });
+          }
+        }
+        candidates.sort(function (a, b) { return a.dist - b.dist; });
+        if (candidates.length === 0) {
+          enqueueMessage({ Status: 4 }); // No bus
+          return;
+        }
+        var chosen = candidates[0];
+        fetchStopEtasLive(chosen.id, function (etaErr, etas) {
+          if (etaErr) {
+            enqueueMessage({ Status: 1 });
+            return;
+          }
+          var filtered = etas.filter(function (e) {
+            if (e.route !== route) return true;
+            return (e.dir & dirMask) !== 0;
+          });
+          sendEtasToWatch(chosen.id, chosen.name, chosen.dir, filtered);
+        });
+      });
+    },
+    function () {
+      enqueueMessage({ Status: 2 }); // Location off
+    },
+    { timeout: 10000, maximumAge: 30000, enableHighAccuracy: true }
+  );
+}
+
+function handleFetchStopEta(stopId) {
+  var stopName = '';
+  var stopDir = 0;
+  for (var i = 0; i < DEMO_STOPS.length; i++) {
+    if (DEMO_STOPS[i].id === stopId) {
+      stopName = DEMO_STOPS[i].name;
+      stopDir = DEMO_STOPS[i].dir;
+      break;
+    }
+  }
+  fetchStopEtasLive(stopId, function (err, etas) {
+    if (err) {
+      enqueueMessage({ Status: 1 }); // Offline
+      return;
+    }
+    sendEtasToWatch(stopId, stopName, stopDir, etas);
+  });
+}
+
+// Local Timeline Pin reminder (Pebble App 2.0+, zero cloud server, includes bundled bus icon)
+function handleScheduleTimelinePin(route, stopName, etaSec) {
+  if (typeof Pebble.insertTimelinePin !== 'function') return;
+  var arrivalMs = Date.now() + etaSec * 1000;
+  var reminderTime = new Date(Math.max(Date.now() + 15000, arrivalMs - cfg.alertMin * 60 * 1000));
+  var pin = {
+    id: 'hanoibus-' + route,
+    time: new Date(arrivalMs).toISOString(),
+    layout: {
+      type: 'genericPin',
+      title: 'Bus ' + route + ' arriving',
+      subtitle: stopName,
+      body: 'HanoiBus live reminder for route ' + route + ' at ' + stopName + '.',
+      tinyIcon: 'app://images/BUS_PIN_PDC',
+      largeIcon: 'app://images/BUS_PIN_PDC',
+      backgroundColor: '#0055AA'
+    },
+    reminders: [
+      {
+        time: reminderTime.toISOString(),
+        layout: {
+          type: 'genericReminder',
+          title: 'Bus ' + route + ' in ' + cfg.alertMin + 'm',
+          locationName: stopName,
+          tinyIcon: 'app://images/BUS_PIN_PDC'
+        }
+      }
+    ]
+  };
+  try {
+    Pebble.insertTimelinePin(pin, function () {
+      console.log('Inserted local Timeline pin for bus ' + route);
+    }, function (e) {
+      console.log('Local Timeline pin skipped: ' + JSON.stringify(e));
+    });
+  } catch (e) {}
+}
+
+Pebble.addEventListener('ready', function () {
+  loadConfig();
+  enqueueMessage({ JSReady: 1, ConfigAlertMin: cfg.alertMin });
 });
 
 Pebble.addEventListener('appmessage', function (e) {
-  console.log('appmessage: ' + JSON.stringify(e.payload));
+  var p = e.payload || {};
+  var cmd = p.Cmd;
+  if (cmd === 1) {
+    handleFindStops();
+  } else if (cmd === 2 || cmd === 4) {
+    handleFetchStopEta(p.StopId || 157);
+  } else if (cmd === 3) {
+    handleFindSavedRoute(p.QueryRoute || '32', p.QueryDirMask || 3);
+  } else if (cmd === 5) {
+    handleScheduleTimelinePin(p.PinRoute || '32', p.PinStopName || 'Hanoi', p.PinEtaSec || 300);
+  }
+});
+
+// Settings page (bundled data-URI config.html so zero external hosting is needed)
+Pebble.addEventListener('showConfiguration', function () {
+  var state = encodeURIComponent(JSON.stringify(cfg));
+  var html = '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<title>HanoiBus Settings</title>' +
+    '<style>body{font-family:-apple-system,sans-serif;margin:0;padding:20px;background:#f5f5f5;color:#111}' +
+    '.card{background:#fff;border:1px solid #ddd;padding:16px;margin-bottom:14px}' +
+    'h1{margin:0 0 6px;font-size:20px}label{display:block;font-weight:600;font-size:13px;margin:12px 0 4px}' +
+    'input[type=url],input[type=number]{width:100%;box-sizing:border-box;padding:10px;border:1px solid #bbb;font-size:14px}' +
+    'button{width:100%;padding:12px;background:#0055AA;color:#fff;border:none;font-size:15px;font-weight:700;cursor:pointer}' +
+    '.hint{font-size:12px;color:#555;margin-top:4px}</style></head><body>' +
+    '<div class="card"><h1>HanoiBus</h1><div class="hint">Live Hanoi bus ETAs for Pebble. Light-mode only.</div></div>' +
+    '<div class="card"><label>HTTPS TimBus Proxy URL</label>' +
+    '<input id="proxy" type="url" placeholder="https://hanoibus-proxy.yourname.workers.dev">' +
+    '<div class="hint">Deploy proxy/worker.js on Cloudflare Workers (free tier). Leave blank to use built-in Hanoi demo data.</div>' +
+    '<label>Arrival alert lead time (minutes)</label>' +
+    '<input id="alertMin" type="number" min="1" max="10" value="2">' +
+    '<label><input id="demo" type="checkbox"> Allow built-in Hanoi demo fallback</label></div>' +
+    '<button id="save">Save Settings</button>' +
+    '<script>var c=JSON.parse(decodeURIComponent("' + state + '"));' +
+    'document.getElementById("proxy").value=c.proxyUrl||"";' +
+    'document.getElementById("alertMin").value=c.alertMin||2;' +
+    'document.getElementById("demo").checked=c.demoMode!==false;' +
+    'document.getElementById("save").onclick=function(){var out={proxyUrl:document.getElementById("proxy").value.trim(),alertMin:parseInt(document.getElementById("alertMin").value,10)||2,demoMode:document.getElementById("demo").checked};' +
+    'document.location="pebblejs://close#"+encodeURIComponent(JSON.stringify(out));};</script></body></html>';
+  Pebble.openURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
+});
+
+Pebble.addEventListener('webviewclosed', function (e) {
+  if (!e || !e.response) return;
+  try {
+    var next = JSON.parse(decodeURIComponent(e.response));
+    if (typeof next.proxyUrl === 'string') cfg.proxyUrl = next.proxyUrl.replace(/\/+$/, '');
+    if (typeof next.demoMode === 'boolean') cfg.demoMode = next.demoMode;
+    if (typeof next.alertMin === 'number') cfg.alertMin = Math.max(1, Math.min(10, next.alertMin));
+    saveConfig();
+    enqueueMessage({ ConfigAlertMin: cfg.alertMin });
+  } catch (err) {
+    console.log('Config parse error: ' + err);
+  }
 });

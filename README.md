@@ -1,56 +1,78 @@
-# vnbus-pebble (TimBus VN)
+# HanoiBus (`vnbus-pebble`)
 
-Hanoi bus departures on PebbleOS: **single standalone `.pbw` inside the official Pebble mobile app (zero separate iOS/Android companion app)**. GPS/saved stops → name-first bay choice → 3-zone countdown hero → subtle wrist haptics, powered by live TimBus/Transerco data.
+**Hanoi bus arrivals on PebbleOS** — a single standalone `.pbw` inside the official Pebble mobile app (iOS & Android, zero separate companion app).
 
-Prototype status: the C watchapp in [`timbus-watch/`](timbus-watch/) is updated for all 7 Pebble platforms (`aplite`, `basalt`, `chalk`, `diorite`, `emery`, `flint`, `gabbro`) with hardcoded data captured live from TimBus on 15 Dec 2026, C `AppGlance` support, and a PKJS heartbeat stub. Real GPS, `plugin.js` Complications / Local Pins, bundled `config.html`, and the ~30-line HTTPS proxy are designed in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Light-mode-only design faithful to [`figma/HanoiBus.fig`](figma/HanoiBus.fig), built with PebbleOS System Gothic fonts (so Pebble Vietnamese language packs work natively across all screens), zero rounded rectangular chrome, sharp bus launcher & Timeline Pin icons, GPS-dynamic Saved Routes, native Pebble `ActionMenu`, and smooth stock animations across all 7 Pebble platforms (`flint`, `emery`, `gabbro`, `aplite`, `basalt`, `chalk`, `diorite`).
 
-![Figma all-platform sheet](figma/preview-sheet.png)
+![HanoiBus real Pebble QEMU emulator screenshots](screenshots/emulator/hanoibus-emulator-sheet.png)
 
-## Quickstart
+## Features & App Flow
+
+- **Smart Boot Routing:**
+  - `0` saved routes → opens straight into **Finding bus stops nearby** (`/find`) → **Bus stops**.
+  - `≥ 1` saved routes → opens straight into **Saved routes** (first saved route focused; Row 0 `Find nearby...` jumps to `/find`).
+- **Route-Only Saving (Both Directions, GPS-Dynamic):**
+  - Saving a route stores **both directions** (*Tuyến đi* = **Outbound**, *Tuyến về* = **Inbound**) in watch flash.
+  - Selecting a saved route checks GPS and jumps straight to the closest bay serving your active direction(s).
+  - Long-press `SELECT` on a saved route (or `SELECT` on the tracker) to open the native Pebble `ActionMenu` and remove either direction (`Remove Outbound (<dest>)`, `Remove Inbound (<dest>)`, or `Remove route <X>`).
+- **Live Tracker & Stock Pebble Animations:**
+  - `DOWN` / `UP` smoothly collapses the hero (`200ms` ease-out) to browse **Next up** routes and promotes any selected bus to the hero on `SELECT`.
+  - `SELECT` on **Upcoming** opens the native `ActionMenu` (`Refresh now`, `Pin (<route>)`, `Save this route` / direction removals) with stock `Pinned` and `Saved` confirmation screens.
+  - Auto-refreshes in the background while counting down locally off the watch clock (`in 5m → 4m → 3m`), dropping cleanly to `Offline` if Bluetooth disconnects or polling fails for `> 2 min`.
+  - **Pin to Timeline** inserts a Local Timeline Pin with the bundled sharp vector bus icon (`BUS_PIN_PDC`), plus `AppGlance` updates on exit.
+
+## Quickstart (Build & Emulator)
 
 ```bash
 cd timbus-watch
-pebble build                                   # all 7 platforms -> build/timbus-watch.pbw
-pebble install --emulator emery --pypkjs build/timbus-watch.pbw
-pebble emu-button --emulator emery click select   # STOPS -> BUS -> STALE -> ARRIVED -> NO-LIVE -> END
-pebble screenshot --emulator emery shot.png
+pebble build                                   # builds all 7 platforms -> build/timbus-watch.pbw
+pebble install --emulator flint                # Asterix (144x168 B&W)
+pebble install --emulator emery                # Obelix  (200x228 Colour)
+pebble install --emulator gabbro               # Getafix (260x260 Round Colour)
 ```
 
-Full emulator & sideload guide: [timbus-watch/DEMO.md](timbus-watch/DEMO.md).
+### Button Map
 
-**Buttons (demo):** Opens straight on `STOPS` · `UP`/`DOWN` browse stops or buses (stays active even when pinned) · `SELECT` opens stop / cycles BUS demo states (production: Force Refresh) · `Long-SELECT` pins/unpins "my bus" route (persisted in flash) · `Long-DOWN` toggles Light/Dark · `BACK` goes back / exits cleanly on `STOPS`.
+| Screen | `UP` / `DOWN` | `SELECT` | `Long-SELECT` | `BACK` |
+|---|---|---|---|---|
+| **Saved routes** | Browse `Find nearby...` & saved routes | Locate closest bay (or jump to `/find`) | Remove Outbound / Inbound / Route (`ActionMenu`) | Exit |
+| **Bus stops** | Browse nearby stops | Open live tracker | — | Back / Exit |
+| **Upcoming** | Collapse hero & scroll `Next up` | Open `ActionMenu` (or promote focused `Next up` bus) | — | Back |
+| **Offline / Error** | — | Open `ActionMenu` (`Retry` / `Saved routes`) | — | Back |
 
-## Design & 2026 PebbleOS architecture in one paragraph
+## Live TimBus API Proxy (No Live Computer Needed)
 
-**Zero rounded corners on screen:** rectangular displays, route chips, inverted stale badges (`[Cũ 2p]`), pagination pips, dividers, and the thick-stroke bus icon all use sharp 90° (`GCornerNone`) geometry. Steel blue `#0055AA` (`GColorCobaltBlue`, 7.3:1 with white) marks the brand canvas & selected row; `#55AAFF` (`GColorPictonBlue`, ~8.5:1 on black) is the dark accent; 1-bit B&W and dark screens draw a 2 px zone divider at `S_bandY`. Text is **Renaissance** (`14/18/24`, filtered per platform in `package.json` for Aplite's 24 KB RAM); hero minutes are **Montserrat Black** (`42`/`30`). Direction is a right chevron `▸` toward the terminus (`[32] ▸ Giáp Bát`). On **Pebble Mobile App 2.0+** & **PebbleOS v4.48+**, everything ships in one `.pbw`: watch C binary + C `AppGlance` (`{time_until}`), `plugin.js` (Watchface Complications, Local Timeline Pins, auto sunrise/sunset theme), and bundled `config.html` (`configPage`, replacing legacy Clay).
+Hanoi's official `timbus.vn` endpoint only serves plain HTTP, while iOS / Pebble Mobile App 2.0+ requires HTTPS. You **do not** need a home server or live computer — deploy [`proxy/worker.js`](proxy/worker.js) once to **Cloudflare Workers' free serverless tier** (100,000 requests/day free, 24/7):
 
-## Repo map
+```bash
+cd proxy
+npx wrangler deploy
+```
+
+Then either:
+- Paste your `https://hanoibus-proxy.<your-subdomain>.workers.dev` URL into the **HanoiBus Settings** page inside the Pebble app, **or**
+- Set `proxyUrl` in [`timbus-watch/src/pkjs/index.js`](timbus-watch/src/pkjs/index.js) and rebuild so it is bundled directly inside `hanoibus.pbw` for all users with zero setup.
+
+Without a proxy URL configured, HanoiBus runs cleanly with its built-in Hanoi (Bách Khoa / Giải Phóng) demo dataset for instant emulator & offline testing.
+
+## CI & Draft Releases
+
+Every push to `build` or `main` (or `v*` tag) runs [`.github/workflows/build.yml`](.github/workflows/build.yml):
+1. Installs `pebble-tool` and the latest Pebble SDK on Ubuntu 24.04.
+2. Runs `pebble build` across all 7 platforms.
+3. Uploads `hanoibus.pbw` as a build artifact and publishes a **Draft GitHub Release** ready to install on real hardware.
+
+## Repo Map
 
 | Path | What |
 |---|---|
-| `timbus-watch/` | C watchapp + PKJS stub; builds for `aplite`, `basalt`, `chalk`, `diorite`, `emery`, `flint`, `gabbro` |
-| `timbus-watch/DEMO.md` | Build, emulator, sideload instructions, and button map |
-| `figma/` | Figma-ready layered SVGs at 1:1 Pebble pixel sizes (20 screens, zero rounded corners) + `generate_svg.py` |
-| `mockup.html` | Interactive browser watch mockup synced 1:1 with `timbus-watch.c` & `figma/` |
-| `docs/sitemap-and-flows.html` | Interactive Sitemap, 7 Hanoi Commuter Task Flows, Vision & 2026 API Spec |
-| `fonts/` | Renaissance + Montserrat Black sources and licences |
-| `data/timbus-live-sample.json` | Raw TimBus payloads captured 15 Dec 2026 |
-| `screenshots-native/`, `screenshots/` | Native emulator captures and historical mockup renders |
-| `review/` | UI-review renderer + long-name stress-test captures |
-| `FEASIBILITY.md` | Original live TimBus probe, contrast analysis, and 2026 SDK addendum |
-| `UI-REVIEW.md` | UI audit, P0/P1 fixes (resolved & remaining), state matrix, and test plan |
-
-## Docs
-
-- [docs/PHILOSOPHY.md](docs/PHILOSOPHY.md) — wrist-first vision, Pebble principles, and non-goals
-- [docs/TASKFLOW.md](docs/TASKFLOW.md) — 7 Hanoi commuter task flows, button & haptic grammar, state matrix
-- [docs/DESIGN.md](docs/DESIGN.md) — sharp 90° geometry, exact 64-colour palette, typography, round chord insets
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — single-`.pbw` Pebble App 2.0+ stack (`plugin.js`, bundled `config.html`, C `AppGlance`, Local Pins, HTTPS proxy)
-- [docs/REFERENCES.md](docs/REFERENCES.md) — official 2026 RePebble guides and upstream sources
-- [docs/sitemap-and-flows.html](docs/sitemap-and-flows.html) — interactive visual sitemap & commuter task-flow explorer
+| [`timbus-watch/`](timbus-watch/) | Modular C watchapp (`hanoibus.h`, `main.c`, `storage.c`, `ui_draw.c`, `comm.c`, `windows_start.c`, `window_tracker.c`), PKJS (`src/pkjs/index.js`), bus launcher icon & PDC pin icon |
+| [`proxy/`](proxy/) | Serverless Cloudflare Worker HTTPS→HTTP proxy for `timbus.vn` (`worker.js`, `wrangler.toml`) |
+| [`.github/workflows/build.yml`](.github/workflows/build.yml) | GitHub Actions CI building `hanoibus.pbw` and publishing Draft Releases |
+| [`screenshots/emulator/`](screenshots/emulator/) | Real Pebble QEMU emulator captures on `flint`, `emery`, and `gabbro` |
+| [`figma/HanoiBus.fig`](figma/HanoiBus.fig) | Finalized Figma source file for `asterix`, `obelix`, and `getafix` |
+| [`docs/`](docs/) | Architecture, design tokens, task flows, and interactive sitemap |
 
 ## Licence
 
-Code and docs: MIT (see `LICENSE`). Fonts keep their own licences
-(Renaissance: WTFPL/CC0 dual; Montserrat: SIL OFL 1.1 — files in `fonts/`).
-TimBus data remains Transerco's; this is an independent prototype.
+Code and docs: MIT (see [`LICENSE`](LICENSE)). Fonts keep their own licences (Montserrat: SIL OFL 1.1; system text uses PebbleOS built-in Gothic). TimBus data remains Transerco's; this is an independent community app.

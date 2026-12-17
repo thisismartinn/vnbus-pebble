@@ -1,0 +1,198 @@
+#pragma once
+#include <pebble.h>
+
+// =============================================================================
+// HanoiBus — Shared Types, Constants, Layout & Module Prototypes
+// Light-mode-only design across all 7 Pebble platforms (asterix, obelix,
+// getafix, aplite, basalt, chalk, diorite).
+// =============================================================================
+
+#define HB_MAX_SAVED_ROUTES 8
+#define HB_MAX_STOPS        12
+#define HB_MAX_ETAS         10
+
+// Direction bitmask for saved routes (Tuyen di = Outbound, Tuyen ve = Inbound)
+#define HB_DIR_OUTBOUND     0x01
+#define HB_DIR_INBOUND      0x02
+#define HB_DIR_BOTH         (HB_DIR_OUTBOUND | HB_DIR_INBOUND)
+
+// Persistent storage keys
+#define HB_PERSIST_SAVED_COUNT  10
+#define HB_PERSIST_SAVED_BASE   20   // 20..27 (one SavedRoute per key)
+#define HB_PERSIST_ALERT_MIN    40
+#define HB_PERSIST_VERSION      99
+#define HB_SCHEMA_VER           2
+
+// AppMessage command IDs (Watch -> Phone)
+enum {
+  HB_CMD_FIND_STOPS     = 1,
+  HB_CMD_FETCH_STOP_ETA = 2,
+  HB_CMD_FIND_ROUTE     = 3,
+  HB_CMD_FORCE_REFRESH  = 4,
+  HB_CMD_TIMELINE_PIN   = 5
+};
+
+// Status codes (Phone -> Watch)
+enum {
+  HB_STATUS_OK        = 0,
+  HB_STATUS_OFFLINE   = 1,
+  HB_STATUS_NO_GPS    = 2,
+  HB_STATUS_NOT_HANOI = 3,
+  HB_STATUS_NO_BUS    = 4,
+  HB_STATUS_CHECKING  = 5
+};
+
+typedef enum {
+  HB_ERR_OFFLINE = 0,
+  HB_ERR_NOT_AVAILABLE,
+  HB_ERR_LOCATION_OFF,
+  HB_ERR_NO_BUS
+} HbErrorKind;
+
+typedef struct {
+  char route[10];
+  uint8_t dir_mask;         // HB_DIR_OUTBOUND | HB_DIR_INBOUND
+  char out_dest[24];        // e.g. "Nhon"
+  char in_dest[24];         // e.g. "Giap Bat"
+  char last_stop[28];       // e.g. "64 Giai Phong"
+} HbSavedRoute;
+
+typedef struct {
+  int32_t id;
+  char name[32];
+  int16_t dist_m;
+  uint8_t dir;              // 0 = up/outbound arrow, 1 = down/inbound arrow
+  char next_route[10];
+  int16_t next_min;         // -1 if unknown
+} HbStop;
+
+typedef struct {
+  char route[10];
+  char dest[28];
+  int16_t sec_left;         // counts down locally every second
+  uint8_t dir;              // HB_DIR_OUTBOUND or HB_DIR_INBOUND
+  char out_dest[24];
+  char in_dest[24];
+} HbBusEta;
+
+typedef struct {
+  // Loaded fonts (System Gothic = exact Renaissance metrics + Pebble language pack support)
+  GFont f_14;
+  GFont f_14_bold;
+  GFont f_18;
+  GFont f_18_bold;
+  GFont f_24;
+  GFont f_24_bold;
+  GFont f_28;
+  GFont f_28_bold;
+  GFont f_badge;
+
+  // Connection & GPS state
+  bool js_ready;
+  bool bt_connected;
+  int16_t gps_acc_m;
+  char gps_loc[32];
+
+  // Persistent saved routes
+  uint8_t saved_count;
+  HbSavedRoute saved[HB_MAX_SAVED_ROUTES];
+  uint8_t alert_lead_min;
+
+  // Session pinned route (empty = unpinned)
+  char pinned_route[10];
+
+  // Nearby stops list (/find -> /busstops)
+  bool stops_loading;
+  uint8_t stop_count;
+  HbStop stops[HB_MAX_STOPS];
+
+  // Active tracker state
+  bool tracker_loading;
+  int32_t active_stop_id;
+  char active_stop_name[32];
+  uint8_t active_stop_dir;
+  char active_filter_route[10];  // non-empty if opened from Saved Routes
+  uint8_t eta_count;
+  HbBusEta etas[HB_MAX_ETAS];
+  int16_t poll_sec;
+  time_t last_eta_sync;
+  bool offline_failed;
+
+  // Active checking context
+  char checking_route[10];
+  uint8_t checking_dir_mask;
+
+  // Last AppGlance summary
+  char glance_route[10];
+  char glance_stop[24];
+  time_t glance_arrival_ts;
+} HbApp;
+
+extern HbApp g_app;
+
+// Platform visual helpers (Light Mode Only!)
+static inline GColor hb_accent_color(void) {
+  return PBL_IF_COLOR_ELSE(GColorCobaltBlue, GColorBlack);
+}
+
+static inline bool hb_is_large(void) {
+  return PBL_DISPLAY_WIDTH >= 200;
+}
+
+static inline void hb_strcopy(char *dst, size_t dst_sz, const char *src) {
+  if (!dst || dst_sz == 0) return;
+  if (!src) { dst[0] = '\0'; return; }
+  size_t i = 0;
+  for (; i + 1 < dst_sz && src[i] != '\0'; i++) {
+    dst[i] = src[i];
+  }
+  dst[i] = '\0';
+}
+
+// storage.c
+void hb_storage_load(void);
+void hb_storage_save(void);
+int  hb_saved_find(const char *route);
+bool hb_saved_has_any(void);
+bool hb_saved_add_both(const char *route, const char *out_dest, const char *in_dest, const char *stop_name);
+void hb_saved_remove_dir(const char *route, uint8_t dir_bit);
+void hb_saved_remove_all(const char *route);
+
+// ui_draw.c
+int16_t hb_round_inset(int16_t y, GRect bounds);
+void hb_draw_arrow(GContext *ctx, GPoint origin, int16_t size, bool down, GColor color);
+void hb_draw_both_arrows(GContext *ctx, GPoint origin, GColor color);
+void hb_draw_mini_bus(GContext *ctx, GPoint origin, GColor color);
+void hb_draw_hero_bus(GContext *ctx, GPoint center, GColor fg, GColor bg, bool alert_badge);
+void hb_draw_search_icon(GContext *ctx, GPoint center, int16_t radius, GColor color);
+void hb_draw_checking_icon(GContext *ctx, GPoint center, GColor color);
+void hb_draw_flag_icon(GContext *ctx, GPoint center, GColor color, bool mini);
+void hb_draw_save_icon(GContext *ctx, GPoint center, GColor color, bool mini);
+void hb_draw_route_badge_small(GContext *ctx, int16_t x, int16_t cy, const char *route, GColor bg, GColor fg, int16_t *out_w);
+void hb_draw_route_badge_hero(GContext *ctx, GPoint center, int16_t radius, const char *route, GColor bg, GColor fg);
+
+// comm.c
+void hb_comm_init(void);
+void hb_comm_deinit(void);
+void hb_comm_request_find_stops(void);
+void hb_comm_request_stop_eta(int32_t stop_id, bool force);
+void hb_comm_request_find_route(const char *route, uint8_t dir_mask);
+void hb_comm_request_timeline_pin(const char *route, const char *stop_name, int16_t eta_sec);
+
+// windows_start.c
+void hb_saved_window_push(bool animated);
+void hb_saved_window_reload(void);
+void hb_find_window_push(bool animated);
+void hb_find_window_on_stops_ready(void);
+void hb_checking_window_push(const char *route, uint8_t dir_mask);
+void hb_checking_window_close(void);
+void hb_error_window_push(HbErrorKind kind, bool replace_top);
+
+// window_tracker.c
+void hb_tracker_window_push(int32_t stop_id, const char *stop_name, uint8_t stop_dir, const char *filter_route);
+void hb_tracker_on_eta_update(void);
+void hb_tracker_on_second_tick(void);
+void hb_tracker_open_from_checking(int32_t stop_id, const char *stop_name, uint8_t stop_dir);
+
+// main.c
+void hb_update_app_glance(void);
