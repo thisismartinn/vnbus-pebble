@@ -1,14 +1,15 @@
-# TimBus VN — on-device demo (PebbleOpenNav-style layout)
+# TimBus VN — on-device watchapp demo (all 7 Pebble platforms)
 
-A buildable demo of the simplified UI: C watchapp, hardcoded demo data from a live
-TimBus capture (15 Dec 2026), PKJS heartbeat stub. All seven platforms build
-(aplite/basalt/chalk/diorite/emery/flint/gabbro); emulator-verified screenshots are in
-`../screenshots-native/`.
+A buildable demo of the sharp 90° (zero rounded corners) 3-zone UI: C watchapp with
+hardcoded live TimBus capture data (15 Dec 2026) and a PKJS heartbeat stub. Runs as a
+**single standalone `.pbw`** inside the official Pebble mobile app (no separate iOS/Android
+companion app). Builds for all seven platforms: `aplite`, `basalt`, `chalk`, `diorite`,
+`emery`, `flint`, `gabbro`.
 
 ## Build
 
 ```bash
-pebble build                      # -> build/timbus-watch.pbw (all platforms)
+pebble build                      # -> build/timbus-watch.pbw (all 7 platforms)
 ```
 
 ## Try it in the emulator
@@ -16,33 +17,26 @@ pebble build                      # -> build/timbus-watch.pbw (all platforms)
 ```bash
 pebble install --emulator emery --pypkjs build/timbus-watch.pbw
 pebble screenshot --emulator emery shot.png
-pebble emu-button --emulator emery click select   # START -> STOPS -> BUS -> ARRIVED -> NO-LIVE -> END ...
+pebble emu-button --emulator emery click select   # STOPS -> BUS -> STALE -> ARRIVED -> NO-LIVE -> END
 ```
 
-Buttons: UP/DOWN choose stop (stops screen) or cycle buses (bus screen);
-SELECT advances (start/stops) and cycles demo states on the bus screen
-(live → arrived → no-live → end); BACK goes back one step;
-long-SELECT on the bus screen pins/unpins the current route as "my bus" (persisted);
-long-DOWN toggles light/dark theme.
+## Button map (demo)
+
+- **Opens directly on `STOPS`** (no 6-second blocking splash).
+- **STOPS:** `UP`/`DOWN` select stop · `SELECT` open stop → `BUS` · `Long-SELECT` inspect Locating card · `BACK` exits watchapp cleanly.
+- **BUS:** `UP`/`DOWN` cycle buses at the stop (stays active even when a route is pinned) · `SELECT` cycles demo states (`live → stale → arrived → no-live → end`; production: Force Refresh) · `Long-SELECT` pins/unpins current route as "my bus" (persisted in watch flash, 100 ms pulse, visible square pin glyph) · `BACK` returns to `STOPS`.
+- **Any screen:** `Long-DOWN` toggles Light / Dark theme (production: auto sunrise/sunset from built-in `weather/location` plugin).
 
 ## Put it on a real Pebble
 
-1. Copy `build/timbus-watch.pbw` to your phone.
-2. Open it with the Pebble app (same flow as PebbleOpenNav's install step 4) and install.
-3. Open "TimBus VN" from the watch launcher.
+1. Build `build/timbus-watch.pbw` (or copy the prebuilt bundle) to your phone.
+2. Open it with the official Pebble app (iOS or Android) to sideload.
+3. Open **TimBus VN** from the launcher (or bind it to a Watchface Quick Launch button).
 
-No phone-side setup is needed for the demo (data is built in). The real version replaces
-the hardcoded table in `src/c/timbus-watch.c` with GPS + TimBus polling via the HTTPS
-proxy (see `../FEASIBILITY.md` §2), and the ASCII Vietnamese strings with the team's own
-Vietnamese font pack.
+## Device & SDK notes
 
-## Notes from device rendering
-
-- The bundled Renaissance cuts lack compound-tone Vietnamese glyphs (rendered as boxes)
-  — demo strings are therefore ASCII Vietnamese until the Vietnamese pack is installed.
-- Layout constants and colours follow the upstream PebbleOpenNav `WATCH_LAYOUT.md` v4
-  (see `../docs/REFERENCES.md`; that repo is not vendored here).
-  Fonts are Renaissance throughout (canonical Pebble sizes 14/18/24) with Montserrat Black
-  for the hero minutes (42 large / 30 small), `#0055AA` steel-blue accent. Font binaries
-  live in `resources/fonts/` and are loaded as custom fonts (`package.json` → `font`
-  resources); there are no system-font references in the C code.
+- **Zero rounded corners:** route chips, stale badges (`[Cu 2p]`), pagination pips, dividers, and the thick-stroke bus icon all use sharp `GCornerNone` geometry.
+- **Round safe area:** both `gabbro` (`260×260`) and `chalk` (`180×180`) use two-line top caps (`y=16/36` and `y=12/27`) and per-row circular chord insets (`round_inset()`); `chalk` uses a 4-row scrolling Stops viewport so nothing clips the bezel.
+- **Aplite 24 KB RAM budget:** fonts in `package.json` are filtered via `targetPlatforms` (4 fonts on small watches, 5 on `emery`/`gabbro`), and Aplite uses `app_message_open(128, 64)`.
+- **C AppGlance:** on exit from a live bus, `app_glance_reload()` registers a live `{time_until(eta)}` countdown slice in the Pebble launcher (Basalt/Chalk/Diorite/Emery/Flint/Gabbro).
+- **Fonts & Vietnamese:** bundled Renaissance (`14/18/24`) + Montserrat Black (`42/30`) custom fonts use ASCII placeholders until the Vietnamese font pack replaces them 1:1.

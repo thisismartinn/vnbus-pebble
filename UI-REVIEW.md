@@ -1,8 +1,26 @@
-# TimBus VN — UI review & fix proposal
+# TimBus VN — UI review & fix log
 
-Reviewed against the native emulator captures (15 Dec 2026) and the current C implementation
-(`timbus-watch/src/c/timbus-watch.c`). This is a design/robustness review, not a restyle:
-the three-zone system and the steel-blue language stay.
+Reviewed against the native emulator captures (15 Dec 2026) and updated in the second pass
+(17 Dec 2026) across `timbus-watch/src/c/timbus-watch.c`, `timbus-watch/package.json`,
+`figma/generate_svg.py`, and `mockup.html`.
+
+> **Status (17 Dec 2026 — resolved in C, Figma SVGs & `mockup.html`):**
+> - **Hard visual rule applied:** **Zero rounded corners on screen** (`GCornerNone` / `rx=0` on rectangular displays, route chips, stale badges, pagination pips, dividers, and the thick-stroke bus icon).
+> - **All P0 layout/platform bugs fixed + newly caught bugs resolved:**
+>   1. **Chalk (`180×180` round):** fixed `S_round && S_big` → `S_round` (two-line top cap `y=12/27`), per-row `round_inset()`, 4-row scrolling Stops viewport, enabled `screen_text_flow`, dropped `km` so `[32]` never clips.
+>   2. **Gabbro (`260×260` round):** moved Stops & Bus top bars inside the top cap (`y=16/36`) and applied `round_inset()` to every row & band line (`410 m` no longer clipped).
+>   3. **144×168 rectangular (`aplite`, `basalt`, `diorite`, `flint`):** removed the `xOff` rect that erased `"31"` on the selected Stops row; restored the hidden top-right ETA/freshness slot (`17:50` / `[Cu 2p]`).
+>   4. **B&W & Dark mode zone separation:** added a 2 px horizon divider at `S_bandY` whenever hero and band share a background (`col_bg() == col_bandbg()`).
+>   5. **Exact 64-colour palette fixes (correcting two bugs in the original review below):** replaced `#5555AA` (3.27:1) and non-palette `#7777CC` (P1.15) with `GColorPictonBlue` (`#55AAFF`, ~8.5:1 on black); replaced low-contrast gray-on-blue `Cũ 2p` (`3.1:1`) with an inverted high-contrast square badge `[Cũ 2p]`.
+>   6. **Aplite 24 KB RAM protection:** added `targetPlatforms` font filtering in `package.json` (4 fonts on small watches, 5 on `emery`/`gabbro`), conditional `#if IS_BIG_PLATFORM` loading, `128/64` Aplite AppMessage buffers, and added `—`/`…` to `characterRegex`.
+>   7. **Hierarchy, overflow, direction & ergonomics:** name-first Stops with trailing ellipsis + sibling route preview (`· 03A, 28`); dropped vehicle `km`; fixed `draw_chip` centering/width and clamped 5-char routes (`08BCT`) + long termini; replaced `▲`/`▼` with right chevron `▸`; added square pin glyph, dynamic `s_pin` pin-miss, unlocked `UP`/`DOWN` browsing while pinned, right-edge pagination pips, `0p` arrived hero, direct `STOPS` launch, `BACK` → `window_stack_pop(true)` exit, `MINUTE_UNIT` ticking, and C `AppGlance` (`app_glance_reload`).
+> - **Remaining (next milestone — phone/proxy plumbing):** PKJS/`plugin.js` live `fetch()`, GPS, bundled `config.html` (`configPage`), Local Timeline Pins, Vietnamese Renaissance font pack swap, and native emulator re-capture on all 7 platforms.
+
+![Updated Figma sheet — 20 screens, zero rounded corners](figma/preview-sheet.png)
+
+---
+
+## Historical 15 Dec 2026 review evidence
 
 ![UI review — what the native render exposed](ui-review.png)
 

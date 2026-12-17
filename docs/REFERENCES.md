@@ -1,61 +1,57 @@
 # References
 
-## Official Pebble documentation (RePebble developer guides)
+## Official Pebble documentation (RePebble developer guides — verified Dec 2026)
 
 - [Recommended Guidelines and Patterns](https://developer.repebble.com/guides/design-and-interaction/recommended/)
-  — simplicity, glanceability, larger fonts for primary data (~28px, min ~18px),
-  colour semantics, feedback, preserve state (bus-timetable example), cache
-  data with its age, Cards/Menu/ActionBar/StatusBar patterns.
-- [Design and Interaction](https://developer.repebble.com/guides/design-and-interaction)
-  — guide hub for the above and the patterns below.
+  — glanceability, canonical font ladder, colour semantics, direct feedback, preserving state
+  (bus-timetable example), caching data with age.
 - [Round App Design](https://developer.repebble.com/guides/design-and-interaction/in-the-round)
-  — designing for circular displays; text flow per row.
-- [Round App UI](https://developer.repebble.com/guides/user-interfaces/round-app-ui)
-  — implementing round layouts in code (`PBL_ROUND`, bounds-relative `GRect`s).
+  & [Round App UI](https://developer.repebble.com/guides/user-interfaces/round-app-ui)
+  — circular safe-area insets and `graphics_text_attributes_enable_screen_text_flow`.
+- [Using and Writing Plugins (Mobile App 2.0+)](https://developer.repebble.com/guides/plugins/preview/)
+  — `plugin.js` inside a `.pbw`, watchface Complications (`preferences/complications`),
+  built-in `weather/location` sunrise/sunset, bundled `configPage` (`config.html`) with live
+  `Pebble.sendMessage()`, and `manifestVersion: 2` `usesPermissions`.
+- [Local Timeline Pins](https://developer.repebble.com/guides/pebble-timeline/timeline-local-pins/)
+  — `Pebble.insertTimelinePin()` / `deleteTimelinePin()` directly from PKJS/Plugin with no
+  cloud timeline server or API key.
+- [AppGlance C API](https://developer.repebble.com/guides/user-interfaces/appglance-c/)
+  & [AppGlance in PebbleKit JS](https://developer.repebble.com/guides/user-interfaces/appglance-pebblekit-js/)
+  — live `{time_until}` launcher countdowns via C `app_glance_reload()` (note: PKJS
+  `Pebble.appGlanceReload()` is unsupported in Pebble App 2.0).
+- [Touch](https://developer.repebble.com/guides/events-and-services/touch/)
+  & [Speaker](https://developer.repebble.com/guides/events-and-services/speaker/)
+  — Pebble Time 2 / Round 2 progressive enhancement APIs.
+- [PebbleOS Changelog (up to v4.48.1)](https://ndocs.repebble.com/pebbleos-changelog)
+  & [Pebble Mobile App Changelog](https://ndocs.repebble.com/changelog)
+  — 128 KB Emery/Gabbro binaries, 1 MB app cap, per-segment vibration amplitude, multi-language packs, OS Dark Mode.
 - [System Fonts](https://developer.repebble.com/guides/app-resources/system-fonts)
-  — built-in font keys/sizes (Gothic 14–28, Bitham 30/42, …) that vnbus-pebble's
-  canonical size ladder mirrors.
-- [Watchface tutorial, part 2 (custom fonts)](https://developer.repebble.com/tutorials/watchface-tutorial/part2)
-  — bundling a `.ttf`, `fonts_load_custom_font(resource_get_handle(...))`.
-- [Guides table of contents](https://developer.repebble.com/guides/toc)
-  — AppMessage, PebbleKit JS, persistent storage, layers (APIs used in
-  `docs/ARCHITECTURE.md`).
+  & [Custom Fonts Tutorial](https://developer.repebble.com/tutorials/watchface-tutorial/part2)
+  — `fonts_load_custom_font`, `targetPlatforms` resource filtering.
 
-Adoption/deviation mapping for each recommended pattern:
-[PHILOSOPHY.md](PHILOSOPHY.md).
+Adoption/deviation mapping: [PHILOSOPHY.md](PHILOSOPHY.md).
 
 ## Upstream design source
 
-- **PebbleOpenNav** (`thisismartinn/pebble-open-nav`) — the layout this app
-  follows: `design/WATCH_LAYOUT.md` v4 (three zones, font mapping
-  Renaissance→Gothic sizes, Metropolis Black 42/30 hero slots mapped to
-  Bitham, colour tables) and `design/figma-layers.txt` (exact layer
-  geometry). Not vendored in this repo; consult that repository.
-- An earlier internal reference clone (`reference-pebble-navi`) informed the
-  feasibility study and is likewise not vendored.
+- **PebbleOpenNav** (`thisismartinn/pebble-open-nav`) — three-zone layout lineage
+  (`design/WATCH_LAYOUT.md` v4) adapted for transit hierarchy and sharp 90° geometry.
 
 ## Data source
 
-- TimBus/Transerco website endpoints, reverse-engineered (community work:
-  `hypnguyen1209/timbus-api`); verified live 15 Dec 2026, samples in
-  `../data/timbus-live-sample.json`. No official API; HTTP-only, hence the
-  planned HTTPS proxy.
-- World Bank Hanoi GTFS (CC-BY) noted as scheduled-data fallback only
-  (stop IDs do not match TimBus).
+- TimBus/Transerco website endpoints, reverse-engineered (`hypnguyen1209/timbus-api`);
+  verified live 15 Dec 2026, samples in [`../data/timbus-live-sample.json`](../data/timbus-live-sample.json).
+  HTTP-only, hence the planned ~30-line Cloudflare Worker HTTPS proxy.
+- World Bank Hanoi GTFS (CC-BY) noted as scheduled-data fallback only (stop IDs differ).
 
 ## Fonts
 
-- **Renaissance** — metrically compatible Raster Gothic Condensed remake
-  (`pebble-dev/renaissance`); dual-licensed WTFPL / CC0 1.0. See
-  `../fonts/Renaissance-LICENSE.md`.
-- **Montserrat Black** — Gotham-substitute for the hero minutes; SIL Open
-  Font License 1.1 (Julieta Ula / Montserrat project). See
-  `../fonts/Montserrat-OFL.txt`.
-- Vietnamese diacritics: team-provided Vietnamese font pack (pending);
-  demo strings are ASCII placeholders.
+- **Renaissance** — metrically compatible Raster Gothic Condensed remake (`pebble-dev/renaissance`);
+  dual-licensed WTFPL / CC0 1.0 (`../fonts/Renaissance-LICENSE.md`).
+- **Montserrat Black** — hero minutes (`42`/`30`); SIL OFL 1.1 (`../fonts/Montserrat-OFL.txt`).
+- Vietnamese diacritics: team-provided Vietnamese Renaissance font pack swaps in 1:1.
 
 ## In this repo
 
-- `../FEASIBILITY.md` — live TimBus probe results and architecture rationale.
-- `../UI-REVIEW.md` — retrospective, P0/P1 fixes, state matrix, copy deck,
-  test plan (with `../ui-review.png`, `../ui-proposal.png`, `../review/`).
+- [`sitemap-and-flows.html`](sitemap-and-flows.html) — interactive Sitemap, 7 Task Flows, Vision & 2026 API Spec.
+- [`../FEASIBILITY.md`](../FEASIBILITY.md) — live TimBus probe results & 2026 SDK addendum.
+- [`../UI-REVIEW.md`](../UI-REVIEW.md) — retrospective, resolved P0/P1 fixes, and test matrix.

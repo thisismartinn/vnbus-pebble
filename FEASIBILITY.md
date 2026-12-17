@@ -1,15 +1,21 @@
 # TimBus VN for PebbleOS — Feasibility Study
 
-**Ask:** on the watch, find my nearest Hanoi bus stop from GPS, list the buses serving it,
-and show how long until each arrives. **Verdict: FEASIBLE — build a small watchapp whose
-watch UI is one glanceable screen**, following your own PebbleOpenNav design
-(upstream PebbleOpenNav `WATCH_LAYOUT.md` v4 — see `docs/REFERENCES.md`): top bar / huge countdown + one
-icon / instruction band. No map, no menus, no buttons printed on the watch face.
+> **2026 Update (17 Dec 2026):** Live TimBus endpoint findings below remain current. For the
+> updated **zero-rounded-corners UI** across all 7 platforms, see [`docs/DESIGN.md`](docs/DESIGN.md)
+> and [`figma/preview-sheet.png`](figma/preview-sheet.png). For the **single-`.pbw` / zero-companion-app**
+> Pebble Mobile App 2.0+ architecture (`plugin.js` Complications, Local Timeline Pins, bundled
+> `config.html` replacing Clay, and C `AppGlance`), see [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
+> and [`docs/sitemap-and-flows.html`](docs/sitemap-and-flows.html).
 
-Deliverables: `ui-flow.png` (**the single-image UI & flow draft — start here**), `mockup.html` (interactive), `screenshots/` (rendered PNGs:
-every screen × emery/gabbro/flint/chalk × light/dark), `data/timbus-live-sample.json`
-(raw API payloads, 15 Dec 2026). The reference clones used during the study are not
-vendored in this repo — see `docs/REFERENCES.md`.
+**Ask:** on the watch, find my nearest Hanoi bus stop from GPS, list the buses serving it,
+and show how long until each arrives. **Verdict: FEASIBLE — build a single standalone `.pbw`
+watchapp whose watch UI is one glanceable screen**, following PebbleOpenNav's three-zone
+lineage (top bar / huge countdown + one icon / bus band), with no map, no menus, no printed
+button chrome, and no separate iOS/Android companion app.
+
+Deliverables: [`figma/timbus-all-screens.svg`](figma/timbus-all-screens.svg), [`mockup.html`](mockup.html),
+[`docs/sitemap-and-flows.html`](docs/sitemap-and-flows.html), [`timbus-watch/`](timbus-watch/),
+and [`data/timbus-live-sample.json`](data/timbus-live-sample.json) (raw API payloads, 15 Dec 2026).
 
 ## 1. Evidence — TimBus realtime works (tested live, 15 Dec 2026)
 

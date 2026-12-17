@@ -1,7 +1,7 @@
 {
   "name": "timbus-watch",
   "author": "MakeAwesomeHappen",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "keywords": [
     "pebble-app"
   ],
@@ -24,6 +24,9 @@
     "watchapp": {
       "watchface": false
     },
+    "capabilities": [
+      "location"
+    ],
     "messageKeys": [
       "JSReady"
     ],
@@ -33,43 +36,69 @@
           "type": "font",
           "name": "FONT_RENAISSANCE_14",
           "file": "fonts/renaissance_14.ttf",
-          "characterRegex": "[\\x20-\\x7E\\xA0-\\xFF]"
+          "characterRegex": "[\\x20-\\x7E\\xA0-\\xFF\\u2014\\u2026]"
         },
         {
           "type": "font",
           "name": "FONT_RENAISSANCE_14_BOLD",
           "file": "fonts/renaissance_14_bold.ttf",
-          "characterRegex": "[\\x20-\\x7E\\xA0-\\xFF]"
+          "characterRegex": "[\\x20-\\x7E\\xA0-\\xFF\\u2014\\u2026]",
+          "targetPlatforms": [
+            "aplite",
+            "basalt",
+            "chalk",
+            "diorite",
+            "flint"
+          ]
         },
         {
           "type": "font",
           "name": "FONT_RENAISSANCE_18",
           "file": "fonts/renaissance_18.ttf",
-          "characterRegex": "[\\x20-\\x7E\\xA0-\\xFF]"
+          "characterRegex": "[\\x20-\\x7E\\xA0-\\xFF\\u2014\\u2026]",
+          "targetPlatforms": [
+            "emery",
+            "gabbro"
+          ]
         },
         {
           "type": "font",
           "name": "FONT_RENAISSANCE_18_BOLD",
           "file": "fonts/renaissance_18_bold.ttf",
-          "characterRegex": "[\\x20-\\x7E\\xA0-\\xFF]"
+          "characterRegex": "[\\x20-\\x7E\\xA0-\\xFF\\u2014\\u2026]"
         },
         {
           "type": "font",
           "name": "FONT_RENAISSANCE_24_BOLD",
           "file": "fonts/renaissance_24_bold.ttf",
-          "characterRegex": "[\\x20-\\x7E\\xA0-\\xFF]"
+          "characterRegex": "[\\x20-\\x7E\\xA0-\\xFF\\u2014\\u2026]",
+          "targetPlatforms": [
+            "emery",
+            "gabbro"
+          ]
         },
         {
           "type": "font",
           "name": "FONT_MONTSERRAT_42_BLACK",
           "file": "fonts/montserrat_black.ttf",
-          "characterRegex": "[0-9p]"
+          "characterRegex": "[0-9p]",
+          "targetPlatforms": [
+            "emery",
+            "gabbro"
+          ]
         },
         {
           "type": "font",
           "name": "FONT_MONTSERRAT_30_BLACK",
           "file": "fonts/montserrat_black.ttf",
-          "characterRegex": "[0-9p]"
+          "characterRegex": "[0-9p]",
+          "targetPlatforms": [
+            "aplite",
+            "basalt",
+            "chalk",
+            "diorite",
+            "flint"
+          ]
         }
       ]
     }

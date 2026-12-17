@@ -1,0 +1,30 @@
+<svg width="144" height="168" viewBox="0 0 144 168" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <clipPath id="clip-asterix-busstops-saved"><rect width="144" height="168"/></clipPath>
+  </defs>
+  <g id="asterix/busstops/saved" clip-path="url(#clip-asterix-busstops-saved)">
+    <rect id="bg" width="144" height="168" fill="#FFFFFF"/>
+    <g id="saved-header">
+      <text x="5" y="15" font-family="'Renaissance 18', 'Barlow Condensed', sans-serif" font-size="15" font-weight="700" fill="#000000">Saved stops</text>
+      <text x="139" y="15" font-family="'Renaissance 14', 'Barlow Condensed', sans-serif" font-size="12" font-weight="400" fill="#000000" text-anchor="end">3 stops</text>
+      <rect x="0" y="21" width="144" height="1" fill="#000000"/>
+    </g>
+    <g id="saved-row-1-selected">
+      <rect x="0" y="22" width="144" height="52" fill="#000000"/>
+      <text x="7" y="40" font-family="'Renaissance 18', 'Barlow Condensed', sans-serif" font-size="15" font-weight="700" fill="#FFFFFF">★ Home · 64 GP</text>
+      <circle cx="19" cy="58" r="10" fill="#FFFFFF"/>
+      <text x="19" y="62" font-family="'Renaissance 14', 'Barlow Condensed', sans-serif" font-size="12" font-weight="700" fill="#000000" text-anchor="middle">32</text>
+      <text x="34" y="62" font-family="'Renaissance 18', 'Barlow Condensed', sans-serif" font-size="14" font-weight="400" fill="#FFFFFF">in 10m · no GPS</text>
+    </g>
+    <g id="saved-row-2">
+      <text x="7" y="96" font-family="'Renaissance 18', 'Barlow Condensed', sans-serif" font-size="15" font-weight="400" fill="#000000">★ Work · Láng Hạ</text>
+    </g>
+    <g id="saved-row-3">
+      <text x="7" y="124" font-family="'Renaissance 18', 'Barlow Condensed', sans-serif" font-size="15" font-weight="400" fill="#000000">★ Parents · Kim Mã</text>
+    </g>
+    <g id="saved-footer">
+      <rect x="0" y="145" width="144" height="1" fill="#000000"/>
+      <text x="72" y="160" font-family="'Renaissance 14', 'Barlow Condensed', sans-serif" font-size="12" font-weight="400" fill="#000000" text-anchor="middle">Hold UP: Nearby GPS</text>
+    </g>
+  </g>
+</svg>

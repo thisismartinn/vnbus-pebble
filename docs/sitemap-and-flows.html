@@ -1,0 +1,1848 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TimBus VN (vnbus-pebble) — Ideal Sitemap, Task Flows & PebbleOS 2026 Architecture</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    :root {
+      --background: #0f1115; --content: #161920; --card: #1b1f27; --card-border: #2a303c;
+      --border: #333b49; --foreground: #f3f4f6; --muted-foreground: #9ca3af;
+      --primary: #3b82f6; --primary-foreground: #ffffff; --secondary: #262c36;
+      --secondary-foreground: #e5e7eb; --success: #22c55e; --warning: #f59e0b;
+      --error: #ef4444; --chart-1: #3b82f6; --chart-2: #10b981; --chart-3: #f59e0b; --chart-4: #a855f7;
+    }
+    @media (prefers-color-scheme: light) {
+      :root {
+        --background: #f8fafc; --content: #f1f5f9; --card: #ffffff; --card-border: #e2e8f0;
+        --border: #cbd5e1; --foreground: #0f172a; --muted-foreground: #475569;
+        --primary: #0055aa; --primary-foreground: #ffffff; --secondary: #e2e8f0;
+        --secondary-foreground: #0f172a; --success: #15803d; --warning: #b45309;
+        --error: #b91c1c; --chart-1: #0055aa; --chart-2: #0f766e; --chart-3: #d97706; --chart-4: #7c3aed;
+      }
+    }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+    .svg-node {
+      cursor: pointer;
+      transition: opacity 150ms ease, transform 150ms ease;
+    }
+    .svg-node:hover .node-box {
+      stroke-width: 2.25;
+    }
+    .svg-edge {
+      transition: opacity 150ms ease, stroke-width 150ms ease;
+    }
+    .dimmed {
+      opacity: 0.25;
+    }
+    .soft-tint-primary {
+      background-color: color-mix(in srgb, var(--primary) 14%, transparent);
+    }
+    .soft-tint-success {
+      background-color: color-mix(in srgb, var(--success) 14%, transparent);
+    }
+    .soft-tint-warning {
+      background-color: color-mix(in srgb, var(--warning) 16%, transparent);
+    }
+    .soft-tint-error {
+      background-color: color-mix(in srgb, var(--error) 14%, transparent);
+    }
+    .soft-tint-chart2 {
+      background-color: color-mix(in srgb, var(--chart-2) 14%, transparent);
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <div class="max-w-[1260px] mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-5 min-w-0">
+
+    <!-- Header -->
+    <header class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-4 sm:p-5 space-y-3">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+        <div class="space-y-1 min-w-0">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="inline-flex items-center px-2 py-0.5 text-xs font-semibold uppercase tracking-wide border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)]">
+              vnbus-pebble · TimBus VN
+            </span>
+            <span class="inline-flex items-center px-2 py-0.5 text-xs font-semibold border border-[var(--border)] soft-tint-success text-[var(--success)]">
+              Single .pbw · Zero Companion App
+            </span>
+            <span class="inline-flex items-center px-2 py-0.5 text-xs font-medium border border-[var(--border)] text-[var(--muted-foreground)]">
+              Pebble App 2.0+ · 7 Platforms · Sharp 90° UI
+            </span>
+          </div>
+          <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-[var(--foreground)]">
+            Ideal Sitemap, Task Flows &amp; PebbleOS 2026 Architecture
+          </h1>
+          <p class="text-sm text-[var(--muted-foreground)] max-w-3xl">
+            100% standalone <code class="font-mono text-xs">.pbw</code> inside the official Pebble phone app: C watchapp + <code class="font-mono text-xs">plugin.js</code> Complications &amp; Local Pins + bundled <code class="font-mono text-xs">config.html</code>. Phone stays in your pocket.
+          </p>
+        </div>
+
+        <!-- Global Watch Preview Theme Switcher -->
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
+          <span class="text-xs font-medium text-[var(--muted-foreground)]">Watch Sim:</span>
+          <div class="inline-flex border border-[var(--border)] bg-[var(--content)] p-0.5" role="group" aria-label="Watch Preview Theme">
+            <button type="button" data-wtheme="blue" class="wtheme-btn px-2.5 py-1 text-xs font-medium transition-colors">Light Blue</button>
+            <button type="button" data-wtheme="dark" class="wtheme-btn px-2.5 py-1 text-xs font-medium transition-colors">Dark</button>
+            <button type="button" data-wtheme="bw" class="wtheme-btn px-2.5 py-1 text-xs font-medium transition-colors">1-bit B&amp;W</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Top Navigation Tabs -->
+      <nav class="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap pt-2 border-t border-[var(--card-border)]" aria-label="Sections">
+        <button type="button" data-tab="sitemap" class="tab-btn px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-md transition-colors">
+          1. Ideal Sitemap
+        </button>
+        <button type="button" data-tab="flows" class="tab-btn px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-md transition-colors">
+          2. Task Flows (7)
+        </button>
+        <button type="button" data-tab="vision" class="tab-btn px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-md transition-colors">
+          3. Vision &amp; Feature Blueprint
+        </button>
+        <button type="button" data-tab="spec" class="tab-btn px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-md transition-colors">
+          4. Button, Haptic &amp; 2026 API Spec
+        </button>
+      </nav>
+    </header>
+
+    <!-- =================================================================== -->
+    <!-- TAB 1: IDEAL SITEMAP                                                -->
+    <!-- =================================================================== -->
+    <section id="tab-sitemap" class="tab-panel space-y-4">
+      <div class="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_360px] gap-4 items-start">
+
+        <!-- Left: Interactive 4-Tier SVG Sitemap -->
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-3 sm:p-4 space-y-3 min-w-0">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-base font-semibold text-[var(--foreground)]">
+                Single-.pbw 2-Level Architecture (Watch + Official Pebble App 2.0 + Proxy)
+              </h2>
+              <p class="text-xs text-[var(--muted-foreground)]">
+                Click any node to trace its connections, 2026 PebbleOS APIs, RAM/AppMessage budget, and sharp-cornered watch screen preview.
+              </p>
+            </div>
+            <button type="button" id="reset-sitemap-btn" class="px-2.5 py-1 text-xs font-medium border border-[var(--border)] rounded bg-[var(--secondary)] text-[var(--secondary-foreground)] hover:opacity-90">
+              Reset Focus
+            </button>
+          </div>
+
+          <div class="w-full overflow-x-auto border border-[var(--card-border)] bg-[var(--content)] rounded p-2">
+            <svg id="sitemap-svg" width="810" height="786" viewBox="0 0 810 786" class="block min-w-[810px]" role="img" aria-label="TimBus VN Interactive Sitemap">
+              <defs>
+                <marker id="arrow-main" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--foreground)" />
+                </marker>
+                <marker id="arrow-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--muted-foreground)" />
+                </marker>
+                <marker id="arrow-primary" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--primary)" />
+                </marker>
+                <marker id="arrow-accent" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--chart-2)" />
+                </marker>
+              </defs>
+
+              <!-- Tier Background Frames -->
+              <text x="20" y="18" font-size="12" font-weight="700" fill="var(--muted-foreground)">TIER 1 · PEBBLEOS ENTRY, LAUNCHER &amp; WATCHFACE ECOSYSTEM</text>
+
+              <!-- Level 1 Stops Group -->
+              <rect x="20" y="128" width="505" height="178" fill="var(--card)" stroke="var(--border)" stroke-width="1.25" />
+              <text x="32" y="148" font-size="12" font-weight="700" fill="var(--primary)">TIER 2 · WATCH LEVEL 1 — STOPS SELECTION (NO SPLASH DELAY)</text>
+
+              <!-- Ambient Watch Services Group -->
+              <rect x="546" y="128" width="244" height="178" fill="var(--card)" stroke="var(--border)" stroke-width="1.25" stroke-dasharray="4 3" />
+              <text x="558" y="148" font-size="12" font-weight="700" fill="var(--muted-foreground)">WATCH SERVICES (C APIS)</text>
+
+              <!-- Level 2 Bus Group -->
+              <rect x="20" y="338" width="770" height="190" fill="var(--card)" stroke="var(--border)" stroke-width="1.25" />
+              <text x="32" y="358" font-size="12" font-weight="700" fill="var(--primary)">TIER 3 · WATCH LEVEL 2 — BUS 3-ZONE COUNTDOWN HERO (NO MENUS)</text>
+
+              <!-- Official Pebble Mobile App 2.0 & Proxy -->
+              <text x="20" y="576" font-size="12" font-weight="700" fill="var(--muted-foreground)">TIER 4 · OFFICIAL PEBBLE APP 2.0+ (NO COMPANION APP) &amp; HTTPS PROXY</text>
+
+              <!-- Orthogonal Connectors (Edges) -->
+              <g id="sitemap-edges">
+                <!-- Quick Launch -> Stops GPS -->
+                <path class="svg-edge" data-from="entry_ql" data-to="stops_gps" d="M 135 94 L 135 162" fill="none" stroke="var(--primary)" stroke-width="1.8" marker-end="url(#arrow-primary)" />
+                <text x="142" y="117" font-size="12" fill="var(--primary)">1s launch</text>
+
+                <!-- C AppGlance -> Stops GPS -->
+                <path class="svg-edge" data-from="entry_glance" data-to="stops_gps" d="M 380 94 L 380 112 L 195 112 L 195 162" fill="none" stroke="var(--primary)" stroke-width="1.6" marker-end="url(#arrow-primary)" />
+
+                <!-- Flash/AppGlance C -> Launcher C AppGlance -->
+                <path class="svg-edge" data-from="svc_flash" data-to="entry_glance" d="M 562 256 L 538 256 L 538 118 L 445 118 L 445 94" fill="none" stroke="var(--chart-2)" stroke-width="1.4" stroke-dasharray="3 3" marker-end="url(#arrow-accent)" />
+
+                <!-- Plugin/PKJS -> Complications & Local Pins -->
+                <path class="svg-edge" data-from="pkjs" data-to="entry_comp" d="M 270 598 L 280 598 L 280 558 L 800 558 L 800 60 L 790 60" fill="none" stroke="var(--chart-2)" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arrow-accent)" />
+
+                <!-- Stops GPS <-> Saved Stops -->
+                <path class="svg-edge" data-from="stops_gps" data-to="stops_saved" d="M 262 194 L 284 194" fill="none" stroke="var(--foreground)" stroke-width="1.6" marker-start="url(#arrow-main)" marker-end="url(#arrow-main)" />
+
+                <!-- Stops GPS -> Inline States -->
+                <path class="svg-edge" data-from="stops_gps" data-to="stops_states" d="M 148 226 L 148 242" fill="none" stroke="var(--muted-foreground)" stroke-width="1.4" stroke-dasharray="3 3" marker-end="url(#arrow-muted)" />
+
+                <!-- Stops GPS <-> Bus Live -->
+                <path class="svg-edge" data-from="stops_gps" data-to="bus_live" d="M 92 226 L 92 234 L 28 234 L 28 322 L 154 322 L 154 370" fill="none" stroke="var(--primary)" stroke-width="2" marker-start="url(#arrow-primary)" marker-end="url(#arrow-primary)" />
+                <text x="34" y="317" font-size="12" font-weight="600" fill="var(--primary)">SELECT → / ← BACK</text>
+
+                <!-- Saved Stops -> Bus Live -->
+                <path class="svg-edge" data-from="stops_saved" data-to="bus_live" d="M 396 226 L 396 322 L 214 322 L 214 370" fill="none" stroke="var(--foreground)" stroke-width="1.6" marker-end="url(#arrow-main)" />
+
+                <!-- Haptic/Speaker -> Bus Live & Arrived -->
+                <path class="svg-edge" data-from="svc_haptic" data-to="bus_live" d="M 562 194 L 534 194 L 534 322 L 245 322 L 245 370" fill="none" stroke="var(--chart-2)" stroke-width="1.5" marker-end="url(#arrow-accent)" />
+                <path class="svg-edge" data-from="svc_haptic" data-to="bus_arrived" d="M 670 226 L 670 370" fill="none" stroke="var(--chart-2)" stroke-width="1.5" marker-end="url(#arrow-accent)" />
+
+                <!-- Flash Cache <-> Stops & Bus -->
+                <path class="svg-edge" data-from="svc_flash" data-to="stops_saved" d="M 562 272 L 518 272 L 518 208 L 510 208" fill="none" stroke="var(--muted-foreground)" stroke-width="1.4" marker-end="url(#arrow-muted)" />
+                <path class="svg-edge" data-from="svc_flash" data-to="bus_pinmiss" d="M 620 296 L 620 326 L 405 326 L 405 450" fill="none" stroke="var(--muted-foreground)" stroke-width="1.4" stroke-dasharray="3 3" marker-end="url(#arrow-muted)" />
+
+                <!-- Bus Live -> Stale / Arrived / NoLive / PinMiss / End -->
+                <path class="svg-edge" data-from="bus_live" data-to="bus_stale" d="M 272 404 L 287 404" fill="none" stroke="var(--foreground)" stroke-width="1.5" marker-start="url(#arrow-main)" marker-end="url(#arrow-main)" />
+                <path class="svg-edge" data-from="bus_live" data-to="bus_arrived" d="M 210 370 L 210 364 L 630 364 L 630 370" fill="none" stroke="var(--chart-2)" stroke-width="1.4" marker-end="url(#arrow-accent)" />
+                <path class="svg-edge" data-from="bus_live" data-to="bus_nolive" d="M 154 438 L 154 450" fill="none" stroke="var(--muted-foreground)" stroke-width="1.4" marker-end="url(#arrow-muted)" />
+                <path class="svg-edge" data-from="bus_live" data-to="bus_pinmiss" d="M 236 438 L 236 445 L 365 445 L 365 450" fill="none" stroke="var(--muted-foreground)" stroke-width="1.4" stroke-dasharray="3 3" marker-end="url(#arrow-muted)" />
+                <path class="svg-edge" data-from="bus_nolive" data-to="bus_end" d="M 272 482 L 282 482 L 282 522 L 656 522 L 656 514" fill="none" stroke="var(--muted-foreground)" stroke-width="1.4" marker-end="url(#arrow-muted)" />
+
+                <!-- PKJS/Plugin <-> Watch Bus/Stops (AppMessage) -->
+                <path class="svg-edge" data-from="pkjs" data-to="bus_live" d="M 110 588 L 110 548 L 84 548 L 84 438" fill="none" stroke="var(--primary)" stroke-width="1.8" marker-start="url(#arrow-primary)" marker-end="url(#arrow-primary)" />
+                <path class="svg-edge" data-from="pkjs" data-to="stops_gps" d="M 55 588 L 55 548 L 12 548 L 12 194 L 36 194" fill="none" stroke="var(--primary)" stroke-width="1.5" marker-end="url(#arrow-primary)" />
+                <text x="118" y="548" font-size="12" font-weight="600" fill="var(--primary)">AppMessage ≤124B</text>
+
+                <!-- config.html <-> plugin.js/PKJS (live Pebble.sendMessage) -->
+                <path class="svg-edge" data-from="config" data-to="pkjs" d="M 290 666 L 270 666" fill="none" stroke="var(--foreground)" stroke-width="1.6" marker-start="url(#arrow-main)" marker-end="url(#arrow-main)" />
+
+                <!-- Cloud <-> PKJS/Plugin -->
+                <path class="svg-edge" data-from="cloud" data-to="pkjs" d="M 550 704 L 540 704 L 540 770 L 145 770 L 145 752" fill="none" stroke="var(--chart-2)" stroke-width="1.6" marker-start="url(#arrow-accent)" marker-end="url(#arrow-accent)" />
+                <text x="296" y="766" font-size="12" fill="var(--chart-2)">fetch() HTTPS · edge cache 15–20s</text>
+              </g>
+
+              <!-- Sitemap Nodes -->
+              <!-- Tier 1 -->
+              <g class="svg-node" data-node="entry_ql">
+                <rect class="node-box" x="20" y="28" width="235" height="66" fill="var(--card)" stroke="var(--primary)" stroke-width="1.5" />
+                <rect x="20" y="28" width="5" height="66" fill="var(--primary)" />
+                <text x="34" y="51" font-size="13" font-weight="700" fill="var(--foreground)">Quick Launch &amp; 1st-Run</text>
+                <text x="34" y="70" font-size="12" fill="var(--muted-foreground)">Hold UP/DOWN · 1-time tips</text>
+              </g>
+
+              <g class="svg-node" data-node="entry_glance">
+                <rect class="node-box" x="278" y="28" width="244" height="66" fill="var(--card)" stroke="var(--primary)" stroke-width="1.5" />
+                <rect x="278" y="28" width="5" height="66" fill="var(--primary)" />
+                <text x="292" y="51" font-size="13" font-weight="700" fill="var(--foreground)">Launcher (C AppGlance)</text>
+                <text x="292" y="70" font-size="12" fill="var(--muted-foreground)">Live {time_until} in C API</text>
+              </g>
+
+              <g class="svg-node" data-node="entry_comp">
+                <rect class="node-box" x="548" y="28" width="242" height="66" fill="var(--card)" stroke="var(--chart-2)" stroke-width="1.5" />
+                <rect x="548" y="28" width="5" height="66" fill="var(--chart-2)" />
+                <text x="562" y="51" font-size="13" font-weight="700" fill="var(--foreground)">Complications &amp; Local Pins</text>
+                <text x="562" y="70" font-size="12" fill="var(--muted-foreground)">Watchface slot + 2p reminder</text>
+              </g>
+
+              <!-- Tier 2: Stops & Ambient Services -->
+              <g class="svg-node" data-node="stops_gps">
+                <rect class="node-box" x="36" y="162" width="226" height="64" fill="var(--card)" stroke="var(--primary)" stroke-width="1.75" />
+                <rect x="36" y="162" width="5" height="64" fill="var(--primary)" />
+                <text x="50" y="185" font-size="13" font-weight="700" fill="var(--foreground)">Nearest Stops (GPS)</text>
+                <text x="50" y="204" font-size="12" fill="var(--muted-foreground)">5 stops · name-first + routes</text>
+              </g>
+
+              <g class="svg-node" data-node="stops_saved">
+                <rect class="node-box" x="284" y="162" width="226" height="64" fill="var(--card)" stroke="var(--border)" stroke-width="1.5" />
+                <text x="298" y="185" font-size="13" font-weight="700" fill="var(--foreground)">Saved Commute Stops</text>
+                <text x="298" y="204" font-size="12" fill="var(--muted-foreground)">Long-UP · Home/Work (no GPS)</text>
+              </g>
+
+              <g class="svg-node" data-node="stops_states">
+                <rect class="node-box" x="36" y="242" width="474" height="50" fill="var(--content)" stroke="var(--border)" stroke-width="1.4" />
+                <text x="50" y="264" font-size="12" font-weight="700" fill="var(--foreground)">Inline Non-Blocking States</text>
+                <text x="50" y="281" font-size="12" fill="var(--muted-foreground)">Locating (cached list) · No GPS / Permission Off · No Nearby Stops</text>
+              </g>
+
+              <g class="svg-node" data-node="svc_haptic">
+                <rect class="node-box" x="562" y="162" width="212" height="64" fill="var(--card)" stroke="var(--chart-2)" stroke-width="1.5" />
+                <text x="574" y="185" font-size="13" font-weight="700" fill="var(--foreground)">Haptics &amp; Speaker (C)</text>
+                <text x="574" y="204" font-size="12" fill="var(--muted-foreground)">Amplitude 2p/0p + PT2 chime</text>
+              </g>
+
+              <g class="svg-node" data-node="svc_flash">
+                <rect class="node-box" x="562" y="242" width="212" height="50" fill="var(--content)" stroke="var(--border)" stroke-width="1.4" />
+                <text x="574" y="263" font-size="12" font-weight="700" fill="var(--foreground)">Flash, C AppGlance &amp; Touch</text>
+                <text x="574" y="280" font-size="12" fill="var(--muted-foreground)">persist_* · app_glance_reload</text>
+              </g>
+
+              <!-- Tier 3: Bus Screen States -->
+              <g class="svg-node" data-node="bus_live">
+                <rect class="node-box" x="36" y="370" width="236" height="68" fill="var(--card)" stroke="var(--primary)" stroke-width="1.75" />
+                <rect x="36" y="370" width="5" height="68" fill="var(--primary)" />
+                <text x="50" y="393" font-size="13" font-weight="700" fill="var(--foreground)">Live Fresh Countdown</text>
+                <text x="50" y="411" font-size="12" fill="var(--muted-foreground)">10p · Đến 17:50 · [32] ▸ Giáp Bát</text>
+                <text x="50" y="427" font-size="12" fill="var(--muted-foreground)">Pips 1/5 · Sau đó 32 ▸ 24p</text>
+              </g>
+
+              <g class="svg-node" data-node="bus_stale">
+                <rect class="node-box" x="287" y="370" width="236" height="68" fill="var(--card)" stroke="var(--warning)" stroke-width="1.5" />
+                <text x="300" y="393" font-size="13" font-weight="700" fill="var(--foreground)">Stale / Offline (Age &gt;30s)</text>
+                <text x="300" y="411" font-size="12" fill="var(--muted-foreground)">[Cũ 2p] pill · frozen hero</text>
+                <text x="300" y="427" font-size="12" fill="var(--muted-foreground)">Dữ liệu 2p trước · SELECT retry</text>
+              </g>
+
+              <g class="svg-node" data-node="bus_arrived">
+                <rect class="node-box" x="538" y="370" width="236" height="68" fill="var(--card)" stroke="var(--chart-2)" stroke-width="1.5" />
+                <text x="551" y="393" font-size="13" font-weight="700" fill="var(--foreground)">Arrived (0p Now)</text>
+                <text x="551" y="411" font-size="12" fill="var(--muted-foreground)">0p · Bây giờ · 3x buzz + chime</text>
+                <text x="551" y="427" font-size="12" fill="var(--muted-foreground)">Rolls to next bus after 45s</text>
+              </g>
+
+              <g class="svg-node" data-node="bus_nolive">
+                <rect class="node-box" x="36" y="450" width="236" height="64" fill="var(--content)" stroke="var(--border)" stroke-width="1.4" />
+                <text x="50" y="473" font-size="13" font-weight="700" fill="var(--foreground)">No Live Bus (FleetOver)</text>
+                <text x="50" y="492" font-size="12" fill="var(--muted-foreground)">— · Chưa có xe · mỗi ~15p</text>
+              </g>
+
+              <g class="svg-node" data-node="bus_pinmiss">
+                <rect class="node-box" x="287" y="450" width="236" height="64" fill="var(--content)" stroke="var(--border)" stroke-width="1.4" />
+                <text x="300" y="473" font-size="13" font-weight="700" fill="var(--foreground)">Pin Miss (Wrong Bay)</text>
+                <text x="300" y="492" font-size="12" fill="var(--muted-foreground)">[21A] 📌 ▸ — · UP/DOWN works</text>
+              </g>
+
+              <g class="svg-node" data-node="bus_end">
+                <rect class="node-box" x="538" y="450" width="236" height="64" fill="var(--content)" stroke="var(--border)" stroke-width="1.4" />
+                <text x="551" y="473" font-size="13" font-weight="700" fill="var(--foreground)">End of Service</text>
+                <text x="551" y="492" font-size="12" fill="var(--muted-foreground)">Hết xe hôm nay · 05:00 mai</text>
+              </g>
+
+              <!-- Tier 4: Official Pebble App 2.0 (Zero Companion App) & Proxy -->
+              <g class="svg-node" data-node="pkjs">
+                <rect class="node-box" x="20" y="588" width="250" height="164" fill="var(--card)" stroke="var(--primary)" stroke-width="1.5" />
+                <rect x="20" y="588" width="5" height="164" fill="var(--primary)" />
+                <text x="35" y="611" font-size="13" font-weight="700" fill="var(--foreground)">plugin.js + PKJS (In .pbw)</text>
+                <text x="35" y="632" font-size="12" fill="var(--muted-foreground)">• fetch() + Phone Geolocation</text>
+                <text x="35" y="650" font-size="12" fill="var(--muted-foreground)">• 5,580-stop localStorage sort</text>
+                <text x="35" y="668" font-size="12" fill="var(--muted-foreground)">• Local Pins (insertTimelinePin)</text>
+                <text x="35" y="686" font-size="12" fill="var(--muted-foreground)">• Reads weather sunrise/sunset</text>
+                <text x="35" y="704" font-size="12" fill="var(--muted-foreground)">• Complication source + Index</text>
+                <text x="35" y="722" font-size="12" fill="var(--muted-foreground)">• manifestVersion: 2 perms</text>
+              </g>
+
+              <g class="svg-node" data-node="config">
+                <rect class="node-box" x="290" y="588" width="240" height="164" fill="var(--card)" stroke="var(--border)" stroke-width="1.5" />
+                <text x="304" y="611" font-size="13" font-weight="700" fill="var(--foreground)">Bundled config.html (In .pbw)</text>
+                <text x="304" y="632" font-size="12" fill="var(--muted-foreground)">• "configPage" (replaces Clay)</text>
+                <text x="304" y="650" font-size="12" fill="var(--muted-foreground)">• Live Pebble.sendMessage()</text>
+                <text x="304" y="668" font-size="12" fill="var(--muted-foreground)">• Live search 5,580 VN stops</text>
+                <text x="304" y="686" font-size="12" fill="var(--muted-foreground)">• Save 3 stops + alert lead</text>
+                <text x="304" y="704" font-size="12" fill="var(--muted-foreground)">• Theme: Auto / Light / Dark</text>
+                <text x="304" y="722" font-size="12" fill="var(--muted-foreground)">• Instant apply, zero hosting</text>
+              </g>
+
+              <g class="svg-node" data-node="cloud">
+                <rect class="node-box" x="550" y="588" width="240" height="164" fill="var(--card)" stroke="var(--chart-2)" stroke-width="1.5" />
+                <text x="564" y="611" font-size="13" font-weight="700" fill="var(--foreground)">HTTPS Proxy ↔ timbus.vn</text>
+                <text x="564" y="632" font-size="12" fill="var(--muted-foreground)">• Cloudflare Worker (~30 LOC)</text>
+                <text x="564" y="650" font-size="12" fill="var(--muted-foreground)">• Bridges HTTP-only timbus.vn</text>
+                <text x="564" y="668" font-size="12" fill="var(--muted-foreground)">  for iOS ATS &amp; Internet perms</text>
+                <text x="564" y="686" font-size="12" fill="var(--muted-foreground)">• searchfull: 5,580 stops</text>
+                <text x="564" y="704" font-size="12" fill="var(--muted-foreground)">  (1.6MB → 350KB, weekly)</text>
+                <text x="564" y="722" font-size="12" fill="var(--muted-foreground)">• partremained: 15–20s cache</text>
+              </g>
+            </svg>
+          </div>
+        </div>
+
+        <!-- Right: Node Inspector + Sharp Pebble Preview -->
+        <aside class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-4 space-y-4">
+          <div class="flex items-start justify-between gap-2 pb-3 border-b border-[var(--card-border)]">
+            <div class="min-w-0">
+              <span id="insp-tier" class="inline-block px-2 py-0.5 text-xs font-semibold border border-[var(--border)] soft-tint-primary text-[var(--primary)] mb-1">
+                TIER 3 · WATCH LEVEL 2
+              </span>
+              <h3 id="insp-title" class="text-base font-bold text-[var(--foreground)]">Live Fresh Countdown</h3>
+            </div>
+          </div>
+
+          <p id="insp-role" class="text-sm text-[var(--foreground)] leading-relaxed"></p>
+
+          <div class="space-y-2 text-xs">
+            <div class="bg-[var(--content)] border border-[var(--card-border)] p-2.5 space-y-1">
+              <div class="font-semibold text-[var(--muted-foreground)] uppercase">Transitions &amp; Triggers</div>
+              <div id="insp-transitions" class="text-[var(--foreground)] leading-relaxed"></div>
+            </div>
+            <div class="bg-[var(--content)] border border-[var(--card-border)] p-2.5 space-y-1">
+              <div class="font-semibold text-[var(--muted-foreground)] uppercase">2026 PebbleOS API &amp; Budget Notes</div>
+              <div id="insp-budget" class="text-[var(--foreground)] leading-relaxed"></div>
+            </div>
+          </div>
+
+          <!-- Sharp Pebble Watch Screen Simulator -->
+          <div class="space-y-2 pt-2 border-t border-[var(--card-border)]">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-semibold text-[var(--muted-foreground)] uppercase">Pebble Screen (No Rounded Corners)</span>
+              <span id="insp-screen-tag" class="font-mono text-[var(--foreground)]">200×228</span>
+            </div>
+            <div id="sitemap-watch-preview" class="flex justify-center p-3 bg-[var(--content)] border border-[var(--card-border)]"></div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- TAB 2: TASK FLOWS (7 COMMUTER FLOWS)                                -->
+    <!-- =================================================================== -->
+    <section id="tab-flows" class="tab-panel hidden space-y-4">
+      <!-- Scenario Pills -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-3 sm:p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-semibold text-[var(--foreground)]">7 End-to-End Hanoi Commuter Task Flows</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Select a scenario, then click any swimlane box or use Prev/Next to step through the wrist &amp; official Pebble app interaction.</p>
+          </div>
+          <span id="flow-target-badge" class="px-2.5 py-1 text-xs font-semibold border border-[var(--border)] soft-tint-success text-[var(--success)]">
+            Goal: &lt; 2s glance
+          </span>
+        </div>
+
+        <div id="flow-pills" class="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap sm:flex-wrap sm:overflow-visible pb-1"></div>
+      </div>
+
+      <!-- Swimlane Flow SVG -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-3 sm:p-4 space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 id="flow-title" class="text-sm sm:text-base font-bold text-[var(--foreground)]"></h3>
+          <span id="flow-subtitle" class="text-xs text-[var(--muted-foreground)]"></span>
+        </div>
+        <div class="w-full overflow-x-auto border border-[var(--card-border)] bg-[var(--content)] rounded p-2">
+          <svg id="swimlane-svg" width="960" height="392" viewBox="0 0 960 392" class="block min-w-[960px]" role="img" aria-label="Task Flow Swimlane Diagram"></svg>
+        </div>
+      </div>
+
+      <!-- Interactive Step Walkthrough + Watch Simulator -->
+      <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-4 items-start">
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-4 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--card-border)]">
+            <div class="flex items-center gap-2">
+              <span id="step-counter" class="px-2 py-0.5 text-xs font-mono font-semibold border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)]">
+                Step 1 / 5
+              </span>
+              <span id="step-lane-badge" class="px-2 py-0.5 text-xs font-semibold border border-[var(--border)] soft-tint-primary text-[var(--primary)]">
+                Commuter
+              </span>
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="button" id="step-prev" class="px-3 py-1 text-xs font-semibold border border-[var(--border)] rounded bg-[var(--secondary)] text-[var(--secondary-foreground)] disabled:opacity-40">
+                ← Prev
+              </button>
+              <button type="button" id="step-next" class="px-3 py-1 text-xs font-semibold rounded bg-[var(--primary)] text-[var(--primary-foreground)] disabled:opacity-40">
+                Next →
+              </button>
+            </div>
+          </div>
+
+          <div class="space-y-3">
+            <h4 id="step-heading" class="text-base font-bold text-[var(--foreground)]"></h4>
+            <p id="step-detail" class="text-sm text-[var(--foreground)] leading-relaxed"></p>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+              <div class="bg-[var(--content)] border border-[var(--card-border)] p-2.5 space-y-1">
+                <div class="font-semibold text-[var(--muted-foreground)] uppercase">Input / Event Trigger</div>
+                <div id="step-trigger" class="text-[var(--foreground)] font-medium"></div>
+              </div>
+              <div class="bg-[var(--content)] border border-[var(--card-border)] p-2.5 space-y-1">
+                <div class="font-semibold text-[var(--muted-foreground)] uppercase">System State / Haptic</div>
+                <div id="step-state" class="text-[var(--foreground)] font-medium"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Clickable Step Pills -->
+          <div id="step-strip" class="flex flex-wrap gap-1.5 pt-2 border-t border-[var(--card-border)]"></div>
+        </div>
+
+        <!-- Step-Synchronized Watch Screen Preview -->
+        <aside class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-4 space-y-3">
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-semibold text-[var(--muted-foreground)] uppercase">Watch State at Step</span>
+            <span id="flow-watch-label" class="font-mono text-[var(--foreground)]">BUS LIVE</span>
+          </div>
+          <div id="flow-watch-preview" class="flex justify-center p-3 bg-[var(--content)] border border-[var(--card-border)]"></div>
+          <p id="flow-watch-caption" class="text-xs text-[var(--muted-foreground)] text-center"></p>
+        </aside>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- TAB 3: VISION & FEATURE BLUEPRINT                                   -->
+    <!-- =================================================================== -->
+    <section id="tab-vision" class="tab-panel hidden space-y-4">
+      <!-- North Star Vision -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-4 sm:p-6 space-y-4">
+        <div class="space-y-2">
+          <span class="inline-block px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wide border border-[var(--border)] soft-tint-primary text-[var(--primary)]">
+            North Star Product Vision
+          </span>
+          <h2 class="text-lg sm:text-xl font-bold text-[var(--foreground)]">
+            "Wrist-First Transit Glance — Zero Companion App, Phone Stays Pocketed."
+          </h2>
+          <p class="text-sm text-[var(--foreground)] max-w-4xl leading-relaxed">
+            In Hanoi heat, rain, or crowded stops, pulling out a phone just to check TimBus is slow and awkward.
+            <strong class="font-semibold">TimBus VN for Pebble</strong> ships as a <strong class="font-semibold">single standalone .pbw</strong> inside the official Pebble App 2.0+ (iOS &amp; Android).
+            Open with a 1-second Quick Launch, see your next bus on any watchface Complication, confirm your stop bay, read one huge countdown, and let Local Timeline Pins &amp; wrist haptics tell you when to step to the curb.
+          </p>
+        </div>
+
+        <!-- 4 Design Principles -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2">
+          <div class="bg-[var(--content)] border border-[var(--card-border)] p-3 space-y-1">
+            <div class="text-xs font-bold text-[var(--primary)] uppercase">1. Single .pbw, Zero Companion App</div>
+            <p class="text-xs text-[var(--foreground)] leading-relaxed">Runs 100% inside the official Pebble App 2.0+ via PKJS, <code class="font-mono">plugin.js</code>, and bundled <code class="font-mono">config.html</code>. Works on iOS &amp; Android.</p>
+          </div>
+          <div class="bg-[var(--content)] border border-[var(--card-border)] p-3 space-y-1">
+            <div class="text-xs font-bold text-[var(--primary)] uppercase">2. Opposite-Side Clarity</div>
+            <p class="text-xs text-[var(--foreground)] leading-relaxed">Stops 3–6 m apart across Giải Phóng serve totally different lines. Show name + pinned/sibling routes before committing.</p>
+          </div>
+          <div class="bg-[var(--content)] border border-[var(--card-border)] p-3 space-y-1">
+            <div class="text-xs font-bold text-[var(--primary)] uppercase">3. Honest Freshness</div>
+            <p class="text-xs text-[var(--foreground)] leading-relaxed">Never block with "Connecting…" modals. Show age in the top bar ([Cũ 2p]) and freeze countdowns when data stops updating.</p>
+          </div>
+          <div class="bg-[var(--content)] border border-[var(--card-border)] p-3 space-y-1">
+            <div class="text-xs font-bold text-[var(--primary)] uppercase">4. Sharp 90° Pebble Craft</div>
+            <p class="text-xs text-[var(--foreground)] leading-relaxed">Zero rounded corners on screen, exact 64-color palette (#0055AA cobalt), 1-bit B&amp;W crispness, and 24 KB RAM fit on Aplite.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Feature Matrix -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-4 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div>
+            <h3 class="text-base font-bold text-[var(--foreground)]">Feature Blueprint &amp; Anti-Clutter Guardrails</h3>
+            <p class="text-xs text-[var(--muted-foreground)]">Every feature earns its pixels on a 144×168 B&amp;W screen or lives inside the Pebble App 2.0 plugin layer.</p>
+          </div>
+          <div id="feature-filters" class="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap sm:flex-wrap sm:overflow-visible pb-1"></div>
+        </div>
+
+        <div id="feature-grid" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- TAB 4: BUTTON, HAPTIC & 2026 API SPEC                               -->
+    <!-- =================================================================== -->
+    <section id="tab-spec" class="tab-panel hidden space-y-4">
+      <!-- Button Map + Haptic Grammar -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <!-- Button Map -->
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-4 space-y-3">
+          <div>
+            <h2 class="text-base font-bold text-[var(--foreground)]">Watch Button &amp; Optional Touch Grammar</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">100% 4-button parity on all 7 watches; optional TouchService tap/swipe on Pebble Time 2 &amp; Round 2.</p>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="border-b border-[var(--border)] text-[var(--muted-foreground)]">
+                  <th class="py-2 pr-2 font-semibold">Screen</th>
+                  <th class="py-2 pr-2 font-semibold">UP / DOWN</th>
+                  <th class="py-2 pr-2 font-semibold">SELECT</th>
+                  <th class="py-2 pr-2 font-semibold">Long-SELECT</th>
+                  <th class="py-2 font-semibold">BACK</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-[var(--card-border)] text-[var(--foreground)]">
+                <tr>
+                  <td class="py-2 pr-2 font-semibold">STOPS</td>
+                  <td class="py-2 pr-2">Choose stop (Long-UP: toggle Saved stops)</td>
+                  <td class="py-2 pr-2">Open stop → BUS</td>
+                  <td class="py-2 pr-2">Show Locating / GPS card</td>
+                  <td class="py-2">Exit to PebbleOS</td>
+                </tr>
+                <tr>
+                  <td class="py-2 pr-2 font-semibold">BUS</td>
+                  <td class="py-2 pr-2">Cycle routes at stop (even when pinned)</td>
+                  <td class="py-2 pr-2 font-medium text-[var(--primary)]">Force Refresh (prod)</td>
+                  <td class="py-2 pr-2">Pin / Unpin "my bus" (persisted)</td>
+                  <td class="py-2">Return to STOPS</td>
+                </tr>
+                <tr>
+                  <td class="py-2 pr-2 font-semibold">FIRST-RUN</td>
+                  <td class="py-2 pr-2">Dismiss → STOPS</td>
+                  <td class="py-2 pr-2">Dismiss → STOPS</td>
+                  <td class="py-2 pr-2">—</td>
+                  <td class="py-2">Exit to PebbleOS</td>
+                </tr>
+                <tr>
+                  <td class="py-2 pr-2 font-semibold">END</td>
+                  <td class="py-2 pr-2">—</td>
+                  <td class="py-2 pr-2">Retry poll</td>
+                  <td class="py-2 pr-2">—</td>
+                  <td class="py-2">Return to STOPS</td>
+                </tr>
+                <tr>
+                  <td class="py-2 pr-2 font-semibold">ANY</td>
+                  <td class="py-2 pr-2" colspan="4">Long-DOWN (500ms): toggle Light/Dark override (auto follows built-in <code class="font-mono">weather/location</code> sunrise/sunset) · PT2/PR2 Touch: tap stop or swipe bus</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Visual Haptic Buzz Timeline -->
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-4 space-y-3">
+          <div>
+            <h2 class="text-base font-bold text-[var(--foreground)]">Haptic Buzz &amp; Optional Speaker Grammar</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Uses PebbleOS v4.9.135+ per-segment amplitude control (0–600 ms scale) + optional Speaker chime on Time 2 / Round 2.</p>
+          </div>
+          <div class="w-full overflow-x-auto border border-[var(--card-border)] bg-[var(--content)] rounded p-2">
+            <svg width="520" height="218" viewBox="0 0 520 218" class="block min-w-[500px]" role="img" aria-label="Haptic vibration timeline bars">
+              <line x1="175" y1="16" x2="175" y2="190" stroke="var(--card-border)" stroke-width="1" />
+              <line x1="275" y1="16" x2="275" y2="190" stroke="var(--card-border)" stroke-width="1" stroke-dasharray="3 3" />
+              <line x1="375" y1="16" x2="375" y2="190" stroke="var(--card-border)" stroke-width="1" stroke-dasharray="3 3" />
+              <line x1="475" y1="16" x2="475" y2="190" stroke="var(--card-border)" stroke-width="1" stroke-dasharray="3 3" />
+              <text x="175" y="206" font-size="12" fill="var(--muted-foreground)" text-anchor="middle">0ms</text>
+              <text x="275" y="206" font-size="12" fill="var(--muted-foreground)" text-anchor="middle">200ms</text>
+              <text x="375" y="206" font-size="12" fill="var(--muted-foreground)" text-anchor="middle">400ms</text>
+              <text x="475" y="206" font-size="12" fill="var(--muted-foreground)" text-anchor="middle">600ms</text>
+
+              <text x="10" y="38" font-size="12" font-weight="700" fill="var(--foreground)">Refresh Ack</text>
+              <text x="10" y="54" font-size="12" fill="var(--muted-foreground)">50ms soft tick</text>
+              <rect x="175" y="28" width="25" height="22" fill="var(--muted-foreground)" />
+
+              <text x="10" y="82" font-size="12" font-weight="700" fill="var(--foreground)">Pin / Unpin Route</text>
+              <text x="10" y="98" font-size="12" fill="var(--muted-foreground)">100ms crisp pulse</text>
+              <rect x="175" y="72" width="50" height="22" fill="var(--primary)" />
+
+              <text x="10" y="126" font-size="12" font-weight="700" fill="var(--foreground)">2p Heads-Up</text>
+              <text x="10" y="142" font-size="12" fill="var(--muted-foreground)">150 · 100 · 150ms</text>
+              <rect x="175" y="116" width="75" height="22" fill="var(--warning)" />
+              <rect x="300" y="116" width="75" height="22" fill="var(--warning)" />
+
+              <text x="10" y="170" font-size="12" font-weight="700" fill="var(--foreground)">Bus Arrived (0p)</text>
+              <text x="10" y="186" font-size="12" fill="var(--muted-foreground)">3x pulse + opt chime</text>
+              <rect x="175" y="160" width="50" height="22" fill="var(--chart-2)" />
+              <rect x="265" y="160" width="50" height="22" fill="var(--chart-2)" />
+              <rect x="355" y="160" width="100" height="22" fill="var(--chart-2)" />
+            </svg>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2026 Pebble App 2.0 Manifest + Adaptive Polling + 7 Platforms -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-4 space-y-3">
+          <h3 class="text-base font-bold text-[var(--foreground)]">Pebble App 2.0 Manifest &amp; API Guardrails</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div class="bg-[var(--content)] border border-[var(--card-border)] p-3 space-y-2">
+              <div class="font-bold text-[var(--foreground)] uppercase">manifestVersion: 2 Perms</div>
+              <ul class="space-y-1.5 text-[var(--foreground)]">
+                <li><strong class="text-[var(--primary)]">Location (req):</strong> Nearest Hanoi stop GPS fix.</li>
+                <li><strong class="text-[var(--primary)]">Internet (req):</strong> Scoped solely to proxy domain.</li>
+                <li><strong class="text-[var(--chart-2)]">Timeline (opt):</strong> Local 2p pin reminders.</li>
+                <li><strong class="text-[var(--chart-2)]">ShowNotifications (opt):</strong> Plugin arrival alerts.</li>
+              </ul>
+            </div>
+            <div class="bg-[var(--content)] border border-[var(--card-border)] p-3 space-y-2">
+              <div class="font-bold text-[var(--foreground)] uppercase">Critical 2026 API Notes</div>
+              <ul class="space-y-1.5 text-[var(--foreground)]">
+                <li><strong class="text-[var(--error)]">AppGlance:</strong> Use C <code class="font-mono">app_glance_reload()</code>; PKJS <code class="font-mono">appGlanceReload</code> never fires in Pebble App 2.0.</li>
+                <li><strong class="text-[var(--success)]">Freshness:</strong> ≤30s Fresh · 31–120s <code class="font-mono">[Cũ 1p]</code> freeze · &gt;120s band age.</li>
+                <li><strong class="text-[var(--warning)]">Polling:</strong> 15s (≤3p) · 30s (4–10p) · 60s (&gt;10p).</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-4 space-y-3">
+          <h3 class="text-base font-bold text-[var(--foreground)]">7-Platform Hardware Envelope (All Sharp 90°)</h3>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="border-b border-[var(--border)] text-[var(--muted-foreground)]">
+                  <th class="py-1.5 pr-2 font-semibold">Platform</th>
+                  <th class="py-1.5 pr-2 font-semibold">Screen</th>
+                  <th class="py-1.5 pr-2 font-semibold">Fonts</th>
+                  <th class="py-1.5 font-semibold">Layout &amp; 2026 OS Notes</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-[var(--card-border)] text-[var(--foreground)]">
+                <tr>
+                  <td class="py-1.5 pr-2 font-semibold">Aplite</td>
+                  <td class="py-1.5 pr-2 font-mono">144×168 B&amp;W</td>
+                  <td class="py-1.5 pr-2">14/18/30 (4)</td>
+                  <td class="py-1.5">24 KB RAM cap; 128 B inbox; no AppGlance</td>
+                </tr>
+                <tr>
+                  <td class="py-1.5 pr-2 font-semibold">Diorite / Flint</td>
+                  <td class="py-1.5 pr-2 font-mono">144×168 B&amp;W</td>
+                  <td class="py-1.5 pr-2">14/18/30 (4)</td>
+                  <td class="py-1.5">Zero gray dithering; C AppGlance; 2px horizon rule</td>
+                </tr>
+                <tr>
+                  <td class="py-1.5 pr-2 font-semibold">Basalt</td>
+                  <td class="py-1.5 pr-2 font-mono">144×168 64-col</td>
+                  <td class="py-1.5 pr-2">14/18/30 (4)</td>
+                  <td class="py-1.5">Compact <code class="font-mono">HH:MM</code> top-right; C AppGlance</td>
+                </tr>
+                <tr>
+                  <td class="py-1.5 pr-2 font-semibold">Chalk</td>
+                  <td class="py-1.5 pr-2 font-mono">180×180 Round</td>
+                  <td class="py-1.5 pr-2">14/18/30 (4)</td>
+                  <td class="py-1.5">2-line top cap; 4-row Stops viewport + chord insets</td>
+                </tr>
+                <tr>
+                  <td class="py-1.5 pr-2 font-semibold">Emery (PT2)</td>
+                  <td class="py-1.5 pr-2 font-mono">200×228 64-col</td>
+                  <td class="py-1.5 pr-2">14/18/24/42 (5)</td>
+                  <td class="py-1.5">128 KB bin; optional Touch + Speaker; route preview</td>
+                </tr>
+                <tr>
+                  <td class="py-1.5 pr-2 font-semibold">Gabbro (PR2)</td>
+                  <td class="py-1.5 pr-2 font-mono">260×260 Round</td>
+                  <td class="py-1.5 pr-2">14/18/24/42 (5)</td>
+                  <td class="py-1.5">128 KB bin; optional Touch + Speaker; chord insets</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <script>
+    // =========================================================================
+    // DATA: Watch Screen Simulator (Sharp 90-deg, exact Pebble 64-color)
+    // =========================================================================
+    let watchTheme = 'blue';
+
+    function wPalette() {
+      if (watchTheme === 'dark') {
+        return { bg: '#000000', fg: '#FFFFFF', bandBg: '#000000', bandFg: '#AAAAAA', surface: '#000000', surfaceFg: '#FFFFFF', muted: '#AAAAAA', div: '#555555', accent: '#55AAFF', selBg: '#0055AA', selFg: '#FFFFFF' };
+      }
+      if (watchTheme === 'bw') {
+        return { bg: '#FFFFFF', fg: '#000000', bandBg: '#FFFFFF', bandFg: '#000000', surface: '#FFFFFF', surfaceFg: '#000000', muted: '#000000', div: '#000000', accent: '#000000', selBg: '#000000', selFg: '#FFFFFF' };
+      }
+      return { bg: '#0055AA', fg: '#FFFFFF', bandBg: '#FFFFFF', bandFg: '#000000', surface: '#FFFFFF', surfaceFg: '#000000', muted: '#555555', div: '#000000', accent: '#0055AA', selBg: '#0055AA', selFg: '#FFFFFF' };
+    }
+
+    function busIconSvg(x, y, w, h, fg, bg) {
+      const sw = 4;
+      const wh = 5, ww = 8, bh = h - wh;
+      const winW = (w - 4 * sw) / 2;
+      return `
+        <rect x="${x}" y="${y}" width="${w}" height="${bh}" fill="${fg}"/>
+        <rect x="${x+sw}" y="${y+sw}" width="${w-2*sw}" height="${bh-2*sw}" fill="${bg}"/>
+        <rect x="${x+2*sw}" y="${y+2*sw}" width="${winW}" height="14" fill="${fg}"/>
+        <rect x="${x+3*sw+winW}" y="${y+2*sw}" width="${winW}" height="14" fill="${fg}"/>
+        <rect x="${x+2*sw}" y="${y+30}" width="${w-4*sw}" height="${sw}" fill="${fg}"/>
+        <rect x="${x+2*sw}" y="${y+38}" width="5" height="5" fill="${fg}"/>
+        <rect x="${x+w-2*sw-5}" y="${y+38}" width="5" height="5" fill="${fg}"/>
+        <rect x="${x+sw}" y="${y+bh}" width="${ww}" height="${wh}" fill="${fg}"/>
+        <rect x="${x+w-sw-ww}" y="${y+bh}" width="${ww}" height="${wh}" fill="${fg}"/>
+      `;
+    }
+
+    function pinGlyphSvg(x, cy, fg, bg) {
+      return `
+        <rect x="${x}" y="${cy-7}" width="9" height="9" fill="${fg}"/>
+        <rect x="${x+3}" y="${cy-4}" width="3" height="3" fill="${bg}"/>
+        <rect x="${x+3.5}" y="${cy+2}" width="2" height="5" fill="${fg}"/>
+      `;
+    }
+
+    function arrowSvg(x, cy, s, fg) {
+      const h = s / 2;
+      return `<polygon points="${x},${cy-h} ${x},${cy+h} ${x+s-1},${cy}" fill="${fg}"/>`;
+    }
+
+    function renderWatchPreview(preset) {
+      const c = wPalette();
+      const W = 200, H = 228;
+      let inner = '';
+
+      if (preset.type === 'glance') {
+        inner = `
+          <rect x="0" y="0" width="${W}" height="${H}" fill="#000000"/>
+          <text x="100" y="18" font-size="12" fill="#AAAAAA" text-anchor="middle" font-family="sans-serif">LAUNCHER · C APPGLANCE</text>
+          <rect x="0" y="54" width="${W}" height="54" fill="#0055AA"/>
+          <rect x="12" y="67" width="24" height="28" fill="#FFFFFF"/>
+          <rect x="16" y="71" width="16" height="9" fill="#0055AA"/>
+          <text x="46" y="80" font-size="15" font-weight="700" fill="#FFFFFF" font-family="sans-serif">TimBus VN</text>
+          <text x="46" y="98" font-size="12" fill="#FFFFFF" font-family="sans-serif">32 ▸ 10m · 64 Giải Phóng</text>
+          <rect x="0" y="108" width="${W}" height="44" fill="#000000"/>
+          <text x="46" y="134" font-size="14" fill="#AAAAAA" font-family="sans-serif">Settings</text>
+          <rect x="0" y="152" width="${W}" height="44" fill="#000000"/>
+          <text x="46" y="178" font-size="14" fill="#AAAAAA" font-family="sans-serif">Timeline</text>
+        `;
+      } else if (preset.type === 'complication') {
+        inner = `
+          <rect x="0" y="0" width="${W}" height="${H}" fill="#000000"/>
+          <text x="100" y="34" font-size="12" fill="#AAAAAA" text-anchor="middle" font-family="sans-serif">THU 17 DEC · WATCHFACE</text>
+          <text x="100" y="104" font-size="48" font-weight="900" fill="#FFFFFF" text-anchor="middle" font-family="sans-serif">07:40</text>
+          <rect x="12" y="128" width="176" height="44" fill="#0055AA"/>
+          <text x="22" y="146" font-size="12" fill="#FFFFFF" font-family="sans-serif">COMPLICATION · PLUGIN.JS</text>
+          <text x="22" y="164" font-size="15" font-weight="700" fill="#FFFFFF" font-family="sans-serif">32 ▸ 10p · 64 GP</text>
+          <rect x="12" y="180" width="176" height="36" fill="#000000" stroke="#555555" stroke-width="1"/>
+          <text x="22" y="203" font-size="12" fill="#55AAFF" font-family="sans-serif">Local Pin: Nhắc 2p (07:48)</text>
+        `;
+      } else if (preset.type === 'first_run') {
+        inner = `
+          <rect x="0" y="0" width="${W}" height="${H}" fill="${c.surface}"/>
+          <rect x="0" y="0" width="${W}" height="28" fill="${c.selBg}"/>
+          <text x="10" y="19" font-size="14" font-weight="700" fill="${c.selFg}" font-family="sans-serif">TimBus VN</text>
+          <text x="14" y="56" font-size="13" font-weight="700" fill="${c.surfaceFg}" font-family="sans-serif">▸ Giáp Bát (chiều đi)</text>
+          <text x="14" y="84" font-size="12" fill="${c.surfaceFg}" font-family="sans-serif">SELECT: Mở điểm / làm mới</text>
+          <text x="14" y="108" font-size="12" fill="${c.surfaceFg}" font-family="sans-serif">Giữ SELECT: Ghim tuyến xe</text>
+          <text x="14" y="132" font-size="12" fill="${c.surfaceFg}" font-family="sans-serif">Giữ UP: Điểm đã lưu</text>
+          <text x="14" y="156" font-size="12" fill="${c.surfaceFg}" font-family="sans-serif">Giữ DOWN: Đổi nền sáng/tối</text>
+          <rect x="14" y="182" width="172" height="28" fill="${c.selBg}"/>
+          <text x="100" y="201" font-size="13" font-weight="700" fill="${c.selFg}" text-anchor="middle" font-family="sans-serif">Bấm SELECT để vào</text>
+        `;
+      } else if (preset.type === 'stops') {
+        const saved = !!preset.saved;
+        const locating = !!preset.locating;
+        const noGps = !!preset.noGps;
+        const rows = saved
+          ? [
+              { n: 'Nhà · 64 GP', d: 'Đã lưu', r: '32', m: '10p', ex: '· 03A, 28' },
+              { n: 'Cty · Láng Hạ', d: 'Đã lưu', r: '28', m: '8p', ex: '' },
+              { n: 'Bố mẹ · Kim Mã', d: 'Đã lưu', r: '09A', m: '12p', ex: '' }
+            ]
+          : (preset.bay2 ? [
+              { n: '17 Giải Phóng', d: '6 m', r: '21A', m: '9p', ex: '· 26, 21B' },
+              { n: '64 Giải Phóng', d: '31 m', r: '32', m: '10p', ex: '' },
+              { n: 'Tạ Quang Bửu', d: '250 m', r: '26', m: '7p', ex: '' },
+              { n: 'BV Lao khoa TƯ', d: '320 m', r: '23', m: '6p', ex: '' },
+              { n: 'Trần Đại Nghĩa', d: '410 m', r: '31', m: '12p', ex: '' }
+            ] : [
+              { n: '64 Giải Phóng', d: '31 m', r: '32', m: '10p', ex: '· 03A, 28' },
+              { n: '17 Giải Phóng', d: '6 m', r: '21A', m: '9p', ex: '' },
+              { n: 'Tạ Quang Bửu', d: '250 m', r: '26', m: '7p', ex: '' },
+              { n: 'BV Lao khoa TƯ', d: '320 m', r: '23', m: '6p', ex: '' },
+              { n: 'Trần Đại Nghĩa', d: '410 m', r: '31', m: '12p', ex: '' }
+            ]);
+        const topLeft = saved ? 'Điểm đã lưu' : 'Điểm gần';
+        const topRight = noGps ? 'Chưa có GPS' : (locating ? 'Đang định vị…' : (saved ? '3 điểm' : '±8 m · 3s'));
+        let rowsSvg = '';
+        let y = 30;
+        rows.forEach((row, idx) => {
+          if (idx === 0) {
+            rowsSvg += `
+              <rect x="0" y="${y}" width="${W}" height="62" fill="${c.selBg}"/>
+              <text x="8" y="${y+20}" font-size="15" font-weight="700" fill="${c.selFg}" font-family="sans-serif">${row.n}</text>
+              <text x="192" y="${y+19}" font-size="12" fill="${c.selFg}" text-anchor="end" font-family="sans-serif">${row.d}</text>
+              <rect x="8" y="${y+31}" width="34" height="22" fill="${c.selFg}"/>
+              <text x="25" y="${y+47}" font-size="14" font-weight="700" fill="${c.selBg}" text-anchor="middle" font-family="sans-serif">${row.r}</text>
+              ${arrowSvg(48, y+42, 9, c.selFg)}
+              <text x="62" y="${y+47}" font-size="14" font-weight="700" fill="${c.selFg}" font-family="sans-serif">${row.m}</text>
+              <text x="92" y="${y+46}" font-size="12" fill="${c.selFg}" font-family="sans-serif">${row.ex}</text>
+            `;
+            y += 62;
+          } else {
+            rowsSvg += `
+              <text x="8" y="${y+19}" font-size="14" fill="${c.surfaceFg}" font-family="sans-serif">${row.n}</text>
+              <text x="192" y="${y+19}" font-size="12" fill="${c.muted}" text-anchor="end" font-family="sans-serif">${row.d}</text>
+            `;
+            y += 28;
+          }
+        });
+        const banner = noGps
+          ? `<rect x="0" y="200" width="${W}" height="28" fill="${c.selBg}"/><text x="100" y="218" font-size="12" fill="${c.selFg}" text-anchor="middle" font-family="sans-serif">Bật GPS · Giữ UP xem đã lưu</text>`
+          : '';
+        inner = `
+          <rect x="0" y="0" width="${W}" height="${H}" fill="${c.surface}"/>
+          <text x="8" y="20" font-size="15" font-weight="700" fill="${c.surfaceFg}" font-family="sans-serif">${topLeft}</text>
+          <text x="192" y="19" font-size="12" fill="${c.muted}" text-anchor="end" font-family="sans-serif">${topRight}</text>
+          ${rowsSvg}
+          ${banner}
+        `;
+      } else if (preset.type === 'end') {
+        const titleC = watchTheme === 'dark' ? c.accent : c.fg;
+        inner = `
+          <rect x="0" y="0" width="${W}" height="${H}" fill="${c.bg}"/>
+          ${busIconSvg(78, 52, 44, 50, titleC, c.bg)}
+          <text x="100" y="128" font-size="17" font-weight="700" fill="${titleC}" text-anchor="middle" font-family="sans-serif">Hết xe hôm nay</text>
+          <text x="100" y="156" font-size="13" fill="${c.fg}" text-anchor="middle" font-family="sans-serif">Chuyến đầu 05:00</text>
+          <text x="100" y="176" font-size="13" fill="${c.fg}" text-anchor="middle" font-family="sans-serif">ngày mai</text>
+        `;
+      } else if (preset.type === 'config') {
+        inner = `
+          <rect x="0" y="0" width="${W}" height="${H}" fill="#FFFFFF"/>
+          <rect x="0" y="0" width="${W}" height="30" fill="#0055AA"/>
+          <text x="10" y="20" font-size="12" font-weight="700" fill="#FFFFFF" font-family="sans-serif">config.html · Live Sync</text>
+          <rect x="10" y="38" width="180" height="24" fill="#FFFFFF" stroke="#0055AA" stroke-width="1.5"/>
+          <text x="16" y="54" font-size="12" fill="#111827" font-family="sans-serif">Tìm: Bách Khoa…</text>
+          <rect x="10" y="70" width="180" height="34" fill="#F2F4F7" stroke="#CBD5E1" stroke-width="1"/>
+          <text x="18" y="84" font-size="12" font-weight="700" fill="#111827" font-family="sans-serif">1. Nhà: 64 GP (Tuyến 32)</text>
+          <text x="18" y="99" font-size="12" fill="#475569" font-family="sans-serif">2. Cty: Láng Hạ (Tuyến 28)</text>
+          <text x="10" y="126" font-size="12" font-weight="700" fill="#111827" font-family="sans-serif">Nhắc: 2p + Local Pin</text>
+          <text x="10" y="146" font-size="12" fill="#475569" font-family="sans-serif">Nền: Tự động (Weather)</text>
+          <text x="10" y="166" font-size="12" fill="#475569" font-family="sans-serif">Quyền: GPS · Proxy · Pin</text>
+          <rect x="10" y="186" width="180" height="30" fill="#0055AA"/>
+          <text x="100" y="206" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle" font-family="sans-serif">ĐÃ ĐỒNG BỘ TỨC THÌ</text>
+        `;
+      } else {
+        const stop = preset.stop || '64 Giải Phóng';
+        const route = preset.route || '32';
+        const dest = preset.dest || 'Giáp Bát';
+        const mins = preset.mins !== undefined ? preset.mins : '10p';
+        const eta = preset.eta || 'Đến 17:50';
+        const pinned = !!preset.pinned;
+        const stale = preset.mode === 'stale';
+        const arrived = preset.mode === 'arrived';
+        const nolive = preset.mode === 'nolive';
+        const pinmiss = preset.mode === 'pinmiss';
+        const pipIdx = preset.pipIdx !== undefined ? preset.pipIdx : 0;
+        const line2 = preset.line2 || (stale ? 'Dữ liệu 2 phút trước' : (arrived ? 'Xe đã đến điểm dừng' : (nolive ? 'Chưa có xe · mỗi ~15p' : (pinmiss ? `Không có tuyến ${route}` : `Sau đó ${route} ▸ 24p`))));
+
+        let topRightSvg = '';
+        if (stale) {
+          topRightSvg = `
+            <rect x="148" y="4" width="46" height="18" fill="${c.fg}"/>
+            <text x="171" y="17" font-size="12" font-weight="700" fill="${c.bg}" text-anchor="middle" font-family="sans-serif">${preset.age || 'Cũ 2p'}</text>
+          `;
+        } else {
+          const rTxt = arrived ? 'Bây giờ' : (nolive ? 'Chưa có xe' : (pinmiss ? '—' : eta));
+          topRightSvg = `<text x="194" y="18" font-size="12" fill="${c.fg}" text-anchor="end" font-family="sans-serif">${rTxt}</text>`;
+        }
+
+        const heroTxt = arrived ? '0p' : mins;
+        const heroPart = (nolive || pinmiss)
+          ? `<rect x="34" y="75" width="46" height="6" fill="${c.fg}"/>`
+          : `<text x="34" y="92" font-size="34" font-weight="900" fill="${c.fg}" font-family="sans-serif">${heroTxt}</text>`;
+
+        let pipsSvg = '';
+        if (!pinmiss) {
+          for (let i = 0; i < 5; i++) {
+            const py = 58 + i * 8;
+            pipsSvg += (i === pipIdx)
+              ? `<rect x="190" y="${py}" width="4" height="4" fill="${c.fg}"/>`
+              : `<rect x="190.5" y="${py+0.5}" width="3" height="3" fill="none" stroke="${c.fg}" stroke-width="1"/>`;
+          }
+        }
+
+        const divLine = (c.bg === c.bandBg)
+          ? `<rect x="0" y="128" width="${W}" height="2" fill="${c.div}"/>`
+          : '';
+
+        const chipW = Math.max(36, route.length * 11 + 14);
+        const pinW = (pinned || pinmiss) ? 14 : 0;
+        const destShown = pinmiss ? '—' : dest;
+        const startX = Math.max(8, Math.round((W - (chipW + 6 + pinW + 14 + destShown.length * 9)) / 2));
+        const pinPart = (pinned || pinmiss) ? pinGlyphSvg(startX + chipW + 5, 160, c.bandFg, c.bandBg) : '';
+        const arrX = startX + chipW + 6 + pinW;
+        const destX = arrX + 16;
+
+        inner = `
+          <rect x="0" y="0" width="${W}" height="${H}" fill="${c.bg}"/>
+          <text x="6" y="19" font-size="14" font-weight="700" fill="${c.fg}" font-family="sans-serif">${stop}</text>
+          ${topRightSvg}
+          ${heroPart}
+          ${busIconSvg(114, 52, 46, 52, c.fg, c.bg)}
+          ${pipsSvg}
+          <rect x="0" y="128" width="${W}" height="100" fill="${c.bandBg}"/>
+          ${divLine}
+          <rect x="${startX}" y="145" width="${chipW}" height="30" fill="${c.bandFg}"/>
+          <text x="${startX + chipW / 2}" y="166" font-size="18" font-weight="700" fill="${c.bandBg}" text-anchor="middle" font-family="sans-serif">${route}</text>
+          ${pinPart}
+          ${arrowSvg(arrX, 160, 11, c.bandFg)}
+          <text x="${destX}" y="166" font-size="17" font-weight="700" fill="${c.bandFg}" font-family="sans-serif">${destShown}</text>
+          <rect x="28" y="185" width="144" height="1" fill="${c.div}"/>
+          <text x="100" y="206" font-size="13" fill="${(stale ? c.muted : c.bandFg)}" text-anchor="middle" font-family="sans-serif">${line2}</text>
+        `;
+      }
+
+      return `
+        <svg width="200" height="228" viewBox="0 0 200 228" class="block border-2 border-[var(--border)] rounded-none shrink-0" role="img" aria-label="Pebble Screen Preview">
+          ${inner}
+        </svg>
+      `;
+    }
+
+    // =========================================================================
+    // TAB 1 DATA: SITEMAP NODES (2026 Pebble App 2.0 + PebbleOS 4.48.1)
+    // =========================================================================
+    const SITEMAP_NODES = {
+      entry_ql: {
+        tier: 'TIER 1 · PEBBLEOS ENTRY',
+        title: 'Quick Launch & First-Run Card',
+        role: '1-second wrist launch from any watchface (Hold UP/DOWN, or PebbleOS v4.9.83+ single-click / Back+Up combos). On initial install only, shows a 1-time gesture card teaching ▸ direction and long-press shortcuts, then opens directly onto STOPS forever.',
+        transitions: 'Watchface Quick Launch → First-Run (once, persisted) → STOPS.',
+        budget: 'PebbleOS v4.11.0 exposes Quick Launch context to apps; 1-byte persist key for onboarding.',
+        tag: '1ST-RUN / QL',
+        preview: { type: 'first_run' }
+      },
+      entry_glance: {
+        tier: 'TIER 1 · WATCH LAUNCHER',
+        title: 'Launcher (C AppGlance API)',
+        role: 'Displays a live ticking countdown right in the Pebble launcher row ("32 ▸ 10m · 64 Giải Phóng") using PebbleOS {time_until(eta)} subtitle templates—even after you exit the watchapp.',
+        transitions: 'Updated directly by watch C code via app_glance_reload(); expires automatically after arrival.',
+        budget: 'CRITICAL 2026 NOTE: Pebble.appGlanceReload() in PKJS is unsupported in Pebble App 2.0 and never fires—must use the C AppGlance API (Basalt/Chalk/Diorite/Emery/Flint/Gabbro).',
+        tag: 'C APPGLANCE',
+        preview: { type: 'glance' }
+      },
+      entry_comp: {
+        tier: 'TIER 1 · PEBBLE APP 2.0 ECOSYSTEM',
+        title: 'Watchface Complications & Local Pins',
+        role: 'Bundling plugin.js in the same .pbw exposes your next bus to ANY watchface supporting preferences/complications (and Index 01), while Pebble.insertTimelinePin() drops local 2-minute arrival reminders without any cloud Timeline server or API token.',
+        transitions: 'Fed by plugin.js inside the official Pebble mobile app; works even on sideloaded .pbw builds.',
+        budget: 'Mobile App 2.0.0+. Local pins support reminders[] & pluginAction buttons; requires Timeline/ShowNotifications in usesPermissions.',
+        tag: 'COMPLICATION',
+        preview: { type: 'complication' }
+      },
+      stops_gps: {
+        tier: 'TIER 2 · WATCH LEVEL 1',
+        title: 'Nearest Stops (GPS)',
+        role: 'Answers "Which bus bay am I standing at?" Name-first hierarchy (18 Bold name, 14 right distance) separates opposite-side stops 3–6 m apart. Selected row bundles pinned/soonest bus + sibling routes (· 03A, 28).',
+        transitions: 'UP/DOWN (or PT2/PR2 tap): Select stop · SELECT: Open BUS · Long-UP: Saved stops · BACK: Exit.',
+        budget: 'Chalk 180×180 renders a 4-row chord-inset viewport; Gabbro/Emery/Rect render all 5 rows.',
+        tag: 'STOPS · GPS',
+        preview: { type: 'stops' }
+      },
+      stops_saved: {
+        tier: 'TIER 2 · WATCH LEVEL 1',
+        title: 'Saved Commute Stops',
+        role: 'Up to 3 stops configured in bundled config.html (Nhà, Cty, Bố mẹ) persisted locally in watch flash. Lets you check departures indoors with zero GPS lock.',
+        transitions: 'Long-UP on STOPS toggles Nearest ↔ Saved Stops · SELECT opens live countdown by StationID.',
+        budget: '~120 B in persist_write_data; plugin.js queries partremained directly without calling geolocation.',
+        tag: 'STOPS · SAVED',
+        preview: { type: 'stops', saved: true }
+      },
+      stops_states: {
+        tier: 'TIER 2 · INLINE STATUS STATES',
+        title: 'Inline Non-Blocking States',
+        role: 'Shows cached stops immediately with "Đang định vị…" in the top bar while GPS warms up, or a sharp bottom bar prompt if Location permission is denied—never a blocking modal wall.',
+        transitions: 'Auto-resolves on GPS fix; Long-UP switches to Saved Stops anytime.',
+        budget: 'Zero extra Window allocation; Android Pebble App 2.2+ also gracefully accepts approximate location.',
+        tag: 'STOPS · NO GPS',
+        preview: { type: 'stops', noGps: true }
+      },
+      svc_haptic: {
+        tier: 'TIER 2 · WATCH C SERVICE',
+        title: 'Haptics & Optional Speaker (C)',
+        role: 'Auto-arms when viewing a live BUS countdown: soft 2-pulse heads-up at 2p remaining, firm 3-pulse buzz at 0p arrival. On Pebble Time 2 & Round 2, can add an optional gentle arrival chime via Speaker API.',
+        transitions: 'Fires during local countdown or live AppMessage update; Speaker auto-respects Quiet Time & Mute.',
+        budget: 'Uses PebbleOS v4.9.135+ per-segment amplitude control & v4.9.171+ Speaker API (gracefully no-op on B&W/legacy).',
+        tag: 'HAPTICS + AUDIO',
+        preview: { type: 'bus', mode: 'arrived', mins: '0p', pinned: true }
+      },
+      svc_flash: {
+        tier: 'TIER 2 · WATCH C SERVICE',
+        title: 'Flash Cache, C AppGlance & Touch',
+        role: 'Persists pinned route, 3 saved stops, last nearby stops, and theme in flash (<512 B); reloads C AppGlance on exit; optionally listens to TouchService/Gesture Recognizers on Emery & Gabbro.',
+        transitions: 'Read at prv_init(); writes C AppGlance {time_until} slice whenever a live ETA arrives.',
+        budget: 'Aplite stays well inside 24 KB RAM (4 fonts, 128 B inbox); Emery/Gabbro have 128 KB binary cap (v4.33.2).',
+        tag: 'WATCH C CORE',
+        preview: { type: 'bus', mode: 'live', pinned: true }
+      },
+      bus_live: {
+        tier: 'TIER 3 · WATCH LEVEL 2',
+        title: 'Live Fresh Countdown',
+        role: 'Hero screen: Top bar = Stop name + Đến HH:MM; Middle = Montserrat Black countdown + square-cornered bus icon + pagination pips (1/5); Band = [Route] chip + ▸ + Terminus + quiet Sau đó row.',
+        transitions: 'UP/DOWN (or swipe): Cycle routes · SELECT: Force Refresh · Long-SELECT: Pin/Unpin · BACK: STOPS.',
+        budget: 'Ticked locally on MINUTE_UNIT between 15s/30s/60s adaptive polls from plugin.js/PKJS.',
+        tag: 'BUS · LIVE',
+        preview: { type: 'bus', mode: 'live', pinned: false, pipIdx: 0 }
+      },
+      bus_stale: {
+        tier: 'TIER 3 · WATCH LEVEL 2',
+        title: 'Stale / Offline (Honest Age)',
+        role: 'Triggers after >30 s without a fresh reply. Replaces ETA clock with an inverted high-contrast [Cũ 2p] square badge and freezes the hero number so the app never counts down falsely.',
+        transitions: 'Age >30s enters Stale · SELECT forces immediate re-poll · Fresh reply restores Live.',
+        budget: 'Eliminates separate Connecting/Disconnected screens while staying legible on 1-bit B&W.',
+        tag: 'BUS · STALE',
+        preview: { type: 'bus', mode: 'stale', age: 'Cũ 2p', pinned: true }
+      },
+      bus_arrived: {
+        tier: 'TIER 3 · WATCH LEVEL 2',
+        title: 'Arrived (0p Now)',
+        role: 'Hero shows "0p", top-right reads "Bây giờ", band confirms "Xe đã đến điểm dừng", triggers 3-pulse arrival buzz (+ optional PT2/PR2 chime), then rolls to the next bus after 45 s.',
+        transitions: 'mins == 0 or PartRemained <80 m → After 45s rolls to next bus & clears C AppGlance.',
+        budget: 'Uses existing Montserrat [0-9p] glyph set; zero extra font bytes.',
+        tag: 'BUS · ARRIVED',
+        preview: { type: 'bus', mode: 'arrived', mins: '0p', pinned: true }
+      },
+      bus_nolive: {
+        tier: 'TIER 3 · WATCH LEVEL 2',
+        title: 'No Live Bus (FleetOver Roster)',
+        role: 'Keeps scheduled routes from the stop’s FleetOver list even when zero vehicles are currently approaching. Shows "—" hero, "Chưa có xe", and headway "Chưa có xe · mỗi ~15p".',
+        transitions: 'UP/DOWN cycles to live sibling routes; SELECT retries poll.',
+        budget: 'Merged in PKJS/plugin.js from cached FleetOver metadata.',
+        tag: 'BUS · NO LIVE',
+        preview: { type: 'bus', mode: 'nolive', route: 'E08', dest: 'KĐT Times City', pipIdx: 3 }
+      },
+      bus_pinmiss: {
+        tier: 'TIER 3 · WATCH LEVEL 2',
+        title: 'Pin Miss (Wrong Bay Guard)',
+        role: 'When entering a stop that does not serve your pinned route, clearly shows "Không có tuyến 21A" with [21A] 📌 ▸ — while keeping UP/DOWN unlocked to inspect other buses at this bay.',
+        transitions: 'UP/DOWN: Inspect stop’s buses · BACK: Pick opposite bay · Long-SELECT: Unpin.',
+        budget: 'Eliminates the dead-button trap when pinned.',
+        tag: 'BUS · PIN MISS',
+        preview: { type: 'bus', mode: 'pinmiss', route: '21A', pinned: true }
+      },
+      bus_end: {
+        tier: 'TIER 3 · WATCH LEVEL 2',
+        title: 'End of Service',
+        role: 'Full-bleed brand canvas after Hanoi operating hours (~22:30–05:00) so the commuter immediately books a ride instead of waiting at an empty stop.',
+        transitions: 'BACK returns to STOPS; SELECT retries.',
+        budget: 'Reuses bus icon and canonical Renaissance fonts.',
+        tag: 'BUS · END',
+        preview: { type: 'end' }
+      },
+      pkjs: {
+        tier: 'TIER 4 · OFFICIAL PEBBLE APP 2.0+',
+        title: 'plugin.js + PKJS (Bundled in .pbw)',
+        role: 'Eliminates any separate phone companion app on both iOS and Android! Runs inside the official Pebble mobile app: fetch() + navigator.geolocation + 5,580-stop localStorage cache + Local Timeline Pins + Complications source + built-in weather/location sunrise/sunset for Auto Dark Mode.',
+        transitions: 'Responds to watch AppMessages, Complication subscriptions, and live config.html messages.',
+        budget: 'manifestVersion: 2 declares Location, Internet (proxy domain only), Timeline, ShowNotifications. Streams ≤124 B AppMessages for Aplite.',
+        tag: 'IN-APP PLUGIN',
+        preview: { type: 'complication' }
+      },
+      config: {
+        tier: 'TIER 4 · OFFICIAL PEBBLE APP 2.0+',
+        title: 'Bundled config.html ("configPage")',
+        role: 'Replaces legacy Pebble Clay! Bundled directly inside the .pbw via "configPage": "config.html" (SDK 4.44+ / Mobile App 2.0+). Talks to plugin.js/PKJS in real time via Pebble.sendMessage() to live-search the cached 5,580 Vietnamese stops with instant sync.',
+        transitions: 'Opened via Pebble App → TimBus VN Settings → Instant live sync (no Save button required).',
+        budget: 'Zero external web hosting, zero URL-length limits, zero third-party CDNs needed.',
+        tag: 'CONFIG.HTML',
+        preview: { type: 'config' }
+      },
+      cloud: {
+        tier: 'TIER 4 · EDGE HTTPS PROXY',
+        title: 'Cloudflare HTTPS Proxy ↔ timbus.vn',
+        role: 'Only tiny backend piece (~30-line Cloudflare Worker): wraps HTTP-only timbus.vn in HTTPS so iOS ATS and Pebble App 2.0 scoped Internet permissions work reliably, with 15–20 s edge caching on partremained.',
+        transitions: 'Receives HTTPS fetch() from plugin.js/PKJS → Forwards HTTP form POST to timbus.vn.',
+        budget: 'Single whitelisted domain in usesPermissions; searchfull trimmed 1.6 MB → ~350 KB weekly.',
+        tag: 'CF WORKER',
+        preview: { type: 'bus', mode: 'live' }
+      }
+    };
+
+    // =========================================================================
+    // TAB 2 DATA: 7 COMMUTER TASK FLOWS (Updated for Pebble App 2.0+)
+    // =========================================================================
+    const TASK_FLOWS = [
+      {
+        id: 'morning',
+        pill: '1. Morning Commute (32)',
+        title: 'Morning Commute with Pinned Route 32 + Watchface Complication',
+        subtitle: 'Complication / Quick Launch → Cached Stop → Adaptive Poll → 2p Buzz → C AppGlance / 0p Arrived',
+        target: 'Goal: < 2s glance · 0 companion apps',
+        steps: [
+          {
+            lane: 0, label: 'Glance / Launch', sub: 'Complication or Hold',
+            heading: 'Check Complication on watchface or trigger Quick Launch',
+            detail: 'Walking toward 64 Giải Phóng, the rider already sees "32 ▸ 10p" on their watchface Complication (via plugin.js) or holds DOWN 1 s for Quick Launch directly into TimBus VN.',
+            trigger: 'Watchface Complication or Quick Launch Hold DOWN',
+            state: 'Opens directly on cached STOPS (no splash screen)',
+            watchLabel: 'WATCHFACE SLOT',
+            watchCaption: 'plugin.js feeds next-bus Complications right on any watchface.',
+            preview: { type: 'complication' }
+          },
+          {
+            lane: 1, label: 'STOPS List', sub: '32 ▸ 10p shown',
+            heading: 'Confirm bay & tap SELECT on 64 Giải Phóng',
+            detail: 'The selected blue row shows "64 Giải Phóng · 31 m" with pinned route [32] ▸ 10p already highlighted. Rider taps SELECT (or taps row on Time 2 / Round 2).',
+            trigger: 'Click SELECT (or Touch tap on PT2/PR2)',
+            state: 'Watch opens BUS & sends stationId=157 to plugin.js/PKJS',
+            watchLabel: 'STOPS → BUS',
+            watchCaption: 'Selected row confirms bay 157 serves pinned route 32.',
+            preview: { type: 'stops' }
+          },
+          {
+            lane: 3, label: 'Live ETA Poll', sub: 'fetch() partremained',
+            heading: 'Proxy & plugin.js stream fresh countdown + C AppGlance slice',
+            detail: 'Cloudflare Proxy returns live partremained (Bus 32: 609 s → 10 min). Watch updates hero to "10p" and calls C app_glance_reload() with {time_until(eta)} so even the launcher ticks down live.',
+            trigger: 'HTTPS fetch() → AppMessage → C app_glance_reload()',
+            state: 'Top bar "Đến 17:50" · Local Pin 2p reminder armed if user exits',
+            watchLabel: 'BUS · LIVE (10p)',
+            watchCaption: 'Steel-blue hero "10p" + sharp bus icon + pagination pips.',
+            preview: { type: 'bus', mode: 'live', mins: '10p', eta: 'Đến 17:50', pinned: true }
+          },
+          {
+            lane: 2, label: '2p Heads-Up', sub: 'Poll 15s + 2x buzz',
+            heading: 'Adaptive poll speeds up & 2-minute amplitude buzz fires',
+            detail: 'At 2 min remaining, polling tightens to 15 s. Watch fires a distinct 150-100-150 ms double buzz (or Local Timeline Pin reminder if the user already exited to their watchface).',
+            trigger: 'mins <= 2 (Haptic Lead Threshold)',
+            state: 'Amplitude buzz: 150-100-150 ms · Screen shows "2p"',
+            watchLabel: 'BUS · HEADS-UP (2p)',
+            watchCaption: 'Works even if user exited back to watchface via Local Pin.',
+            preview: { type: 'bus', mode: 'live', mins: '2p', eta: 'Đến 17:50', pinned: true }
+          },
+          {
+            lane: 1, label: '0p Arrived', sub: '3x buzz + opt chime',
+            heading: 'Bus arrives (0p) with triple buzz & optional PT2/PR2 chime',
+            detail: 'Watch displays "0p / Bây giờ / Xe đã đến điểm dừng" with a 3-pulse arrival buzz (+ gentle Speaker chime on Time 2 / Round 2 when not in Quiet Time), then rolls to next bus after 45 s.',
+            trigger: 'mins == 0 || PartRemained < 80m',
+            state: '3x pulse + optional chime · C AppGlance slice expires',
+            watchLabel: 'BUS · ARRIVED',
+            watchCaption: 'Clear arrival moment + automatic launcher cleanup.',
+            preview: { type: 'bus', mode: 'arrived', mins: '0p', pinned: true }
+          }
+        ]
+      },
+      {
+        id: 'opposite',
+        pill: '2. Opposite-Side Stop (21A)',
+        title: 'Opposite-Side Stop Disambiguation (Bay 157 vs 170)',
+        subtitle: 'Resolve 3 m–6 m street-crossing traps & recover cleanly from PIN MISS',
+        target: 'Goal: Zero missed buses across street',
+        steps: [
+          {
+            lane: 2, label: 'GPS Nearby', sub: '64 GP & 17 GP (6m)',
+            heading: 'PKJS finds paired opposite-side stops within 30 m',
+            detail: 'Near ĐH Bách Khoa, Stop 157 (64 Giải Phóng: 32, 03A, 28) and Stop 170 (17 Giải Phóng: 21A, 21B, 26) are nearly identical GPS distances. PKJS never silently auto-picks and sends all 5 sorted stops.',
+            trigger: 'Haversine over 5,580 cached stops in localStorage',
+            state: 'STOPS lists both bays with distinct names + FleetOver previews',
+            watchLabel: 'STOPS · BAY 157',
+            watchCaption: '64 Giải Phóng shows · 03A, 28; 17 Giải Phóng sits 1 row below.',
+            preview: { type: 'stops' }
+          },
+          {
+            lane: 1, label: 'Pin Miss Guard', sub: 'If wrong bay picked',
+            heading: 'If user opened wrong side: honest PIN MISS without dead buttons',
+            detail: 'If the rider has 21A pinned and accidentally opens Stop 157, the watch flags "Không có tuyến 21A" in the band instead of showing the wrong route. Both BACK and UP/DOWN remain live.',
+            trigger: 'SELECT on Stop 157 while s_pin == "21A"',
+            state: 'PIN MISS state · [21A] 📌 ▸ — · UP/DOWN still works',
+            watchLabel: 'BUS · PIN MISS',
+            watchCaption: 'Immediate warning prevents waiting on the wrong curb.',
+            preview: { type: 'bus', mode: 'pinmiss', route: '21A', pinned: true }
+          },
+          {
+            lane: 0, label: 'Switch Bay', sub: 'BACK → DOWN',
+            heading: 'Tap BACK then DOWN to inspect 17 Giải Phóng',
+            detail: 'Rider taps BACK to STOPS, then DOWN once. The blue highlight shifts to "17 Giải Phóng" and immediately reveals "[21A] ▸ 9p · 26, 21B" right inside the list row.',
+            trigger: 'Click BACK → Click DOWN',
+            state: 'Selected row 2 highlights 21A arrival (9p)',
+            watchLabel: 'STOPS · BAY 170',
+            watchCaption: 'Sibling route preview confirms 21A departs from this side.',
+            preview: { type: 'stops', bay2: true }
+          },
+          {
+            lane: 1, label: '21A Live', sub: '9p · Yên Nghĩa',
+            heading: 'Open 17 Giải Phóng straight onto pinned route 21A',
+            detail: 'Tapping SELECT opens Stop 170 with 21A pre-selected in the hero slot: "9p", destination "Yên Nghĩa", with visible square pin glyph next to the [21A] chip.',
+            trigger: 'Click SELECT on 17 Giải Phóng',
+            state: 'BUS screen locked onto 21A ▸ Yên Nghĩa (9p)',
+            watchLabel: 'BUS · 21A LIVE',
+            watchCaption: 'Rider crosses to the right curb before bus 21A arrives.',
+            preview: { type: 'bus', mode: 'live', stop: '17 Giải Phóng', route: '21A', dest: 'Yên Nghĩa', mins: '9p', eta: 'Đến 17:48', pinned: true, line2: 'Sau đó 21A ▸ 23p' }
+          }
+        ]
+      },
+      {
+        id: 'pin_browse',
+        pill: '3. Pin & Browse Routes',
+        title: 'Pin Favorite Route & Browse Alternatives on Wrist',
+        subtitle: 'Fix the dead-button trap: pinned route auto-focuses, UP/DOWN always browses',
+        target: 'Goal: 1 long-press · persisted',
+        steps: [
+          {
+            lane: 1, label: 'Route 1/5', sub: '[32] · Pips shown',
+            heading: 'Enter BUS screen showing 5 approaching buses',
+            detail: 'Right-edge pagination pips (1/5) tell the rider multiple routes serve 64 Giải Phóng. Route 32 is currently shown at 10p.',
+            trigger: 'Enter BUS screen (Stop 157)',
+            state: 's_busI = 0 · 5 sharp pagination pips on right edge',
+            watchLabel: 'BUS · PIP 1/5',
+            watchCaption: 'Quiet right-edge pips communicate scrollable bus list.',
+            preview: { type: 'bus', mode: 'live', route: '32', dest: 'Giáp Bát', mins: '10p', pipIdx: 0 }
+          },
+          {
+            lane: 0, label: 'Browse DOWN', sub: 'DOWN ×2 → [28]',
+            heading: 'Press DOWN twice (or swipe on PT2) to inspect Route 28',
+            detail: 'Rider taps DOWN through 03A to reach Route 28 (14p, pip 3/5). They decide 28 is their new regular route for this trip.',
+            trigger: 'Click DOWN ×2 (or Touch swipe up on PT2/PR2)',
+            state: 's_busI = 2 · Band updates to [28] ▸ Nước Ngầm',
+            watchLabel: 'BUS · PIP 3/5',
+            watchCaption: 'Third pagination pip fills solid; band updates smoothly.',
+            preview: { type: 'bus', mode: 'live', route: '28', dest: 'Nước Ngầm', mins: '14p', eta: 'Đến 17:54', pipIdx: 2, line2: 'Sau đó 28 ▸ 29p' }
+          },
+          {
+            lane: 1, label: 'Long-SELECT', sub: 'Pin 28 + 100ms buzz',
+            heading: 'Hold SELECT (500 ms) to pin Route 28 to watch flash',
+            detail: 'Watch writes "28" to PERSIST_PIN_ROUTE, vibrates once (100 ms), updates the plugin Complication target, and renders the square pin glyph next to [28].',
+            trigger: 'Long-SELECT (500 ms)',
+            state: 's_pin = "28" persisted · Pin glyph visible · 100ms buzz',
+            watchLabel: 'BUS · 28 PINNED',
+            watchCaption: 'Square pin glyph confirms active mode cleanly.',
+            preview: { type: 'bus', mode: 'live', route: '28', dest: 'Nước Ngầm', mins: '14p', eta: 'Đến 17:54', pipIdx: 2, pinned: true, line2: 'Sau đó 28 ▸ 29p' }
+          },
+          {
+            lane: 2, label: 'Keep Browsing', sub: 'UP/DOWN still live',
+            heading: 'Pin never traps navigation — UP/DOWN still checks other buses',
+            detail: 'Even with 28 pinned, tapping DOWN still peeks at 08BCT ▸ Đông Mỹ (pin glyph hides on unpinned routes). Next time the rider opens a stop, 28 auto-selects first.',
+            trigger: 'Click DOWN (optional peek)',
+            state: 's_busI = 4 · 08BCT shown without pin glyph · s_pin preserved',
+            watchLabel: 'BUS · PEEK 08BCT',
+            watchCaption: 'Long 5-char route + destination auto-fits without clipping.',
+            preview: { type: 'bus', mode: 'live', route: '08BCT', dest: 'Đông Mỹ', mins: '31p', eta: 'Đến 18:11', pipIdx: 4, pinned: false, line2: 'Sau đó 08BCT ▸ 46p' }
+          }
+        ]
+      },
+      {
+        id: 'indoors',
+        pill: '4. Indoors / No GPS',
+        title: 'Pre-Departure Check Indoors + Local Timeline Pin Reminder',
+        subtitle: 'Check saved stops indoors with zero GPS lock, exit app, still get 2p buzz',
+        target: 'Goal: Instant inside buildings',
+        steps: [
+          {
+            lane: 1, label: 'Instant Cache', sub: 'Đang định vị…',
+            heading: 'Open app indoors: cached stops render immediately',
+            detail: 'Inside an apartment or office lobby, GPS has no fix yet. Instead of spinning on a splash screen, STOPS renders cached stops with "Đang định vị…" in the top bar.',
+            trigger: 'App launch with stale/no GPS fix',
+            state: 'Cached STOPS visible at t=0s · Top-right: "Đang định vị…"',
+            watchLabel: 'STOPS · LOCATING',
+            watchCaption: 'Never blocked by Connecting… or GPS spinner screens.',
+            preview: { type: 'stops', locating: true }
+          },
+          {
+            lane: 0, label: 'Hold UP', sub: 'Toggle Saved Stops',
+            heading: 'Hold UP (500 ms) to flip to Saved Commute Stops',
+            detail: 'Rider switches to the 3 stops configured in bundled config.html ("Nhà", "Cty", "Bố mẹ") without waiting for satellite lock.',
+            trigger: 'Long-UP (500 ms) on STOPS',
+            state: 'STOPS switches to Saved Mode ("Điểm đã lưu")',
+            watchLabel: 'STOPS · SAVED',
+            watchCaption: 'Shows Home, Office, Parents — works with GPS off.',
+            preview: { type: 'stops', saved: true }
+          },
+          {
+            lane: 2, label: 'Direct fetch()', sub: 'StationID + Local Pin',
+            heading: 'plugin.js polls StationID directly & drops Local Timeline Pin',
+            detail: 'Watch sends StationID=157. plugin.js skips geolocation, runs fetch() directly against the proxy, returns 10p, and calls Pebble.insertTimelinePin() with a 2p reminder.',
+            trigger: 'Click SELECT on "Nhà · 64 GP"',
+            state: 'Live 10p + Local Pin reminder + C AppGlance {time_until}',
+            watchLabel: 'BUS · INDOOR CHECK',
+            watchCaption: 'Bypasses GPS completely; arms background Local Pin.',
+            preview: { type: 'bus', mode: 'live', stop: '64 Giải Phóng', route: '32', mins: '10p', pinned: true }
+          },
+          {
+            lane: 0, label: 'Exit & Wait', sub: 'Reminder pops at 2p',
+            heading: 'Exit back to watchface — Local Pin & C AppGlance keep counting',
+            detail: 'Rider finishes coffee indoors with the watchface showing 32 ▸ 10p; at 2 min remaining, PebbleOS pops the local Timeline reminder so they walk down just in time.',
+            trigger: 'BACK to watchface',
+            state: 'Watchface Complication & Local Pin active in background',
+            watchLabel: 'WATCHFACE + PIN',
+            watchCaption: 'No need to leave the watchapp open while getting ready.',
+            preview: { type: 'complication' }
+          }
+        ]
+      },
+      {
+        id: 'stale',
+        pill: '5. Stale & Signal Recovery',
+        title: 'Poor Signal, Honest Staleness & Manual Recovery',
+        subtitle: 'Never pretend frozen data is live; never block with red error walls',
+        target: 'Goal: Zero silent lies',
+        steps: [
+          {
+            lane: 1, label: 'Fresh (6p)', sub: 'Đến 17:46 · ticking',
+            heading: 'Normal live countdown while mobile network is healthy',
+            detail: 'Watch has received a TimBus reply within the last 30 seconds. Top-right shows "Đến 17:46" and the countdown ticks down cleanly.',
+            trigger: 'age <= 30s',
+            state: 'Fresh state · Local countdown active',
+            watchLabel: 'BUS · FRESH (6p)',
+            watchCaption: 'Normal steel-blue screen with ETA clock.',
+            preview: { type: 'bus', mode: 'live', mins: '6p', eta: 'Đến 17:46', pinned: true }
+          },
+          {
+            lane: 2, label: '30s Timeout', sub: 'Phone signal drops',
+            heading: '30 seconds pass with no reply: inverted [Cũ 1p] pill & freeze',
+            detail: 'In an underpass or spotty 4G pocket, plugin.js misses a poll. At age > 30 s, watch flips top-right to an inverted high-contrast [Cũ 1p] badge and freezes hero at 6p.',
+            trigger: 'age > 30s without AppMessage',
+            state: 'STALE state · Countdown FROZEN · Sharp inverted badge',
+            watchLabel: 'BUS · STALE (1p)',
+            watchCaption: 'High-contrast inverted pill works on both B&W and color.',
+            preview: { type: 'bus', mode: 'stale', mins: '6p', age: 'Cũ 1p', line2: 'Sau đó 32 ▸ 20p', pinned: true }
+          },
+          {
+            lane: 1, label: '>2m Offline', sub: 'Band line 2 explains',
+            heading: 'After 2 minutes offline, band line 2 states exact data age',
+            detail: 'Still without blocking the screen, [Cũ 2p] stays in the top bar while band line 2 replaces "Sau đó" with "Dữ liệu 2 phút trước".',
+            trigger: 'age > 120s',
+            state: 'STALE >2m · Band line 2 = "Dữ liệu 2 phút trước"',
+            watchLabel: 'BUS · STALE (2p)',
+            watchCaption: 'Clear honesty with zero modal interruption.',
+            preview: { type: 'bus', mode: 'stale', mins: '6p', age: 'Cũ 2p', line2: 'Dữ liệu 2 phút trước', pinned: true }
+          },
+          {
+            lane: 0, label: 'Tap SELECT', sub: 'Force immediate poll',
+            heading: 'Tap SELECT to retry manually & snap back to Live Fresh',
+            detail: 'Once back above ground, rider taps SELECT on BUS (50 ms tick ack). plugin.js immediately runs fetch() and pushes the updated 3p ETA, clearing the stale badge.',
+            trigger: 'Click SELECT on BUS → fresh reply',
+            state: '50 ms ack buzz → Fresh "Đến 17:48" & "3p"',
+            watchLabel: 'BUS · RECOVERED',
+            watchCaption: 'Fresh poll updates hero to 3p and restores ETA clock.',
+            preview: { type: 'bus', mode: 'live', mins: '3p', eta: 'Đến 17:48', pinned: true }
+          }
+        ]
+      },
+      {
+        id: 'latenight',
+        pill: '6. Late Night / No Live',
+        title: 'Low-Frequency Route (No Live) & End of Service',
+        subtitle: 'Distinguish "not dispatched yet" from "last bus already ran today"',
+        target: 'Goal: Clear stop/go decision',
+        steps: [
+          {
+            lane: 3, label: 'FleetOver Check', sub: 'Route in list, 0 live',
+            heading: 'plugin.js cross-checks live ETAs against stop FleetOver roster',
+            detail: 'Stop 157 serves E08, but TimBus partremained returns no approaching vehicle for E08 yet (still at terminus). plugin.js merges FleetOver so E08 isn’t silently dropped.',
+            trigger: 'Route in FleetOver, absent in partremained[]',
+            state: 'Bus item flagged nolive=true with ~15p headway',
+            watchLabel: 'ROSTER MERGE',
+            watchCaption: 'Prevents route from disappearing between dispatches.',
+            preview: { type: 'stops' }
+          },
+          {
+            lane: 1, label: 'No Live Screen', sub: '— · mỗi ~15p',
+            heading: 'No-Live state shows dash hero + expected headway',
+            detail: 'Top-right explicitly says "Chưa có xe" (never a confusing bare clock), hero draws a bold horizontal dash "—", and band line 2 gives expected headway "Chưa có xe · mỗi ~15p".',
+            trigger: 'Cycle UP/DOWN onto un-dispatched route',
+            state: 'NO LIVE state · UP/DOWN checks other live lines',
+            watchLabel: 'BUS · NO LIVE',
+            watchCaption: 'Honest dash instead of fake countdown or bare clock.',
+            preview: { type: 'bus', mode: 'nolive', route: 'E08', dest: 'KĐT Times City', pipIdx: 3 }
+          },
+          {
+            lane: 3, label: 'After 22:30', sub: 'All routes ended',
+            heading: 'After last departure (~22:30), proxy/plugin detects End of Service',
+            detail: 'When late-night service finishes across all serving routes at the stop, plugin.js sends END_OF_SERVICE instead of empty dashes.',
+            trigger: 'All routes ended & time > service cutoff',
+            state: 'Watch transitions to SCR_END',
+            watchLabel: 'SERVICE ENDED',
+            watchCaption: 'Zero ambiguity late at night.',
+            preview: { type: 'end' }
+          },
+          {
+            lane: 0, label: 'Call Ride', sub: 'First bus 05:00',
+            heading: 'Rider sees 05:00 first-bus notice and books a motorbike instead',
+            detail: 'Full-bleed End screen reads "Hết xe hôm nay / Chuyến đầu 05:00 ngày mai". One 1-second glance saves 20 minutes standing at a dark curb.',
+            trigger: 'Read SCR_END · BACK exits',
+            state: 'Task complete',
+            watchLabel: 'BUS · END',
+            watchCaption: 'Clean full-bleed blue (light) / dark accent (dark).',
+            preview: { type: 'end' }
+          }
+        ]
+      },
+      {
+        id: 'config_setup',
+        pill: '7. Bundled config.html Setup',
+        title: 'One-Time Setup Inside Official Pebble App (Bundled config.html)',
+        subtitle: 'No separate phone app, no external hosting, no Clay URL limits — live two-way sync',
+        target: 'Goal: Configure once, run watch-only',
+        steps: [
+          {
+            lane: 2, label: 'Approve Perms', sub: 'manifestVersion: 2',
+            heading: 'Install single .pbw & approve scoped Pebble App 2.0 permissions',
+            detail: 'Installing timbus-watch.pbw prompts once for declared permissions with clear reasons: Location (required), Internet scoped solely to your proxy domain (required), plus optional Timeline & ShowNotifications.',
+            trigger: 'Install .pbw in official Pebble mobile app (iOS/Android)',
+            state: 'Permissions saved to user account · zero separate app needed',
+            watchLabel: 'PERMS APPROVED',
+            watchCaption: 'Scoped domain permission builds trust & satisfies App 2.0.',
+            preview: { type: 'config' }
+          },
+          {
+            lane: 2, label: 'Live Search', sub: 'Pebble.sendMessage()',
+            heading: 'Open bundled config.html & live-search 5,580 Hanoi stops',
+            detail: 'Opening TimBus VN settings loads config.html straight from inside the .pbw. Typing "Bách Khoa" calls await Pebble.sendMessage("plugin", { type: "search", q }) against the cached 5,580-stop localStorage index in real time.',
+            trigger: 'configPage → Pebble.sendMessage("plugin", ...)',
+            state: 'Instant Vietnamese & accent-free (NameNoSign) matches',
+            watchLabel: 'LIVE SEARCH',
+            watchCaption: 'Replaces legacy Clay with real-time bidirectional messaging.',
+            preview: { type: 'config' }
+          },
+          {
+            lane: 2, label: 'Auto Theme & Pin', sub: 'Reads Weather plugin',
+            heading: 'Pick 3 commute stops, 2p Local Pin alerts & Auto theme',
+            detail: 'User assigns Home (64 GP · 32) and Office (Láng Hạ · 28), enables 2p Local Pin reminders, and picks Auto theme (plugin.js reads built-in weather/location daily_sunrise & daily_sunset).',
+            trigger: 'Live settings change (no Save button lag)',
+            state: 'plugin.js persists to localStorage & pushes AppMessage',
+            watchLabel: 'INSTANT SYNC',
+            watchCaption: 'Each toggle syncs live while settings page is open.',
+            preview: { type: 'config' }
+          },
+          {
+            lane: 1, label: 'Watch Ready', sub: 'Flash + Complication',
+            heading: 'Watch persists stops to flash & Complication goes live',
+            detail: 'Watch saves the 3 stops + pin + theme in persistent storage, and any watchface Complication immediately begins displaying your next bus—phone stays pocketed from here on.',
+            trigger: 'prv_inbox() → persist_write_*()',
+            state: 'Saved stops, theme & watchface Complication ready',
+            watchLabel: 'STOPS · READY',
+            watchCaption: 'Zero companion app installed on iOS or Android.',
+            preview: { type: 'stops', saved: true }
+          }
+        ]
+      }
+    ];
+
+    // =========================================================================
+    // TAB 3 DATA: FEATURE MATRIX (Updated for 2026 PebbleOS / Mobile App 2.0)
+    // =========================================================================
+    const FEATURES = [
+      { cat: 'mvp', badge: 'MVP Core', name: 'Zero-Splash Cache-First Launch', where: 'Watch (C)', desc: 'Opens straight onto STOPS using cached stops while GPS updates in the top bar. Replaces the 6 s Start splash.' },
+      { cat: 'mvp', badge: 'MVP Core', name: 'Opposite-Side Bay Disambiguation', where: 'Watch + PKJS', desc: 'Name-first STOPS layout bundles the pinned/soonest bus and sibling routes (· 03A, 28) inside the selected blue row.' },
+      { cat: 'mvp', badge: 'MVP Core', name: '3-Zone Countdown Hero (No Maps)', where: 'Watch (C)', desc: 'Top bar (stop + ETA/age), Hero (Montserrat 42/30 + sharp bus icon + pagination pips), Band ([Route] ▸ Terminus + Sau đó).' },
+      { cat: 'mvp', badge: 'MVP Core', name: 'Pin Route + Non-Blocking Browse', where: 'Watch (C)', desc: 'Long-SELECT pins/unpins "my bus" with 100 ms buzz & square pin glyph. UP/DOWN remains unlocked to check other buses.' },
+      { cat: 'mvp', badge: 'MVP Core', name: 'Honest Staleness + Manual Refresh', where: 'Watch (C)', desc: 'After 30 s offline, top-right flips to inverted [Cũ Np] badge and freezes countdown. SELECT forces immediate re-poll.' },
+      { cat: 'mvp', badge: 'MVP Core', name: 'FleetOver No-Live & End of Service', where: 'Watch + plugin.js', desc: 'Keeps scheduled routes with no active GPS bus (— / Chưa có xe · mỗi ~15p) and cleanly flags post-22:30 End of Service.' },
+      { cat: 'wrist', badge: 'High-Leverage Wrist', name: 'Saved Commute Stops Toggle', where: 'Watch + config.html', desc: 'Long-UP on STOPS flips to 3 saved stops (Home/Work). Queries partremained by StationID — works indoors with zero GPS.' },
+      { cat: 'wrist', badge: 'High-Leverage Wrist', name: 'Amplitude Haptics + Optional Speaker', where: 'Watch (C · v4.9+)', desc: 'Per-segment amplitude 2p heads-up & 0p arrival buzz, plus optional gentle arrival chime on Time 2 / Round 2 (respects Quiet Time).' },
+      { cat: 'wrist', badge: 'High-Leverage Wrist', name: 'C AppGlance ({time_until}) & Quick Launch', where: 'Watch (C)', desc: 'Uses C app_glance_reload() (PKJS appGlanceReload is unsupported in App 2.0) for a live ticking launcher countdown + 1 s Quick Launch.' },
+      { cat: 'wrist', badge: 'High-Leverage Wrist', name: 'Optional Touch Tap/Swipe (PT2 / PR2)', where: 'Watch (C · v4.9+)', desc: 'Progressive TouchService / Gesture Recognizer enhancement on Time 2 & Round 2 while keeping 100% 4-button control across all 7 models.' },
+      { cat: 'phone', badge: 'Pebble App 2.0', name: 'Bundled config.html (Replaces Clay)', where: 'configPage in .pbw', desc: 'Shipped inside .pbw; live-searches 5,580 stops in localStorage via Pebble.sendMessage() with instant watch sync and zero external hosting.' },
+      { cat: 'phone', badge: 'Pebble App 2.0', name: 'Pebble Plugin (Watchface Complications)', where: 'plugin.js in .pbw', desc: 'Exposes next-bus data to ANY watchface Complication & Index 01, and reads built-in weather/location sunrise/sunset for free Auto Dark Mode.' },
+      { cat: 'phone', badge: 'Pebble App 2.0', name: 'Local Timeline Pin Reminders', where: 'plugin.js / PKJS', desc: 'Pebble.insertTimelinePin() drops local 2p arrival reminders (zero cloud server, zero token, works sideloaded) even after closing the watchapp.' },
+      { cat: 'phone', badge: 'Pebble App 2.0', name: 'Adaptive Polling + Cloudflare HTTPS Proxy', where: 'plugin.js + Worker', desc: '15s/30s/60s adaptive fetch() through a ~30-line HTTPS Worker wrapping HTTP-only timbus.vn for iOS ATS and scoped Internet permissions.' },
+      { cat: 'phase2', badge: 'Phase 2', name: 'On-Bus "1 Stop Before Get-Off" Alert', where: 'plugin.js + Geofence', desc: 'Once riding, pick destination stop and trigger a wrist buzz 300 m before your get-off bay (requires route stop-sequence data).' },
+      { cat: 'nogo', badge: 'Explicit Non-Goal', name: 'Separate iOS / Android Companion App', where: 'Rejected', desc: 'Core Devices does not support PebbleKit iOS; a single .pbw inside the official Pebble App 2.0+ is simpler and works on both iOS & Android.' },
+      { cat: 'nogo', badge: 'Explicit Non-Goal', name: 'Maps or Moving Bus Dots on Watch', where: 'Rejected', desc: 'Unreadable on 144×168 1-bit screens and breaks wrist-first glanceability.' },
+      { cat: 'nogo', badge: 'Explicit Non-Goal', name: 'On-Watch Text / Voice Stop Search', where: 'Rejected', desc: 'Too slow in Hanoi traffic; searching 5,580 Vietnamese stops belongs in bundled config.html.' },
+      { cat: 'nogo', badge: 'Explicit Non-Goal', name: 'A→B Routing / Vehicle km / Modal Walls', where: 'Rejected', desc: 'Watch answers "when is my bus coming?"; 4,4 km steals band space and modal Connecting walls hide cached ETAs.' }
+    ];
+
+    // =========================================================================
+    // STATE & CONTROLLERS
+    // =========================================================================
+    let activeTab = 'sitemap';
+    let selectedNodeId = 'bus_live';
+    let activeFlowIdx = 0;
+    let activeStepIdx = 0;
+    let activeFeatureFilter = 'all';
+
+    function switchTab(tab) {
+      activeTab = tab;
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+      document.getElementById('tab-' + tab).classList.remove('hidden');
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        const isAct = btn.dataset.tab === tab;
+        btn.className = 'tab-btn px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-md transition-colors ' +
+          (isAct
+            ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+            : 'bg-[var(--secondary)] text-[var(--secondary-foreground)] hover:opacity-85');
+      });
+    }
+
+    function updateWatchThemeButtons() {
+      document.querySelectorAll('.wtheme-btn').forEach(btn => {
+        const isAct = btn.dataset.wtheme === watchTheme;
+        btn.className = 'wtheme-btn px-2.5 py-1 text-xs font-medium transition-colors ' +
+          (isAct
+            ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+            : 'text-[var(--foreground)] hover:bg-[var(--secondary)]');
+      });
+    }
+
+    // --- Tab 1: Sitemap rendering & node inspector ---
+    function renderInspector(nodeId) {
+      selectedNodeId = nodeId;
+      const d = SITEMAP_NODES[nodeId];
+      if (!d) return;
+
+      document.getElementById('insp-tier').textContent = d.tier;
+      document.getElementById('insp-title').textContent = d.title;
+      document.getElementById('insp-role').textContent = d.role;
+      document.getElementById('insp-transitions').textContent = d.transitions;
+      document.getElementById('insp-budget').textContent = d.budget;
+      document.getElementById('insp-screen-tag').textContent = d.tag;
+      document.getElementById('sitemap-watch-preview').innerHTML = renderWatchPreview(d.preview);
+
+      const nodes = document.querySelectorAll('#sitemap-svg .svg-node');
+      const edges = document.querySelectorAll('#sitemap-svg .svg-edge');
+      const connected = new Set([nodeId]);
+
+      edges.forEach(e => {
+        const hit = (e.dataset.from === nodeId || e.dataset.to === nodeId);
+        if (hit) {
+          connected.add(e.dataset.from);
+          connected.add(e.dataset.to);
+          e.classList.remove('dimmed');
+          e.setAttribute('stroke-width', '2.5');
+        } else {
+          e.classList.add('dimmed');
+          e.setAttribute('stroke-width', '1.4');
+        }
+      });
+
+      nodes.forEach(n => {
+        const box = n.querySelector('.node-box');
+        if (connected.has(n.dataset.node)) {
+          n.classList.remove('dimmed');
+        } else {
+          n.classList.add('dimmed');
+        }
+        if (n.dataset.node === nodeId) {
+          box.setAttribute('stroke', 'var(--primary)');
+          box.setAttribute('stroke-width', '2.75');
+        } else {
+          box.setAttribute('stroke-width', '1.4');
+        }
+      });
+    }
+
+    function resetSitemapFocus() {
+      document.querySelectorAll('#sitemap-svg .svg-node').forEach(n => {
+        n.classList.remove('dimmed');
+        n.querySelector('.node-box').setAttribute('stroke-width', n.dataset.node === selectedNodeId ? '2.5' : '1.5');
+      });
+      document.querySelectorAll('#sitemap-svg .svg-edge').forEach(e => {
+        e.classList.remove('dimmed');
+        e.setAttribute('stroke-width', '1.6');
+      });
+    }
+
+    // --- Tab 2: Task Flows & Swimlane SVG ---
+    const LANE_NAMES = ['Commuter', 'Watch UI (C)', 'Pebble App 2.0', 'Proxy / TimBus'];
+    const LANE_COLORS = ['var(--chart-1)', 'var(--primary)', 'var(--chart-2)', 'var(--chart-4)'];
+
+    function renderFlowPills() {
+      const wrap = document.getElementById('flow-pills');
+      wrap.innerHTML = TASK_FLOWS.map((f, idx) => {
+        const act = idx === activeFlowIdx;
+        return `<button type="button" data-flow="${idx}" class="px-3 py-1.5 text-xs font-semibold rounded transition-colors ${
+          act
+            ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+            : 'bg-[var(--secondary)] text-[var(--secondary-foreground)] hover:opacity-85'
+        }">${f.pill}</button>`;
+      }).join('');
+      wrap.querySelectorAll('button').forEach(b => {
+        b.addEventListener('click', () => {
+          activeFlowIdx = Number(b.dataset.flow);
+          activeStepIdx = 0;
+          renderFlow();
+        });
+      });
+    }
+
+    function renderFlow() {
+      renderFlowPills();
+      const flow = TASK_FLOWS[activeFlowIdx];
+      document.getElementById('flow-title').textContent = flow.title;
+      document.getElementById('flow-subtitle').textContent = flow.subtitle;
+      document.getElementById('flow-target-badge').textContent = flow.target;
+
+      const svg = document.getElementById('swimlane-svg');
+      const W = 960, laneX = 152, laneH = 92;
+      const nSteps = flow.steps.length;
+      const availW = W - laneX - 24;
+      const stepW = Math.min(168, Math.floor((availW - (nSteps - 1) * 26) / nSteps));
+      const gap = nSteps > 1 ? Math.floor((availW - nSteps * stepW) / (nSteps - 1)) : 0;
+
+      let out = `
+        <defs>
+          <marker id="flow-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--primary)" />
+          </marker>
+        </defs>
+      `;
+
+      LANE_NAMES.forEach((lname, li) => {
+        const y0 = 12 + li * laneH;
+        out += `
+          <rect x="8" y="${y0}" width="${W - 16}" height="${laneH - 6}" fill="${li % 2 === 0 ? 'var(--card)' : 'var(--content)'}" stroke="var(--card-border)" stroke-width="1"/>
+          <rect x="8" y="${y0}" width="5" height="${laneH - 6}" fill="${LANE_COLORS[li]}"/>
+          <text x="20" y="${y0 + 48}" font-size="12" font-weight="700" fill="var(--foreground)">${lname}</text>
+          <line x1="${laneX - 8}" y1="${y0}" x2="${laneX - 8}" y2="${y0 + laneH - 6}" stroke="var(--card-border)" stroke-width="1"/>
+        `;
+      });
+
+      const centers = flow.steps.map((s, si) => {
+        const bx = laneX + si * (stepW + gap);
+        const by = 12 + s.lane * laneH + 13;
+        return { x: bx, y: by, cx: bx + stepW / 2, cy: by + 30 };
+      });
+
+      for (let i = 0; i < nSteps - 1; i++) {
+        const a = centers[i], b = centers[i + 1];
+        const x1 = a.x + stepW, y1 = a.cy;
+        const x2 = b.x, y2 = b.cy;
+        const mx = Math.round((x1 + x2) / 2);
+        const isDoneOrActive = i < activeStepIdx;
+        const stroke = isDoneOrActive ? 'var(--primary)' : 'var(--muted-foreground)';
+        const d = (y1 === y2)
+          ? `M ${x1} ${y1} L ${x2} ${y2}`
+          : `M ${x1} ${y1} L ${mx} ${y1} L ${mx} ${y2} L ${x2} ${y2}`;
+        out += `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${isDoneOrActive ? 2.2 : 1.5}" marker-end="url(#flow-arr)" />`;
+      }
+
+      flow.steps.forEach((s, si) => {
+        const pos = centers[si];
+        const isAct = si === activeStepIdx;
+        const stroke = isAct ? 'var(--primary)' : 'var(--border)';
+        const sw = isAct ? 2.5 : 1.4;
+        const fill = isAct ? 'var(--card)' : 'var(--background)';
+        out += `
+          <g class="svg-node flow-step-node" data-step="${si}">
+            <rect class="node-box" x="${pos.x}" y="${pos.y}" width="${stepW}" height="60" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" />
+            <rect x="${pos.x}" y="${pos.y}" width="4" height="60" fill="${isAct ? 'var(--primary)' : LANE_COLORS[s.lane]}" />
+            <text x="${pos.x + 12}" y="${pos.y + 23}" font-size="13" font-weight="700" fill="var(--foreground)">${si + 1}. ${s.label}</text>
+            <text x="${pos.x + 12}" y="${pos.y + 43}" font-size="12" fill="var(--muted-foreground)">${s.sub}</text>
+          </g>
+        `;
+      });
+
+      svg.innerHTML = out;
+      svg.querySelectorAll('.flow-step-node').forEach(node => {
+        node.addEventListener('click', () => {
+          activeStepIdx = Number(node.dataset.step);
+          renderFlowStep();
+        });
+      });
+
+      renderFlowStep();
+    }
+
+    function renderFlowStep() {
+      const flow = TASK_FLOWS[activeFlowIdx];
+      const step = flow.steps[activeStepIdx];
+      const total = flow.steps.length;
+
+      document.getElementById('step-counter').textContent = `Step ${activeStepIdx + 1} / ${total}`;
+      document.getElementById('step-lane-badge').textContent = LANE_NAMES[step.lane];
+      document.getElementById('step-heading').textContent = step.heading;
+      document.getElementById('step-detail').textContent = step.detail;
+      document.getElementById('step-trigger').textContent = step.trigger;
+      document.getElementById('step-state').textContent = step.state;
+      document.getElementById('flow-watch-label').textContent = step.watchLabel;
+      document.getElementById('flow-watch-caption').textContent = step.watchCaption;
+      document.getElementById('flow-watch-preview').innerHTML = renderWatchPreview(step.preview);
+
+      document.getElementById('step-prev').disabled = (activeStepIdx === 0);
+      document.getElementById('step-next').disabled = (activeStepIdx === total - 1);
+
+      document.querySelectorAll('#swimlane-svg .flow-step-node').forEach(g => {
+        const si = Number(g.dataset.step);
+        const box = g.querySelector('.node-box');
+        if (si === activeStepIdx) {
+          box.setAttribute('stroke', 'var(--primary)');
+          box.setAttribute('stroke-width', '2.75');
+          box.setAttribute('fill', 'var(--card)');
+        } else {
+          box.setAttribute('stroke', 'var(--border)');
+          box.setAttribute('stroke-width', '1.4');
+          box.setAttribute('fill', 'var(--background)');
+        }
+      });
+
+      const strip = document.getElementById('step-strip');
+      strip.innerHTML = flow.steps.map((s, si) => `
+        <button type="button" data-step="${si}" class="px-2.5 py-1 text-xs font-medium rounded border transition-colors ${
+          si === activeStepIdx
+            ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'
+            : 'bg-[var(--content)] text-[var(--foreground)] border-[var(--border)] hover:bg-[var(--secondary)]'
+        }">${si + 1}. ${s.label}</button>
+      `).join('');
+      strip.querySelectorAll('button').forEach(b => {
+        b.addEventListener('click', () => {
+          activeStepIdx = Number(b.dataset.step);
+          renderFlowStep();
+        });
+      });
+    }
+
+    // --- Tab 3: Vision & Feature Blueprint ---
+    const FEATURE_CATS = [
+      { id: 'all', label: 'All (19)' },
+      { id: 'mvp', label: 'MVP Core' },
+      { id: 'wrist', label: 'High-Leverage Wrist' },
+      { id: 'phone', label: 'Pebble App 2.0' },
+      { id: 'phase2', label: 'Phase 2' },
+      { id: 'nogo', label: 'Explicit Non-Goals ❌' }
+    ];
+
+    function renderFeatures() {
+      const fWrap = document.getElementById('feature-filters');
+      fWrap.innerHTML = FEATURE_CATS.map(c => `
+        <button type="button" data-fcat="${c.id}" class="px-2.5 py-1.5 text-xs font-semibold rounded transition-colors ${
+          activeFeatureFilter === c.id
+            ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+            : 'bg-[var(--secondary)] text-[var(--secondary-foreground)] hover:opacity-85'
+        }">${c.label}</button>
+      `).join('');
+      fWrap.querySelectorAll('button').forEach(b => {
+        b.addEventListener('click', () => {
+          activeFeatureFilter = b.dataset.fcat;
+          renderFeatures();
+        });
+      });
+
+      const list = activeFeatureFilter === 'all'
+        ? FEATURES
+        : FEATURES.filter(f => f.cat === activeFeatureFilter);
+
+      const grid = document.getElementById('feature-grid');
+      grid.innerHTML = list.map(f => {
+        const badgeCls = f.cat === 'mvp'
+          ? 'soft-tint-primary text-[var(--primary)]'
+          : f.cat === 'wrist'
+            ? 'soft-tint-success text-[var(--success)]'
+            : f.cat === 'phone'
+              ? 'soft-tint-chart2 text-[var(--chart-2)]'
+              : f.cat === 'phase2'
+                ? 'soft-tint-warning text-[var(--warning)]'
+                : 'soft-tint-error text-[var(--error)]';
+        return `
+          <div class="bg-[var(--content)] border border-[var(--card-border)] p-3.5 space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="px-2 py-0.5 text-xs font-semibold border border-[var(--border)] ${badgeCls}">${f.badge}</span>
+              <span class="text-xs font-mono text-[var(--muted-foreground)]">${f.where}</span>
+            </div>
+            <div class="text-sm font-bold text-[var(--foreground)]">${f.name}</div>
+            <p class="text-xs text-[var(--foreground)] leading-relaxed">${f.desc}</p>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // =========================================================================
+    // INIT & EVENTS
+    // =========================================================================
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    document.querySelectorAll('.wtheme-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        watchTheme = btn.dataset.wtheme;
+        updateWatchThemeButtons();
+        renderInspector(selectedNodeId);
+        renderFlowStep();
+      });
+    });
+
+    document.querySelectorAll('#sitemap-svg .svg-node').forEach(n => {
+      n.addEventListener('click', () => renderInspector(n.dataset.node));
+    });
+
+    document.getElementById('reset-sitemap-btn').addEventListener('click', () => {
+      resetSitemapFocus();
+    });
+
+    document.getElementById('step-prev').addEventListener('click', () => {
+      if (activeStepIdx > 0) {
+        activeStepIdx--;
+        renderFlowStep();
+      }
+    });
+
+    document.getElementById('step-next').addEventListener('click', () => {
+      const total = TASK_FLOWS[activeFlowIdx].steps.length;
+      if (activeStepIdx < total - 1) {
+        activeStepIdx++;
+        renderFlowStep();
+      }
+    });
+
+    // Initial render
+    switchTab('sitemap');
+    updateWatchThemeButtons();
+    renderInspector('pkjs');
+    renderFlow();
+    renderFeatures();
+  </script>
+</body>
+</html>

@@ -1,88 +1,80 @@
 # Design system
 
-Geometry follows upstream PebbleOpenNav `WATCH_LAYOUT.md` v4 (three zones);
-see [REFERENCES.md](REFERENCES.md). Retrospective and fix proposals:
-[`../UI-REVIEW.md`](../UI-REVIEW.md).
+Geometry derives from upstream PebbleOpenNav `WATCH_LAYOUT.md` v4 (three zones),
+refined across all 7 Pebble platforms for transit-specific hierarchy, circular safe areas,
+and **strictly zero rounded corners on screen**. Audit history: [`../UI-REVIEW.md`](../UI-REVIEW.md).
+
+## Hard visual rule: zero rounded corners on screen
+
+Every rectangular screen frame, route chip, inverted stale badge (`[Cũ 2p]`), selection bar,
+horizon divider, pagination pip, and the bus icon uses sharp 90° corners (`GCornerNone` in C,
+no `rx`/`ry` in Figma SVGs). Only physically round displays (`chalk` 180×180 and `gabbro`
+260×260) use a circular screen mask.
 
 ## Platforms & size classes
 
-| Platform | Display | Colour | Size class |
-|---|---|---|---|
-| emery | 200×228 | colour | large |
-| gabbro | 260×260 round | colour | large |
-| chalk | 180×180 round | colour | small round |
-| basalt | 144×168 | colour | small rect |
-| flint | 144×168 | B&W | small rect |
-| aplite | 144×168 | B&W | small rect |
-| diorite | 144×168 | B&W | small rect |
+| Platform | Display | Colour | Size class | Bundled fonts | Top bar (`S_topH`) | Band (`S_bandY`) | Bus icon |
+|---|---|---|---|---|---|---|---|
+| `emery` (Time 2) | 200×228 | 64-colour | large rect | 5 (`14/18/18b/24b/m42`) | 26 px | 128 px | 48×54 |
+| `gabbro` (Round 2) | 260×260 round | 64-colour | large round | 5 (`14/18/18b/24b/m42`) | 56 px (y=16/36) | 144 px | 48×54 |
+| `chalk` (Time Round) | 180×180 round | 64-colour | small round | 4 (`14/14b/18b/m30`) | 44 px (y=12/27) | 102 px | 32×38 |
+| `basalt` (Time/Steel) | 144×168 | 64-colour | small rect | 4 (`14/14b/18b/m30`) | 22 px | 86 px | 40×46 |
+| `flint` / `diorite` / `aplite` | 144×168 | 1-bit B&W | small rect | 4 (`14/14b/18b/m30`) | 22 px | 86 px | 40×46 |
 
-| Element | Large (emery, gabbro) | Small rect | Small round (chalk) |
-|---|---|---|---|
-| Hero minutes | 42 | 30 | 30 |
-| Band (route/destination) | 24 Bold | 18 Bold | 18 Bold |
-| Top bar | 18 Bold / 18 | 14 Bold / 14 | 14 Bold / 14 |
-| Bus icon | 48×56 | 44×52 | 33×39 |
+Fonts are filtered per size class with `targetPlatforms` in `timbus-watch/package.json` so
+`aplite` stays safely inside its 24 KB RAM budget (binary + 4 fonts + 128 B AppMessage inbox).
 
 ## Three zones
 
-- **Top bar** — context left (stop/area, "Điểm gần"), status right (GPS
-  accuracy + data age on stops; ETA clock / freshness on bus). On gabbro the
-  top bar becomes two centred lines inside the circle's safe cap.
-- **Middle/hero** — the minutes as one token (`10p`, Montserrat Black),
-  centred as a group with the bus icon, 20 px gap. Counts down on the watch.
-- **Band** — contrasting block: `[route]` chip + direction triangle +
-  destination (24/18 Bold), a rule, then a quiet "Sau đó" row
-  (route ▲ next minutes) or a state line.
+- **Top bar** — shown on **all 7 platforms** (including 144×168):
+  - **Stops:** left `"Điểm gần"` (`18b`/`14b`), right `"±8 m · 3s"` (`14` muted; compact `"±8m · 3s"` on 144×168).
+  - **Bus:** left stop short name (`"64 Giải Phóng"`, ellipsized), right status:
+    - Fresh: `"Đến 17:50"` (large/round) or `"17:50"` (144×168)
+    - Stale (`>30 s`): high-contrast inverted sharp badge `[Cũ 2p]` (white bg / blue text on light colour; inverted B&W on 1-bit & dark — never low-contrast gray-on-blue)
+    - Arrived: `"Bây giờ"` · No live: `"Chưa có xe"` / `"Chưa có"` · Pin miss: `"—"`
+  - On **both** `gabbro` and `chalk`, the top bar switches to two centred lines inside the top circular cap (`y=16/36` Gabbro, `y=12/27` Chalk).
+- **Middle / hero** — countdown as one token (`10p`, arrived `0p`, no-live sharp horizontal dash `—`) in **Montserrat Black** (`42`/`30`), paired with the crisp square-cornered bus icon. When a stop has multiple approaching buses, quiet vertical `3×3`/`4×4` **pagination pips** sit along the right edge (filled = current bus, 1 px hollow outline = other buses), and hero centring reserves space for them so they never crowd on 144×168 or Chalk.
+- **Band** — contrasting block (`y = S_bandY..h`) with a 2 px horizon rule whenever hero and band share a background (all 1-bit B&W screens and dark mode):
+  - Line 1 (bus-only, vehicle `km` removed): `[route]` sharp chip + optional square pin glyph + right chevron `▸` + terminus (`24b`/`18b`, stepping down one rung to `18b`/`14b` before trailing ellipsis so 5-char routes like `08BCT` and long names never clip).
+  - 1 px rule + Line 2: `"Sau đó 32 ▸ 24p"`, `"Dữ liệu 2 phút trước"`, `"Xe đã đến điểm dừng"`, `"Chưa có xe · mỗi ~15p"`, or `"Không có tuyến <s_pin>"`.
 
-Stops screen inverts the system: white canvas (light) / black (dark), with
-steel blue **only** on the selected row, which bundles name, distance and
-`[route] ▲ Np`. Bus screen canvas is steel blue (light) — the hero is the
-only content there.
+### Stops screen (name-first hierarchy)
 
-## Colour roles
+- White canvas (light) / black (dark); steel blue `#0055AA` **only** on the selected row (inverted black/white on 1-bit B&W).
+- **Primary datum = stop name** (left, `18`/`14`, bold when selected, trailing ellipsis); **secondary datum = distance** (right, `14`, muted when unselected).
+- The selected row bundles the **pinned route** (if set, with square pin glyph, or `"Không có"` if absent) or the soonest bus (`[32] ▸ 10p`), plus a quiet sibling route preview (`· 03A, 28`) on large screens to resolve opposite-side stops 3–6 m apart.
 
-| Role | Colour | Used for |
+## Exact Pebble 64-colour palette
+
+Only exact 2-bit-per-channel (`00/55/AA/FF`) Pebble palette colours are used — zero dithering on colour watches, strictly black/white on 1-bit watches:
+
+| Role | Hex / Pebble constant | Contrast & usage |
 |---|---|---|
-| Brand canvas | `#0055AA` | Bus screen background (light theme, colour platforms) |
-| Emphasis | `#0055AA` | Selected stops row, bus icon on start |
-| Dark accent | `#5555AA` | Dark-theme emphasis (contrast caveat: 3.27:1 on black — `UI-REVIEW.md` P1.15) |
-| Surface | white / black | Band, stops list, per theme |
-| Muted text | `#AAAAAA` on black, `#555555` on white | Secondary/status text |
-| B&W platforms | black/white only | Same layout, 1-bit colours |
+| Brand canvas & emphasis (light) | `#0055AA` (`GColorCobaltBlue`) | Bus screen light bg, selected stops row, light start icon (7.3:1 with white) |
+| Dark accent (dark, colour) | `#55AAFF` (`GColorPictonBlue`) | Dark-theme emphasis/icons (~8.5:1 on black; replaces low-contrast `#5555AA` and non-palette `#7777CC`) |
+| Surface | `#FFFFFF` / `#000000` | Band & stops canvas per theme |
+| Muted text (light) / dark divider | `#555555` (`GColorDarkGray`) | Secondary text on white (7.46:1), 2 px dark-mode horizon rule |
+| Muted text (dark) | `#AAAAAA` (`GColorLightGray`) | Secondary & band text on black (9.0:1); never placed on `#0055AA` |
+| 1-bit B&W (`aplite`/`diorite`/`flint`) | `#000000` / `#FFFFFF` only | Same layout, 2 px solid horizon divider, zero checkerboard gray |
 
-Green is never used: it implies traffic/go semantics that do not apply.
+Green is never used: it implies traffic/go semantics that do not apply to a bus countdown.
 
 ## Typography
 
-- **Renaissance** for all text; **Montserrat Black** for hero minutes only
-  (the Gotham/Bitham hero slot). No system fonts in the watchapp.
-- Canonical Pebble sizes only: text **14 / 18 / 24 / 28**, hero numbers
-  **30 / 42**. Per Pebble guidance, primary data gets the large sizes and
-  secondary text stays ≥14 (≥18 preferred) — guideline: ~28px for larger
-  items, minimum 18px for smaller ones.
-- Bundled as custom fonts (`timbus-watch/resources/fonts/`). The SDK derives
-  a font's pixel height from the first integer in its resource name
-  (`FONT_RENAISSANCE_18_BOLD` → 18px), and glyph sets are trimmed with
-  `characterRegex` to keep the pack small (~31 KB resources per platform).
-- Vietnamese: the bundled Renaissance cuts lack compound-tone precomposed
-  glyphs (ế, ộ, ữ, ạ… tofu). Demo strings are ASCII placeholders; the team's
-  Vietnamese font pack replaces them without API changes. Figma layers name
-  the Renaissance families so the pack maps 1:1.
+- **Renaissance** for all text (`14` / `18` / `24`); **Montserrat Black** (`30` / `42`) for hero minutes only. No system fonts in the C app.
+- `characterRegex` includes `[\x20-\x7E\xA0-\xFF\u2014\u2026]` (covers `±`, `·`, `—`, `…`) for text and `[0-9p]` for hero numbers.
+- Vietnamese: bundled Renaissance lacks compound-tone precomposed glyphs (`ế`, `ộ`, `ữ`, `ơ`, `ư`), so the C demo uses ASCII strings until the Vietnamese Renaissance pack swaps in 1:1; Figma SVGs and `mockup.html` already verify full Vietnamese copy.
 
 ## Iconography
 
-- Direction: filled triangles ▲ (chiều đi) / ▼ (chiều về) drawn as GPaths —
-  never the ▲▼ text glyphs (unreliable/absent in fonts). First-run legend
-  proposed in `UI-REVIEW.md`.
-- Bus icon: vector-drawn (body, windows, wheels), 48×56 / 44×52 / 33×39.
-- Pin glyph next to the route chip when a route is pinned (proposed,
-  `UI-REVIEW.md` P1.12) — pin state must be visible.
+- **Direction:** sharp filled right chevron `▸` drawn procedurally without per-frame `GPath` heap allocations — communicates "toward terminus" cleanly with zero legend (replacing ambiguous `▲`/`▼` which conflicted with Pebble UP/DOWN paging and Transerco's arbitrary `Đi`/`Về` labels).
+- **Bus icon:** thick-stroke square-cornered front-view silhouette drawn via outer fill + inner cutout (`GCornerNone`), two windshield panes, horizontal bumper, small square headlights, and distinct rectangular tires below the chassis (`48×54`, `40×46`, `32×38`).
+- **Pin glyph:** sharp geometric square head with inner cutout + stem next to the route chip whenever `s_pin` is active.
 
-## Round displays
+## Round displays (`gabbro` 260×260 & `chalk` 180×180)
 
-Text must fit the circle, not the bounding box. Per-row inset model:
-`inset(y) = r − √(r² − (y − cy)²)` over the row's vertical extent; row
-backgrounds stay full-bleed, text boxes shrink. Gabbro top bar: two centred
-lines at y≈18/38 (260px) / y≈12/26 (180px); the band uses PebbleOS screen
-text flow on gabbro. Known demo defects (top bar outside the circle, last
-row clipped, long names overflowing) are listed as P0 in `UI-REVIEW.md`.
+Every text row and band line computes its exact circular chord inset with integer `round_inset(y0, y1, size)` (`r − ⌊√(r² − d²)⌋`) while keeping selection bars and zone fills full-bleed to the bezel. `chalk` uses a 4-row scrolling Stops viewport (`y = 46..156`) so the bottom row stays wide and legible; `gabbro` fits all 5 rows cleanly (`y = 58..224`). Both round platforms enable `graphics_text_attributes_enable_screen_text_flow`.
+
+## Single source of truth
+
+`timbus-watch/src/c/timbus-watch.c`, `figma/generate_svg.py` (20 screens in `figma/timbus-all-screens.svg`), and `mockup.html` share the exact same platform geometry, colour tokens, sharp-corner rules, and round chord math.

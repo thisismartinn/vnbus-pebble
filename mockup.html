@@ -3,387 +3,541 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TimBus VN — PebbleOS (simple UI, following pebble-open-nav)</title>
+<title>TimBus VN — PebbleOS Interactive Mockup (All 7 Platforms · Sharp 90° UI)</title>
 <style>
-  @font-face{font-family:'Renaissance';font-weight:400;src:url('fonts/renaissance_18.ttf') format('truetype')}
-  @font-face{font-family:'Renaissance';font-weight:700;src:url('fonts/renaissance_18_bold.ttf') format('truetype')}
+  @font-face{font-family:'Renaissance 14';font-weight:400;src:url('fonts/renaissance_14.ttf') format('truetype');unicode-range:U+0020-007E,U+00A0-00FF,U+2014,U+2026}
+  @font-face{font-family:'Renaissance 14';font-weight:700;src:url('fonts/renaissance_14_bold.ttf') format('truetype');unicode-range:U+0020-007E,U+00A0-00FF,U+2014,U+2026}
+  @font-face{font-family:'Renaissance 18';font-weight:400;src:url('fonts/renaissance_18.ttf') format('truetype');unicode-range:U+0020-007E,U+00A0-00FF,U+2014,U+2026}
+  @font-face{font-family:'Renaissance 18';font-weight:700;src:url('fonts/renaissance_18_bold.ttf') format('truetype');unicode-range:U+0020-007E,U+00A0-00FF,U+2014,U+2026}
+  @font-face{font-family:'Renaissance 24';font-weight:700;src:url('fonts/renaissance_24_bold.ttf') format('truetype');unicode-range:U+0020-007E,U+00A0-00FF,U+2014,U+2026}
   @font-face{font-family:'Montserrat';font-weight:900;src:url('fonts/Montserrat-Black.ttf') format('truetype')}
-  *{box-sizing:border-box}
-  body{--pw:200;--ph:228;--sc:1.85;margin:0;background:#14161a;color:#e8eaed;font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
-  body[data-theme="dark"]{--dummy:0}
-  header{padding:20px 28px 4px}
-  header h1{font-size:22px;margin:0 0 6px}
-  header p{margin:0;color:#aeb6c2;max-width:940px;line-height:1.55;font-size:14px}
-  header b{color:#fff}
-  .layout{display:flex;gap:28px;padding:20px 28px 36px;flex-wrap:wrap;align-items:flex-start}
-  .panel{background:#1d2026;border:1px solid #2c3038;border-radius:12px;padding:16px}
-  .panel h3{margin:14px 0 10px;font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:#9aa3b2}
-  .panel h3:first-child{margin-top:2px}
-  .seg{display:flex;flex-direction:column;gap:8px}
-  .seg button{text-align:left;background:#262a33;color:#e8eaed;border:1px solid #3a3f4a;border-radius:8px;padding:9px 12px;font-size:14px;cursor:pointer}
-  .seg button.on{background:#fff;color:#111;border-color:#fff;font-weight:700}
-  .seg button small{display:block;font-weight:400;opacity:.75;font-size:12px;margin-top:2px}
-  .keys{font-size:13px;line-height:1.9;color:#aeb6c2;margin-top:6px}
-  kbd{background:#262a33;border:1px solid #3a3f4a;border-bottom-width:2px;border-radius:5px;padding:1px 6px;color:#fff;font-family:inherit}
-  .map{max-width:350px;font-size:13.5px;line-height:1.55;color:#c3cad4}
-  .map table{border-collapse:collapse;width:100%}
-  .map td{padding:5px 6px;border-bottom:1px solid #2c3038;vertical-align:top}
-  .map td:first-child{color:#fff;font-weight:700;white-space:nowrap;width:38%}
-  .map b{color:#fff}
-  .foot{font-size:12px;color:#8a93a3;padding:0 28px 28px;max-width:1020px;line-height:1.6}
 
-  /* ============ watch hardware (page chrome only) ============ */
+  *{box-sizing:border-box}
+  body{margin:0;background:#14161a;color:#e8eaed;font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  header{padding:20px 28px 6px}
+  header h1{font-size:21px;margin:0 0 6px}
+  header p{margin:0;color:#aeb6c2;max-width:960px;line-height:1.55;font-size:14px}
+  header b{color:#fff}
+  .layout{display:flex;gap:24px;padding:18px 28px 36px;flex-wrap:wrap;align-items:flex-start}
+  .panel{background:#1d2026;border:1px solid #2c3038;border-radius:8px;padding:16px;min-width:230px}
+  .panel h3{margin:14px 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:#9aa3b2}
+  .panel h3:first-child{margin-top:0}
+  .seg{display:flex;flex-direction:column;gap:6px}
+  .seg button{text-align:left;background:#262a33;color:#e8eaed;border:1px solid #3a3f4a;border-radius:6px;padding:8px 10px;font-size:13px;cursor:pointer}
+  .seg button.on{background:#0055AA;color:#fff;border-color:#55AAFF;font-weight:700}
+  .seg button small{display:block;font-weight:400;opacity:.8;font-size:11.5px;margin-top:1px}
+  .btnrow{display:flex;gap:6px;flex-wrap:wrap}
+  .btnrow button{flex:1;background:#262a33;color:#e8eaed;border:1px solid #3a3f4a;border-radius:6px;padding:8px 10px;font-size:13px;cursor:pointer}
+  .btnrow button.on{background:#0055AA;color:#fff;border-color:#55AAFF;font-weight:700}
+  .keys{font-size:12.5px;line-height:1.85;color:#aeb6c2;margin-top:4px}
+  kbd{background:#262a33;border:1px solid #3a3f4a;border-bottom-width:2px;border-radius:4px;padding:1px 5px;color:#fff;font-family:inherit;font-size:12px}
+
+  /* Watch hardware frame: strictly sharp 90° screen edges on rectangular watches! */
   .stage{display:flex;flex-direction:column;align-items:center;gap:14px}
-  .watchwrap{position:relative}
-  .bezel{background:#000;border:2px solid #3a3f4a;box-shadow:0 18px 50px rgba(0,0,0,.55);padding:16px;border-radius:26px}
-  body.p-gabbro .bezel,body.p-chalk .bezel{border-radius:50%;padding:12px}
-  .screen-clip{width:calc(var(--pw)*var(--sc)*1px);height:calc(var(--ph)*var(--sc)*1px);overflow:hidden;position:relative;background:#000}
-  body.p-gabbro .screen-clip,body.p-chalk .screen-clip{border-radius:50%}
-  .hwbtns{position:absolute;right:-14px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:12px;z-index:5}
-  .hwbtns button{width:26px;height:44px;border-radius:12px;border:1px solid #4a505e;background:#23262e;color:#cfd6e2;font-size:13px;cursor:pointer}
-  .hwback{position:absolute;left:-14px;top:50%;transform:translateY(-50%);z-index:5}
-  .hwback button{width:24px;height:44px;border-radius:12px;border:1px solid #4a505e;background:#23262e;color:#cfd6e2;cursor:pointer}
-  .cap{font-size:13px;color:#9aa3b2;text-align:center;max-width:430px;line-height:1.5}
+  .watchwrap{position:relative;padding:0 18px}
+  .bezel{background:#090b0f;border:2px solid #3a3f4a;box-shadow:0 18px 50px rgba(0,0,0,.55);padding:14px;border-radius:0}
+  .bezel.round{border-radius:50%;padding:12px}
+  .screen-host{position:relative;overflow:hidden;background:#000;border-radius:0}
+  .screen-host.round{border-radius:50%}
+  .screen-host svg{display:block;border-radius:0}
+  .hwbtns{position:absolute;right:0;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:10px;z-index:5}
+  .hwbtns button,.hwback button{width:24px;height:42px;border:1px solid #4a505e;background:#23262e;color:#cfd6e2;font-size:12px;cursor:pointer;border-radius:4px}
+  .hwbtns button:hover,.hwback button:hover{background:#343946;color:#fff}
+  .hwback{position:absolute;left:0;top:50%;transform:translateY(-50%);z-index:5}
+  .cap{font-size:13px;color:#9aa3b2;text-align:center;max-width:440px;line-height:1.5}
   .cap b{color:#fff}
 
-  /* ============ PebbleOpenNav layout v4 geometry (logical px, scaled by transform) ============ */
-  .screen{position:absolute;left:0;top:0;width:calc(var(--pw)*1px);height:calc(var(--ph)*1px);
-    transform:scale(var(--sc));transform-origin:top left;overflow:hidden;
-    font-family:'Renaissance',sans-serif;line-height:1.15;
-    --pw:200;--ph:228;--sc:1.85;--topH:24px;--bandH:100px;--hero:42px;--band:24px;--iconW:48px;--iconH:56px;--topfs:18px;--subfs:18px;
-    --bg:#0055AA;--fg:#fff;--bandbg:#fff;--bandfg:#000}
-  body.p-gabbro{--pw:260;--ph:260;--sc:1.5}
-  body.p-gabbro .screen{--pw:260;--ph:260;--sc:1.5;--topH:45px;--bandH:120px}
-  body.p-flint{--pw:144;--ph:168;--sc:2.3}
-  body.p-flint .screen{--pw:144;--ph:168;--sc:2.3;--topH:20px;--bandH:83px;--hero:30px;--band:18px;--iconW:44px;--iconH:52px;--topfs:14px;--subfs:14px}
-  body.p-chalk{--pw:180;--ph:180;--sc:2.05}
-  body.p-chalk .screen{--pw:180;--ph:180;--sc:2.05;--topH:31px;--bandH:84px;--hero:30px;--band:18px;--iconW:33px;--iconH:39px;--topfs:14px;--subfs:14px}
-  body.p-gabbro .screen,body.p-chalk .screen{border-radius:50%}
-
-  /* themes — WATCH_LAYOUT.md colour tables */
-  body[data-theme="dark"] .screen{--bg:#000;--fg:#fff;--bandbg:#000;--bandfg:#AAAAAA}
-  body.p-flint[data-theme="light"] .screen{--bg:#fff;--fg:#000;--bandbg:#fff;--bandfg:#000}
-  body.p-flint[data-theme="dark"] .screen{--bg:#000;--fg:#fff;--bandbg:#000;--bandfg:#fff}
-  body:not(.p-flint) .screen.state-disconnected{--bg:#AA0000}
-
-  .view{position:absolute;inset:0;display:none;flex-direction:column}
-  .view.active{display:flex;background:var(--bg);color:var(--fg)}
-
-  /* top bar + middle + band */
-  .topbar{height:var(--topH);flex:none;position:relative}
-  .top-normal{position:absolute;inset:0;display:flex;align-items:flex-start;justify-content:space-between;padding:2px 4px 0}
-  .t-left{font-size:var(--topfs);font-weight:800;white-space:nowrap}
-  .t-right{font-size:var(--topfs);font-weight:400;display:flex;gap:8px}
-  .top-center{position:absolute;inset:0;display:none;align-items:center;justify-content:center;font-size:var(--topfs);font-weight:800}
-  .screen.state-connecting .top-normal,.screen.state-disconnected .top-normal{display:none}
-  .screen.state-connecting .top-center,.screen.state-disconnected .top-center{display:flex}
-  body.p-gabbro .top-normal,body.p-chalk .top-normal{flex-direction:column;align-items:center;justify-content:flex-start;padding-top:2px}
-  body.p-gabbro .t-right,body.p-chalk .t-right{margin-top:2px}
-  body.p-flint .t-right .clock,body.p-chalk .t-right .clock{display:none}
-
-  .middle{flex:none;height:calc(var(--ph)*1px - var(--topH) - var(--bandH));display:flex;align-items:center;justify-content:center}
-  .numblock{display:flex;flex-direction:row;align-items:baseline;line-height:1}
-  .numblock .num{font-family:'Montserrat',sans-serif;font-size:var(--hero);font-weight:900;letter-spacing:-.01em}
-  .numblock .unit{font-family:'Montserrat',sans-serif;font-size:var(--hero);font-weight:900;margin-left:.02em}
-  body.p-gabbro .numblock,body.p-chalk .numblock{flex-direction:row;align-items:baseline}
-  body.p-gabbro .numblock .unit,body.p-chalk .numblock .unit{margin-left:.12em}
-  .gap{width:20px;flex:none}
-  body.p-chalk .gap{width:14px}
-  .busicon{width:var(--iconW);height:var(--iconH);flex:none;color:var(--fg)}
-  .busicon svg{width:100%;height:100%;display:block}
-  .band{margin-top:auto;background:var(--bandbg);color:var(--bandfg);display:flex;align-items:center;justify-content:center;text-align:center;padding:6px}
-  body.p-emery .band{height:100px}
-  body.p-gabbro .band{height:120px;padding:6px 26px 16px}
-  body.p-flint .band{height:83px;padding:5px 2px 8px}
-  body.p-chalk .band{height:84px;padding:5px 18px 10px}
-  .band .btext{font-size:var(--band);font-weight:800;line-height:1.18;display:flex;align-items:center;justify-content:center;gap:.32em;flex-wrap:wrap}
-  .rchip{background:var(--bandfg);color:var(--bandbg);border-radius:.18em;padding:.06em .3em;font-weight:900;letter-spacing:.01em}
-  .btext .sub-note{flex-basis:100%;font-size:.62em;font-weight:700;opacity:.8;text-align:center}
-  .browline{flex-basis:100%;display:flex;align-items:center;justify-content:center;gap:.32em;flex-wrap:wrap;font-size:calc(var(--band)*0.82)}
-  .browline.next{font-size:calc(var(--band)*0.72);flex-basis:auto;margin:.35em 14% 0;border-top:2px solid var(--bandfg);padding-top:.3em}
-  .browline .bkm{font-size:.78em}
-  .browline.next .rchip{background:transparent;color:var(--bandfg);padding:0}
-  .browline .nlabel{font-weight:700}
-  .rchip.sm{padding:.04em .22em}
-  .darrow.sm{width:calc(var(--band)*0.72);height:calc(var(--band)*0.72)}
-  body.p-flint .bkm{display:none}
-  .darrow{display:inline-flex;width:calc(var(--band)*1.15);height:calc(var(--band)*1.15);color:var(--bandfg);flex:none}
-  .darrow svg{width:100%;height:100%;display:block}
-
-  /* nearest stops list (top bar / list / band) */
-  .stoplist{flex:1;display:flex;flex-direction:column;justify-content:center;padding:0}
-  .srow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:5px 6px;color:var(--fg);cursor:pointer;--selbg:var(--bandbg);--selfg:var(--bandfg)}
-  .srow.sel{background:var(--bandbg);color:var(--bandfg);opacity:1;padding:9px 6px}
-  .srow .mark{width:14px;flex:none;visibility:hidden;font-weight:900}
-  .srow.sel .mark{visibility:visible}
-  .srow .d{font-size:calc(var(--topfs)*1.05);font-weight:700;min-width:60px}
-  .srow.sel .d{font-size:calc(var(--topfs)*1.3);font-weight:900}
-  .srow .mid{flex:1;min-width:0;overflow:hidden}
-  #sec-stops .band{display:none}
-  body:not(.p-flint) #sec-stops{background:#fff;color:#000}
-  body[data-theme="dark"]:not(.p-flint) #sec-stops{background:#000;color:#fff}
-  body:not(.p-flint) .srow.sel{background:#0055AA;color:#fff}
-  body:not(.p-flint) #sec-stops .srow{color:#000}
-  body[data-theme="dark"]:not(.p-flint) #sec-stops .srow{color:#fff}
-  body:not(.p-flint) #sec-stops .srow.sel{color:#fff}
-  body.p-flint .srow .soon{margin-left:26px}
-  .srow .soon{display:none;flex:0 0 calc(100% - 32px);align-items:center;gap:.35em;margin:4px 0 0 92px;font-size:calc(var(--topfs)*0.8);font-weight:700}
-  .srow.sel .soon{display:inline-flex}
-  .srow .soon .darrow{color:currentColor;width:1.15em;height:1.15em}
-  .srow.sel .rchip{background:var(--selfg);color:var(--selbg)}
-  body.p-flint[data-theme="light"] .srow{--selbg:#000;--selfg:#fff}
-  body.p-flint[data-theme="dark"] .srow{--selbg:#fff;--selfg:#000}
-  body.p-flint .srow{padding:3px 6px}
-  body.p-flint .srow.sel{padding:6px 6px}
-  #sec-stops .btext{font-size:calc(var(--band)*0.82)}
-  body.p-flint[data-theme="light"] .srow.sel{background:#000;color:#fff}
-  body.p-flint[data-theme="dark"] .srow.sel{background:#fff;color:#000}
-  body.p-flint .srow{justify-content:center}
-  body.p-flint .srow .d{min-width:0;font-size:14px}
-  body.p-flint .srow .nm{font-size:14px}
-  body.p-flint .srow.sel .d{font-size:14px}
-  body.p-flint .srow.sel .nm{font-size:14px}
-  body.p-gabbro .stoplist,body.p-chalk .stoplist{padding:0}
-  body.p-gabbro .srow,body.p-chalk .srow{padding-left:18px}
-  .screen.is-stale #topDist{display:none}
-  body.p-flint .screen.is-stale .clock{display:inline}
-  .srow .nm{display:block;font-size:calc(var(--topfs) - 2px);font-weight:400;line-height:1.05;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .srow.sel .nm{font-size:var(--topfs);font-weight:900}
-
-  /* start / end screens (full-bleed, centred: icon, title, subtitle) */
-  .sec-center{align-items:center;justify-content:center;text-align:center;padding:10px}
-  .sec-center .sicon{width:44px;height:38px;margin-bottom:2px}
-  .sec-center .stitle{font-size:var(--band);font-weight:800;line-height:1.15;margin-top:2px}
-  .sec-center .ssub{font-size:var(--subfs);margin-top:10px;line-height:1.2}
-  .view.sec-start{--sbg:#fff;--stitle:#000;--ssub:#000;--sicon:#0055AA;background:var(--sbg);color:var(--stitle)}
-  body[data-theme="dark"] .sec-start{--sbg:#000;--stitle:#fff;--ssub:#fff;--sicon:#5555AA}
-  body.p-flint[data-theme="light"] .sec-start{--sbg:#fff;--stitle:#000;--ssub:#000;--sicon:#000}
-  body.p-flint[data-theme="dark"] .sec-start{--sbg:#000;--stitle:#fff;--ssub:#fff;--sicon:#fff}
-  .sec-start .sicon{color:var(--sicon)} .sec-start .ssub{color:var(--ssub)}
-  .view.sec-end{--sbg:#0055AA;--stitle:#fff;--ssub:#fff;--sicon:#fff;background:var(--sbg);color:var(--stitle)}
-  body[data-theme="dark"] .sec-end{--sbg:#000;--stitle:#5555AA;--ssub:#fff;--sicon:#5555AA}
-  body.p-flint[data-theme="light"] .sec-end{--sbg:#fff;--stitle:#000;--ssub:#000;--sicon:#000}
-  body.p-flint[data-theme="dark"] .sec-end{--sbg:#000;--stitle:#fff;--ssub:#fff;--sicon:#fff}
-  .sec-end .sicon{color:var(--sicon)} .sec-end .ssub{color:var(--ssub)}
-  .sec-center .sicon svg{width:100%;height:100%;display:block}
+  .spec{max-width:340px;font-size:13px;line-height:1.55;color:#c3cad4}
+  .spec table{border-collapse:collapse;width:100%}
+  .spec td{padding:5px 6px;border-bottom:1px solid #2c3038;vertical-align:top}
+  .spec td:first-child{color:#fff;font-weight:700;white-space:nowrap;width:36%}
 </style>
 </head>
-<body class="p-emery" data-theme="light">
+<body>
 <header>
-  <h1>TimBus VN — PebbleOS, simple UI <span style="opacity:.6">(following pebble-open-nav)</span></h1>
-  <p>Một màn hình chính theo <b>pebble-open-nav</b>: điểm dừng gần nhất → xe sắp tới. Không bản đồ, không menu.</p>
+  <h1>TimBus VN — PebbleOS Interactive Watch Mockup</h1>
+  <p>
+    Matches <b>timbus-watch/src/c/timbus-watch.c</b> and <b>figma/generate_svg.py</b> 1:1 —
+    <b>zero rounded corners on screen</b>, exact Pebble 64-colour palette (<code>#0055AA</code> light / <code>#55AAFF</code> dark accent),
+    name-first Stops, round chord insets for both Chalk &amp; Gabbro, and single-<code>.pbw</code> Pebble App 2.0 architecture.
+  </p>
 </header>
 
 <div class="layout">
-  <div class="panel" style="width:250px">
-    <h3>Watch platform</h3>
-    <div class="seg" id="platforms">
-      <button data-p="p-emery" class="on">Time 2 <small>emery · 200×228 colour, large text</small></button>
-      <button data-p="p-gabbro">Round 2 <small>gabbro · 260×260 round, large text</small></button>
-      <button data-p="p-flint">Pebble 2 Duo <small>flint · 144×168 B&amp;W (v2 sizes)</small></button>
-      <button data-p="p-chalk">Time Round <small>chalk · 180×180, scaled round layout</small></button>
+  <div class="panel">
+    <h3>Platform (7 Watches)</h3>
+    <div class="seg" id="platSeg">
+      <button data-plat="emery" class="on">Emery (Pebble Time 2)<small>200×228 · 64-colour · 5 fonts</small></button>
+      <button data-plat="gabbro">Gabbro (Pebble Round 2)<small>260×260 round · 64-colour · 5 fonts</small></button>
+      <button data-plat="chalk">Chalk (Pebble Time Round)<small>180×180 round · 4-row Stops · 4 fonts</small></button>
+      <button data-plat="basalt">Basalt (Pebble Time / Steel)<small>144×168 · 64-colour · 4 fonts</small></button>
+      <button data-plat="flint">Flint / Aplite / Diorite<small>144×168 · 1-bit B&amp;W · 24 KB RAM safe</small></button>
     </div>
-    <h3>Theme (sunrise/sunset in the real app)</h3>
-    <div class="seg" id="themes">
-      <button data-t="light" class="on">Light<small>colour: steel blue #0055AA · B&amp;W: white, plain white band</small></button>
-      <button data-t="dark">Dark<small>colour: black, grey band text · B&amp;W: black/white</small></button>
+
+    <h3>Theme</h3>
+    <div class="btnrow" id="themeSeg">
+      <button data-theme="light" class="on">Light</button>
+      <button data-theme="dark">Dark</button>
     </div>
-    <h3>Screen</h3>
-    <div class="seg" id="screens">
-      <button data-v="start">Start<small>locating · GPS line subtitle</small></button>
-      <button data-v="stops">Nearest stops<small>3 stops by GPS distance + routes</small></button>
-      <button data-v="main" class="on">Bus<small>next bus at a glance</small></button>
-      <button data-v="nolive">Bus · no live bus<small>my route not en route yet (fresh data)</small></button>
-      <button data-v="arrived">Bus · arrived<small>hero 0 · vừa đến điểm dừng</small></button>
-      <button data-v="end">End<small>no more buses today</small></button>
-    </div>
-    <h3>Mode</h3>
-    <div class="seg"><button id="pinToggle">My bus: route 32<small>phone-pinned route + direction (Giáp Bát)</small></button></div>
-    <div class="keys">
-      <kbd>↑</kbd><kbd>↓</kbd> choose stop / cycle bus<br>
-      <kbd>Enter</kbd> open stop / refresh · hold = stops list<br>
-      <kbd>Esc</kbd> back — or click the watch side buttons.
+
+    <h3>Screen / State</h3>
+    <div class="seg" id="stateSeg">
+      <button data-state="stops" class="on">STOPS — Nearest Stops</button>
+      <button data-state="live">BUS — Live Fresh (10p)</button>
+      <button data-state="stale">BUS — Stale ([Cũ 2p])</button>
+      <button data-state="arrived">BUS — Arrived (0p)</button>
+      <button data-state="nolive">BUS — No Live Bus (—)</button>
+      <button data-state="pinmiss">BUS — Pin Miss (21A)</button>
+      <button data-state="end">END — Hết xe hôm nay</button>
+      <button data-state="start">LOCATING — On-demand card</button>
     </div>
   </div>
 
   <div class="stage">
     <div class="watchwrap">
-      <div class="hwback"><button id="btnBack" title="BACK">‹</button></div>
-      <div class="bezel"><div class="screen-clip"><div class="screen" id="screen">
-
-        <!-- MAIN: top bar / hero / band -->
-        <section class="view active" id="sec-main">
-          <div class="topbar">
-            <div class="top-normal">
-              <span class="t-left" id="topLeft">Bách Khoa</span>
-              <span class="t-right"><span class="clock" id="topClock">05:34</span></span>
-            </div>
-            <div class="top-center" id="topCenter">Đang kết nối…</div>
-          </div>
-          <div class="middle">
-            <div class="numblock"><span class="num" id="heroNum">10</span><span class="unit" id="heroUnit">phút</span></div>
-            <div class="gap"></div>
-            <div class="busicon"><svg viewBox="0 0 48 56"><rect x="5" y="4" width="38" height="44" rx="6" fill="none" stroke="currentColor" stroke-width="5"/><rect x="11" y="10" width="11" height="10" fill="currentColor"/><rect x="26" y="10" width="11" height="10" fill="currentColor"/><rect x="11" y="26" width="26" height="5" fill="currentColor"/><circle cx="14" cy="41" r="3" fill="currentColor"/><circle cx="34" cy="41" r="3" fill="currentColor"/><circle cx="13" cy="52" r="3.5" fill="currentColor"/><circle cx="35" cy="52" r="3.5" fill="currentColor"/></svg></div>
-          </div>
-          <div class="band"><div class="btext" id="bandText">32 ▲ Giáp Bát</div></div>
-        </section>
-
-        <!-- NEAREST STOPS -->
-        <section class="view" id="sec-stops">
-          <div class="topbar"><div class="top-normal"><span class="t-left">Điểm gần</span><span class="t-right"><span>GPS ±8 m</span></span></div></div>
-          <div class="stoplist" id="stopList"></div>
-        </section>
-
-        <!-- START (locating) -->
-        <section class="view sec-center sec-start" id="sec-start">
-          <div class="sicon"><svg viewBox="0 0 48 56"><rect x="5" y="4" width="38" height="44" rx="6" fill="none" stroke="currentColor" stroke-width="5"/><rect x="11" y="10" width="11" height="10" fill="currentColor"/><rect x="26" y="10" width="11" height="10" fill="currentColor"/><rect x="11" y="26" width="26" height="5" fill="currentColor"/><circle cx="14" cy="41" r="3" fill="currentColor"/><circle cx="34" cy="41" r="3" fill="currentColor"/><circle cx="13" cy="52" r="3.5" fill="currentColor"/><circle cx="35" cy="52" r="3.5" fill="currentColor"/></svg></div>
-          <div class="stitle">Tìm điểm dừng gần nhất</div>
-          <div class="ssub" id="startSub">GPS ±8 m · Đại học Bách Khoa, 64 Giải Phóng</div>
-        </section>
-
-        <!-- END (no more buses) -->
-        <section class="view sec-center sec-end" id="sec-end">
-          <div class="sicon"><svg viewBox="0 0 48 56"><rect x="5" y="4" width="38" height="44" rx="6" fill="none" stroke="currentColor" stroke-width="5"/><rect x="11" y="10" width="11" height="10" fill="currentColor"/><rect x="26" y="10" width="11" height="10" fill="currentColor"/><rect x="11" y="26" width="26" height="5" fill="currentColor"/><circle cx="14" cy="41" r="3" fill="currentColor"/><circle cx="34" cy="41" r="3" fill="currentColor"/><circle cx="13" cy="52" r="3.5" fill="currentColor"/><circle cx="35" cy="52" r="3.5" fill="currentColor"/></svg></div>
-          <div class="stitle">Hết xe hôm nay</div>
-          <div class="ssub">Chuyến đầu 05:00 ngày mai</div>
-        </section>
-
-      </div></div></div>
+      <div class="hwback"><button id="btnBack" title="BACK (Esc)">‹</button></div>
+      <div class="bezel" id="bezel">
+        <div class="screen-host" id="screenHost"></div>
+      </div>
       <div class="hwbtns">
-        <button id="btnUp">▲</button><button id="btnSel">●</button><button id="btnDown">▼</button>
+        <button id="btnUp" title="UP (ArrowUp)">▲</button>
+        <button id="btnSel" title="SELECT (Enter) · Shift+Click = Long-SELECT Pin">●</button>
+        <button id="btnDown" title="DOWN (ArrowDown) · Shift+Click = Dark Mode">▼</button>
       </div>
     </div>
-    <div class="cap">↑↓ chọn điểm dừng / đổi xe buýt · SELECT mở điểm dừng · BACK quay lại danh sách</div>
+    <div class="cap" id="caption"></div>
+    <div class="btnrow">
+      <button id="btnPin">Toggle Pin Route (Long-SELECT)</button>
+      <button id="btnLongDown">Toggle Light/Dark (Long-DOWN)</button>
+    </div>
   </div>
 
-  <div class="panel map">
-    <h3 style="margin-top:2px">Learned from pebble-open-nav</h3>
+  <div class="panel spec">
+    <h3>Hardware Buttons</h3>
+    <div class="keys">
+      <kbd>↑</kbd> / <kbd>↓</kbd> Choose stop or cycle buses (even when pinned)<br>
+      <kbd>Enter</kbd> Open stop / cycle BUS demo states<br>
+      <kbd>P</kbd> Long-SELECT: Pin / unpin current route<br>
+      <kbd>D</kbd> Long-DOWN: Toggle Light / Dark theme<br>
+      <kbd>Esc</kbd> BACK (returns to STOPS)
+    </div>
+    <h3>Synced Design Rules</h3>
     <table>
-      <tr><td>3 zones</td><td>top bar · hero · band — same geometry/heights per platform as WATCH_LAYOUT v4</td></tr>
-      <tr><td>Hero number</td><td>minutes <b>p</b> (10p) in Montserrat Black 42 (large) / 30 (small); all other text Renaissance, unit line under it; one line on round. Counts down on the watch between polls</td></tr>
-      <tr><td>One icon</td><td>bus pictogram 48×56 / 44×52 replaces the turn arrow; white on colour, 1-bit on B&amp;W</td></tr>
-      <tr><td>Band</td><td>số tuyến <b>nổi bật</b> + <b>▲</b> chiều đi / <b>▼</b> chiều về + bến đến: <b>“32 ▲ Giáp Bát”</b></td></tr>
-      <tr><td>Freshness</td><td>no alarm screens — top bar shows the clock when fresh, the data age when stale (<b>“2 phút trước”</b>); hero shows <b>—</b> when no bus is coming · Start = icon + title + GPS subtitle · End = green, 10 s then exit</td></tr>
-      <tr><td>Nearest stops</td><td>Start finds GPS → nearest stops (distance + name); the highlighted row bundles its <b>soonest bus</b> — no band on this screen. SELECT opens it, BACK returns here</td></tr>
+      <tr><td>Corners</td><td><b>0 px radius</b> on all rectangular screens, chips, badges, pips &amp; bus icon</td></tr>
+      <tr><td>Palette</td><td><code>#0055AA</code> cobalt · <code>#55AAFF</code> dark accent · <code>#555555</code> / <code>#AAAAAA</code></td></tr>
+      <tr><td>Direction</td><td><code>▸</code> right chevron toward terminus (no confusing ▲/▼)</td></tr>
+      <tr><td>B&amp;W / Dark</td><td>2 px zone horizon divider at <code>S_bandY</code></td></tr>
+      <tr><td>App 2.0</td><td>Single <code>.pbw</code> · C <code>AppGlance</code> · <code>plugin.js</code> · bundled <code>config.html</code></td></tr>
     </table>
-    <h3 style="margin-top:16px">Removed from the old mockup</h3>
-    <div>Departure list · route detail · action menu · ActionBar · bottom hint bars · tap targets. If it needs a menu, it belongs on the phone.</div>
   </div>
 </div>
 
-<p class="foot">Data: live TimBus capture 15 Dec 2026 (stop 157, ĐH Bách Khoa – 64 Giải Phóng: 32→10′, 03A→13′, 28→14′, 25→21′, 41→31′);
-the 17 Giải Phóng stop's rows beyond route 26 are illustrative. Geometry, colours, fonts and state rules follow
-<b>reference-pebble-open-nav/design/WATCH_LAYOUT.md</b> (their repo's own spec); analysis in <b>FEASIBILITY.md</b>;
-raw payloads in <b>data/timbus-live-sample.json</b>.</p>
-
 <script>
-const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
-const ICO_OUT='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3 L22 21 L2 21 Z"/></svg>';
-const ICO_BACK='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 21 L2 3 L22 3 Z"/></svg>';
-
-const STOPS=[
- {top:"Bách Khoa", dist:"31 m", full:"ĐH Bách Khoa, 64 Giải Phóng", list:"64 Giải Phóng", routesStr:"03A 08B 25 28 32 41 E08", buses:[
-   {r:"32", dir:"out", dest:"Giáp Bát", min:10, km:"4,4 km", next2:24},
-   {r:"03A", dir:"out", dest:"Giáp Bát", min:13, km:"3,2 km"},
-   {r:"28", dir:"out", dest:"Nước Ngầm", min:14, km:"8,4 km"},
-   {r:"25", dir:"out", dest:"Giáp Bát", min:21, km:"9,6 km"},
-   {r:"41", dir:"out", dest:"Giáp Bát", min:31, km:"6,2 km"}]},
- {top:"Bách Khoa", dist:"6 m", full:"17 Giải Phóng · ĐH Bách Khoa Hà Nội", list:"17 Giải Phóng", routesStr:"21A 21B 26", buses:[
-   {r:"21A", dir:"back", dest:"Yên Nghĩa", min:9, km:""},
-   {r:"26", dir:"back", dest:"SVD Quốc gia", min:16, km:"3,2 km"},
-   {r:"21B", dir:"back", dest:"Yên Nghĩa", min:23, km:""}]},
- {top:"Bách Khoa", dist:"250 m", full:"KTX Bách Khoa, Tạ Quang Bửu", list:"Tạ Quang Bửu", routesStr:"23 26 31 99", buses:[
-   {r:"26", dir:"out", dest:"SVD Quốc gia", min:7, km:""},
-   {r:"31", dir:"out", dest:"Giáp Bát", min:18, km:""},
-   {r:"23", dir:"out", dest:"Nguyễn Công Trứ", min:26, km:""}]},
- {top:"Phương Mai", dist:"320 m", full:"Bệnh viện Lão Khoa TƯ, Phương Mai", list:"Phương Mai", routesStr:"23 23CT 99", buses:[
-   {r:"23", dir:"out", dest:"Nguyễn Công Trứ", min:6, km:""},
-   {r:"99", dir:"out", dest:"Học viện Nông nghiệp", min:19, km:""}]},
- {top:"Trần Đại Nghĩa", dist:"410 m", full:"ĐH Kinh tế Quốc dân, Trần Đại Nghĩa", list:"Trần Đại Nghĩa", routesStr:"26 31", buses:[
-   {r:"31", dir:"back", dest:"Giáp Bát", min:12, km:""},
-   {r:"26", dir:"back", dest:"SVD Quốc gia", min:21, km:""}]}
+const STOPS = [
+  { name: '64 Giải Phóng', dist: '31 m', buses: [
+    { route: '32', dest: 'Giáp Bát', min: 10, next2: 24 },
+    { route: '03A', dest: 'Giáp Bát', min: 13, next2: 0 },
+    { route: '28', dest: 'Nước Ngầm', min: 14, next2: 0 },
+    { route: '25', dest: 'Giáp Bát', min: 21, next2: 0 },
+    { route: '08BCT', dest: 'Đông Mỹ', min: 31, next2: 0 },
+  ]},
+  { name: '17 Giải Phóng', dist: '6 m', buses: [
+    { route: '21A', dest: 'Yên Nghĩa', min: 9, next2: 0 },
+    { route: '26', dest: 'SVD Quốc gia', min: 16, next2: 0 },
+    { route: '21B', dest: 'Yên Nghĩa', min: 23, next2: 0 },
+  ]},
+  { name: 'Tạ Quang Bửu', dist: '250 m', buses: [
+    { route: '26', dest: 'SVD Quốc gia', min: 7, next2: 0 },
+    { route: '31', dest: 'Giáp Bát', min: 18, next2: 0 },
+    { route: '23', dest: 'Nguyễn Công Trứ', min: 26, next2: 0 },
+  ]},
+  { name: 'Bệnh viện Lao khoa TƯ', dist: '320 m', buses: [
+    { route: '23', dest: 'Nguyễn Công Trứ', min: 6, next2: 0 },
+    { route: '99', dest: 'Học viện Nông nghiệp', min: 19, next2: 0 },
+  ]},
+  { name: 'Trần Đại Nghĩa', dist: '410 m', buses: [
+    { route: '31', dest: 'Giáp Bát', min: 12, next2: 0 },
+    { route: '26', dest: 'SVD Quốc gia', min: 21, next2: 0 },
+  ]},
 ];
-let stopI=0, busI=0, selStop=0, view="main", conn="live", myPin=false;
 
-function renderStops(){
-  $("#stopList").innerHTML=STOPS.map((s,i)=>{ const nb=s.buses[0];
-   return `<div class="srow ${i===selStop?'sel':''}" data-i="${i}"><span class="mark">▸</span><span class="d">${s.dist}</span><span class="mid"><span class="nm">${s.list}</span></span><span class="soon"><span class="rchip">${nb.r}</span><span class="darrow">${nb.dir==="back"?ICO_BACK:ICO_OUT}</span><span>${nb.min}p</span></span></div>`; }).join("");
-  $$(".srow").forEach(r=>r.onclick=()=>{selStop=+r.dataset.i;stopI=selStop;busI=0;view="main";conn="live";render();});
+const SPECS = {
+  emery:  { w:200, h:228, sc:1.85, round:false, big:true,  smallRect:false, bw:false, topH:26, bandY:128, heroPx:42, bandPx:24, bandSmPx:18, topPx:18, iconW:48, iconH:54 },
+  gabbro: { w:260, h:260, sc:1.50, round:true,  big:true,  smallRect:false, bw:false, topH:56, bandY:144, heroPx:42, bandPx:24, bandSmPx:18, topPx:18, iconW:48, iconH:54 },
+  chalk:  { w:180, h:180, sc:2.05, round:true,  big:false, smallRect:false, bw:false, topH:44, bandY:102, heroPx:30, bandPx:18, bandSmPx:14, topPx:14, iconW:32, iconH:38 },
+  basalt: { w:144, h:168, sc:2.30, round:false, big:false, smallRect:true,  bw:false, topH:22, bandY:86,  heroPx:30, bandPx:18, bandSmPx:14, topPx:14, iconW:40, iconH:46 },
+  flint:  { w:144, h:168, sc:2.30, round:false, big:false, smallRect:true,  bw:true,  topH:22, bandY:86,  heroPx:30, bandPx:18, bandSmPx:14, topPx:14, iconW:40, iconH:46 },
+};
+
+let plat = 'emery';
+let dark = false;
+let screen = 'stops'; // stops | live | stale | arrived | nolive | pinmiss | end | start
+let selStop = 0;
+let stopI = 0;
+let busI = 0;
+let pinRoute = '';
+
+function pal(bw, isDark) {
+  if (bw) {
+    return isDark
+      ? { bg:'#000000', fg:'#FFFFFF', bandbg:'#000000', bandfg:'#FFFFFF', surface:'#000000', surfacefg:'#FFFFFF', muted:'#FFFFFF', div:'#FFFFFF', accent:'#FFFFFF', selbg:'#FFFFFF', selfg:'#000000' }
+      : { bg:'#FFFFFF', fg:'#000000', bandbg:'#FFFFFF', bandfg:'#000000', surface:'#FFFFFF', surfacefg:'#000000', muted:'#000000', div:'#000000', accent:'#000000', selbg:'#000000', selfg:'#FFFFFF' };
+  }
+  return isDark
+    ? { bg:'#000000', fg:'#FFFFFF', bandbg:'#000000', bandfg:'#AAAAAA', surface:'#000000', surfacefg:'#FFFFFF', muted:'#AAAAAA', div:'#555555', accent:'#55AAFF', selbg:'#0055AA', selfg:'#FFFFFF' }
+    : { bg:'#0055AA', fg:'#FFFFFF', bandbg:'#FFFFFF', bandfg:'#000000', surface:'#FFFFFF', surfacefg:'#000000', muted:'#555555', div:'#000000', accent:'#0055AA', selbg:'#0055AA', selfg:'#FFFFFF' };
 }
-function render(){
-  const st=STOPS[stopI], stale = conn==="stale";
-  let b=st.buses[busI], pinMiss=false;
-  if(myPin){ const idx=st.buses.findIndex(x=>x.r==="32"); if(idx>=0) b=st.buses[idx]; else pinMiss=true; }
-  const noLive = conn==="nolive" || pinMiss || stale;
-  const arrived = conn==="arrived" && !pinMiss;
-  const ico = (bb)=>bb.dir==="back"?ICO_BACK:ICO_OUT;
-  $("#screen").classList.toggle("is-stale", stale);
-  $("#topLeft").textContent=st.top;
-  const nowD=new Date(), fmtT=d=>String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");
-  $("#topClock").textContent = stale ? "2p trước" : (noLive || arrived) ? fmtT(nowD) : "Đến " + fmtT(new Date(nowD.getTime()+b.min*60000));
-  $("#heroNum").textContent = noLive ? "—" : arrived ? "0" : b.min;
-  $("#heroUnit").textContent = (noLive || arrived) ? "" : "p";
-  $("#bandText").innerHTML =
-    pinMiss ? `<span class="browline"><span class="rchip">32</span><span class="darrow">${ICO_OUT}</span><span>Giáp Bát</span></span><span class="sub-note">Không có xe 32</span>`
-    : stale ? "Chưa có xe"
-    : conn==="nolive" ? `<span class="browline"><span class="rchip">${b.r}</span><span class="darrow">${ico(b)}</span><span>${b.dest}</span></span><span class="sub-note">Chưa có xe · mỗi ~15p</span>`
-    : arrived ? `<span class="rchip">${b.r}</span><span class="darrow">${ico(b)}</span><span>${b.dest}</span><span class="sub-note">Vừa đến điểm dừng!</span>`
-    : `<span class="browline"><span class="rchip">${b.r}</span><span class="darrow">${ico(b)}</span><span>${b.dest}</span>${b.km?`<span class="bkm">${b.km}</span>`:""}</span>${b.next2?`<span class="browline next"><span class="nlabel">Sau đó</span><span class="rchip sm">${b.r}</span><span class="darrow sm">${ico(b)}</span><span>${b.next2}p</span></span>`:""}`;
-  $("#startSub").textContent=`GPS ±8 m \u00b7 ${st.full}`;
-  renderStops();
-  $("#sec-main").classList.toggle("active", view==="main");
-  $("#sec-stops").classList.toggle("active", view==="stops");
-  $("#sec-start").classList.toggle("active", view==="start");
-  $("#sec-end").classList.toggle("active", view==="end");
-  $$("#screens button").forEach(x=>x.classList.toggle("on", x.dataset.v===view || (view==="main"&&x.dataset.v===conn)));
+
+function roundInset(y0, y1, size, isRound) {
+  if (!isRound) return 0;
+  const r = size / 2;
+  const d = Math.max(Math.abs(y0 - r), Math.abs(y1 - r));
+  if (d >= r) return r;
+  return r - Math.sqrt(r * r - d * d);
 }
-function cycleBus(d){ if(myPin) return; const n=STOPS[stopI].buses.length; busI=(busI+d+n)%n; render(); }
-function cycle(d){
-  if(view==="stops"){ selStop=(selStop+d+STOPS.length)%STOPS.length; render(); }
-  else if(view==="main"){ cycleBus(d); }
+
+const canvas = document.createElement('canvas');
+const mctx = canvas.getContext('2d');
+function measure(str, px, bold, hero) {
+  const fam = hero ? 'Montserrat, sans-serif' : `'Renaissance ${px}', sans-serif`;
+  mctx.font = `${hero ? 900 : (bold ? 700 : 400)} ${px}px ${fam}`;
+  return mctx.measureText(str).width;
 }
-function refresh(){ render(); }
-function select(){
-  if(view==="stops"){ stopI=selStop; busI=0; view="main"; conn="live"; render(); }
-  else if(view==="main"){ conn="live"; render(); }
-  else if(view==="start"){ view="stops"; selStop=stopI; render(); }
+function fit(str, maxW, px, bold) {
+  if (measure(str, px, bold, false) <= maxW) return str;
+  const ew = measure('…', px, bold, false);
+  let s = str;
+  while (s.length && measure(s, px, bold, false) + ew > maxW) s = s.slice(0, -1);
+  return s.trimEnd() + '…';
 }
-function longSelect(){ if(view==="main"){ view="stops"; selStop=stopI; render(); } }
-function back(){
-  if(view==="main"){ view="stops"; selStop=stopI; }
-  else if(view==="stops"){ view="start"; }
+function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function rect(x,y,w,h,fill){ return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="${fill}"/>`; }
+function srect(x,y,w,h,stroke){ return `<rect x="${(x+0.5).toFixed(1)}" y="${(y+0.5).toFixed(1)}" width="${Math.max(0.5,w-1).toFixed(1)}" height="${Math.max(0.5,h-1).toFixed(1)}" fill="none" stroke="${stroke}" stroke-width="1"/>`; }
+function txt(x,y,s,px,bold,fill,anchor='start',hero=false){
+  const fam = hero ? "'Montserrat', sans-serif" : `'Renaissance ${px}', sans-serif`;
+  return `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-family="${fam}" font-size="${px}" font-weight="${hero?900:(bold?700:400)}" fill="${fill}" text-anchor="${anchor}">${esc(s)}</text>`;
+}
+function arrow(x,cy,size,fill){
+  const h = Math.max(3, size/2);
+  return `<polygon points="${x.toFixed(1)},${(cy-h).toFixed(1)} ${x.toFixed(1)},${(cy+h).toFixed(1)} ${(x+size-1).toFixed(1)},${cy.toFixed(1)}" fill="${fill}"/>`;
+}
+function pinSvg(x,cy,size,fg,bg){
+  const head = Math.max(6, (size*2)/3), top = cy - size/2, hole = Math.max(2, head/3), hoff = (head-hole)/2;
+  const sw = head >= 8 ? 2 : 1, sh = Math.max(3, size - head);
+  return rect(x,top,head,head,fg) + rect(x+hoff,top+hoff,hole,hole,bg) + rect(x+(head-sw)/2,top+head,sw,sh,fg);
+}
+function busIcon(x,y,w,h,fg,bg){
+  const sw = Math.max(2, Math.floor(w/10)), wh = sw+1, ww = sw*2, bh = h-wh;
+  const ix = x+sw, iw = w-2*sw, pad = sw, wy = y+sw+pad, winH = Math.floor(bh*0.30), wg = sw, winW = (iw-2*pad-wg)/2;
+  const by = y + Math.floor(bh*0.62), ls = sw+1, ly = Math.max(by+sw+1, y+bh-sw-pad-ls);
+  return rect(x,y,w,bh,fg) + rect(x+sw,y+sw,w-2*sw,bh-2*sw,bg)
+    + rect(ix+pad,wy,winW,winH,fg) + rect(ix+pad+winW+wg,wy,winW,winH,fg)
+    + rect(ix+pad,by,iw-2*pad,sw,fg)
+    + rect(ix+pad,ly,ls,ls,fg) + rect(ix+iw-pad-ls,ly,ls,ls,fg)
+    + rect(x+sw,y+bh,ww,wh,fg) + rect(x+w-sw-ww,y+bh,ww,wh,fg);
+}
+function chip(x,y,h,label,px,bg,fg,padX=6,bold=true){
+  const w = measure(label, px, bold, false) + padX*2;
+  return { svg: rect(x,y,w,h,bg) + txt(x+w/2, y+h/2+px*0.34, label, px, bold, fg, 'middle'), w };
+}
+
+function renderStops(sp, c) {
+  const { w, h, round, big, smallRect, topPx } = sp;
+  let out = rect(0, 0, w, h, c.surface);
+  if (round) {
+    const y1 = big ? 16 : 12, y2 = big ? 36 : 27;
+    out += txt(w/2, y1 + topPx*0.82, 'Điểm gần', topPx, true, c.surfacefg, 'middle');
+    out += txt(w/2, y2 + 14*0.82, '±8 m · 3s', 14, false, c.muted, 'middle');
+  } else {
+    const pad = smallRect ? 4 : 6;
+    const st = smallRect ? '±8m · 3s' : '±8 m · 3s';
+    out += txt(pad, 2 + topPx*0.82, 'Điểm gần', topPx, true, c.surfacefg, 'start');
+    out += txt(w - pad, (smallRect ? 2 : 5) + 14*0.82, st, 14, false, c.muted, 'end');
+  }
+
+  let listY0, selH, unselH, visCount;
+  if (round && big) { listY0=58; selH=58; unselH=26; visCount=5; }
+  else if (round)   { listY0=46; selH=44; unselH=21; visCount=4; }
+  else if (smallRect){ listY0=22; selH=46; unselH=22; visCount=5; }
+  else              { listY0=28; selH=62; unselH=28; visCount=5; }
+
+  let startI = 0;
+  if (visCount < STOPS.length && selStop >= visCount) startI = Math.min(STOPS.length - visCount, selStop - visCount + 1);
+  const totalH = selH + (visCount - 1) * unselH;
+  const availH = h - listY0 - (round ? (big ? 32 : 24) : 4);
+  let y = listY0 + Math.max(0, Math.floor((availH - totalH) / 2));
+  const namePx = big ? 18 : 14, padX = smallRect ? 5 : 8;
+
+  for (let vi = 0; vi < visCount; vi++) {
+    const i = startI + vi, st = STOPS[i], sel = (i === selStop), rowH = sel ? selH : unselH;
+    if (sel) out += rect(0, y, w, rowH, c.selbg);
+    const ins = roundInset(y, y + rowH, w, round);
+    const lx = ins + padX, rx = w - ins - padX, innerW = rx - lx;
+    const nc = sel ? c.selfg : c.surfacefg, dc = sel ? c.selfg : c.muted;
+    const dw = measure(st.dist, 14, false, false) + 4;
+    const nw = Math.max(24, innerW - dw - 10);
+    const nm = fit(st.name, nw, namePx, sel);
+    const line1Y = sel ? (y + (big ? 4 : 2)) : (y + (rowH - namePx) / 2);
+    const base1 = line1Y + namePx * 0.82;
+    out += txt(lx, base1, nm, namePx, sel, nc, 'start');
+    out += txt(rx, base1 - (big ? 1 : 0), st.dist, 14, false, dc, 'end');
+
+    if (sel) {
+      const pIdx = pinRoute ? st.buses.findIndex(b => b.route === pinRoute) : -1;
+      const showPin = Boolean(pinRoute), foundPin = pIdx >= 0;
+      const nb = foundPin ? st.buses[pIdx] : st.buses[0];
+      const rLab = showPin ? pinRoute : nb.route;
+      const cpx = big ? 18 : 14, ch = big ? 24 : 18, sy = y + (big ? 30 : 22);
+      let cx = lx;
+      const chRes = chip(cx, sy, ch, rLab, cpx, c.selfg, c.selbg, big ? 6 : 4, true);
+      out += chRes.svg; cx += chRes.w + 5;
+      if (showPin) { const ps = big ? 12 : 9; out += pinSvg(cx, sy + ch/2, ps, c.selfg, c.selbg); cx += (ps*2)/3 + 5; }
+      if (showPin && !foundPin) {
+        out += txt(cx, sy + ch/2 + 14*0.34, 'Không có', 14, false, c.selfg, 'start');
+      } else {
+        const as = big ? 10 : 8;
+        out += arrow(cx, sy + ch/2, as, c.selfg); cx += as + 5;
+        const mStr = nb.min + 'p';
+        out += txt(cx, sy + ch/2 + cpx*0.34, mStr, cpx, true, c.selfg, 'start');
+        const mw = measure(mStr, cpx, true, false);
+        if (big && !showPin && st.buses.length > 1 && rx - (cx + mw + 6) >= 36) {
+          const ex = st.buses.length >= 3 ? `· ${st.buses[1].route}, ${st.buses[2].route}` : `· ${st.buses[1].route}`;
+          out += txt(cx + mw + 6, sy + ch/2 + 14*0.34, fit(ex, rx - (cx + mw + 6), 14, false), 14, false, c.selfg, 'start');
+        }
+      }
+    }
+    y += rowH;
+  }
+  return out;
+}
+
+function renderBus(sp, c) {
+  const { w, h, round, big, smallRect, topH, bandY, heroPx, bandPx, bandSmPx, topPx, iconW, iconH } = sp;
+  const st = STOPS[stopI];
+  const bus = st.buses[busI % st.buses.length];
+  const pinMiss = (screen === 'pinmiss');
+  const stale = (screen === 'stale');
+  const arrived = (screen === 'arrived');
+  const noLive = (screen === 'nolive') || pinMiss;
+  const isPinned = pinMiss || (Boolean(pinRoute) && bus.route === pinRoute);
+  const route = pinMiss ? (pinRoute || '21A') : bus.route;
+  const dest = pinMiss ? '—' : bus.dest;
+
+  let out = rect(0, 0, w, h, c.bg);
+  let right = pinMiss ? '—' : stale ? 'Cũ 2p' : arrived ? 'Bây giờ' : noLive ? (smallRect ? 'Chưa có' : 'Chưa có xe') : (smallRect ? '17:50' : 'Đến 17:50');
+
+  if (round) {
+    const y1 = big ? 16 : 12, y2 = big ? 36 : 27;
+    const ins1 = roundInset(y1 + 3, y1 + topPx, w, true) + 6;
+    out += txt(w/2, y1 + topPx*0.82, fit(st.name, w - 2*ins1, topPx, true), topPx, true, c.fg, 'middle');
+    if (stale) {
+      const bw = measure(right, 14, false, false) + 10;
+      out += chip((w - bw)/2, y2 + 1, 16, right, 14, c.fg, c.bg, 5, false).svg;
+    } else {
+      const ins2 = roundInset(y2 + 2, y2 + 15, w, true) + 6;
+      out += txt(w/2, y2 + 14*0.82, fit(right, w - 2*ins2, 14, false), 14, false, c.fg, 'middle');
+    }
+  } else {
+    const pad = smallRect ? 4 : 6;
+    let rw;
+    if (stale) {
+      const bh = big ? 18 : 16;
+      rw = measure(right, 14, false, false) + 10;
+      out += chip(w - pad - rw, big ? 4 : 2, bh, right, 14, c.fg, c.bg, 5, false).svg;
+    } else {
+      rw = measure(right, 14, false, false) + 4;
+      out += txt(w - pad, (smallRect ? 2 : 5) + 14*0.82, right, 14, false, c.fg, 'end');
+    }
+    const lw = Math.max(40, w - pad*2 - rw - 6);
+    out += txt(pad, 2 + topPx*0.82, fit(st.name, lw, topPx, true), topPx, true, c.fg, 'start');
+  }
+
+  // Hero + bus icon + pagination pips
+  const midCY = (topH + bandY) / 2;
+  const showPips = !pinMiss && st.buses.length > 1;
+  const pipReserve = showPips ? (big ? 8 : 10) : 0;
+  const gap = round ? (big ? 18 : 8) : (smallRect ? 10 : 18);
+  const numStr = arrived ? '0p' : (bus.min + 'p');
+  const numW = noLive ? heroPx * 1.25 : measure(numStr, heroPx, true, true);
+  const gx = (w - pipReserve - (numW + gap + iconW)) / 2;
+  if (noLive) out += rect(gx, midCY - 3, numW, 6, c.fg);
+  else out += txt(gx, midCY + heroPx * 0.34, numStr, heroPx, true, c.fg, 'start', true);
+  out += busIcon(gx + numW + gap, midCY - iconH/2, iconW, iconH, c.fg, c.bg);
+
+  if (showPips) {
+    const n = st.buses.length, dot = big ? 4 : 3, step = big ? 8 : 6, ph = (n - 1)*step + dot;
+    const py0 = midCY - ph/2;
+    const px = w - roundInset(py0, py0 + ph, w, round) - dot - (round ? 6 : 4);
+    for (let i = 0; i < n; i++) out += (i === busI % n) ? rect(px, py0 + i*step, dot, dot, c.fg) : srect(px, py0 + i*step, dot, dot, c.fg);
+  }
+
+  // Band
+  out += rect(0, bandY, w, h - bandY, c.bandbg);
+  if (c.bg === c.bandbg) {
+    const di = roundInset(bandY, bandY + 2, w, round);
+    out += rect(di, bandY, w - 2*di, 2, c.div);
+  }
+  const bandH = h - bandY - (round ? (big ? 16 : 10) : 4);
+  const line1H = bandPx + 6, line2H = big ? 20 : 16, ruleGap = big ? 12 : 9;
+  const has2 = pinMiss || stale || arrived || screen === 'nolive' || bus.next2 > 0;
+  const totalH = line1H + (has2 ? ruleGap + line2H : 0);
+  const y1 = Math.max(bandY + 6, bandY + (bandH - totalH)/2);
+  const ins1 = roundInset(y1, y1 + line1H, w, round) + (smallRect ? 4 : 6);
+  const availW = w - 2*ins1;
+  const cpad = big ? 7 : 5, cw = measure(route, bandPx, true, false) + cpad*2;
+  const ps = big ? 14 : 11, pw = isPinned ? ((ps*2)/3 + 5) : 0;
+  const as = big ? 12 : 9, gc = big ? 6 : 5;
+  const fixedW = cw + gc + pw + as + gc;
+  let dpx = bandPx;
+  if (fixedW + measure(dest, dpx, true, false) > availW) dpx = bandSmPx;
+  const maxDW = Math.max(20, availW - fixedW);
+  const dFit = fit(dest, maxDW, dpx, true);
+  const gw = fixedW + measure(dFit, dpx, true, false);
+  let cx = Math.max(ins1, ins1 + (availW - gw)/2);
+  const cRes = chip(cx, y1, line1H, route, bandPx, c.bandfg, c.bandbg, cpad, true);
+  out += cRes.svg; cx += cRes.w + gc;
+  if (isPinned) { out += pinSvg(cx, y1 + line1H/2, ps, c.bandfg, c.bandbg); cx += pw; }
+  out += arrow(cx, y1 + line1H/2, as, c.bandfg); cx += as + gc;
+  out += txt(cx, y1 + line1H/2 + dpx*0.34, dFit, dpx, true, c.bandfg, 'start');
+
+  if (has2) {
+    const y2 = y1 + line1H + ruleGap;
+    const ins2 = roundInset(y2, y2 + line2H, w, round) + (smallRect ? 6 : 8);
+    const rw = Math.max(40, (w - 2*ins2) * 0.75);
+    out += rect((w - rw)/2, y2 - ruleGap/2, rw, 1, c.div);
+    const bw = w - 2*ins2;
+    if (pinMiss) out += txt(w/2, y2 + 14*0.85, fit(`Không có tuyến ${route}`, bw, 14, false), 14, false, c.bandfg, 'middle');
+    else if (stale) out += txt(w/2, y2 + 14*0.85, fit('Dữ liệu 2 phút trước', bw, 14, false), 14, false, c.muted, 'middle');
+    else if (screen === 'nolive') out += txt(w/2, y2 + 14*0.85, fit(smallRect ? 'Mỗi ~15p' : 'Chưa có xe · mỗi ~15p', bw, 14, false), 14, false, c.bandfg, 'middle');
+    else if (arrived) out += txt(w/2, y2 + 14*0.85, fit(smallRect ? 'Xe đã đến!' : 'Xe đã đến điểm dừng', bw, 14, false), 14, false, c.bandfg, 'middle');
+    else {
+      const subPx = big ? 18 : 14, lab = 'Sau đó', ms = bus.next2 + 'p';
+      const lw = measure(lab, 14, false, false), rw2 = measure(route, subPx, true, false), mw = measure(ms, subPx, true, false);
+      const a2 = big ? 9 : 7, tw = lw + 5 + rw2 + 4 + a2 + 4 + mw;
+      const sx = Math.max(ins2, ins2 + (bw - tw)/2), by = y2 + (big ? 15 : 12);
+      out += txt(sx, by, lab, 14, false, c.bandfg, 'start');
+      out += txt(sx + lw + 5, by, route, subPx, true, c.bandfg, 'start');
+      out += arrow(sx + lw + 5 + rw2 + 4, y2 + line2H/2 - 1, a2, c.bandfg);
+      out += txt(sx + lw + 5 + rw2 + 4 + a2 + 4, by, ms, subPx, true, c.bandfg, 'start');
+    }
+  }
+  return out;
+}
+
+function renderCenter(sp, c, isEnd) {
+  const { w, h, big } = sp;
+  const bg = isEnd ? c.bg : c.surface;
+  const tc = isEnd ? (dark && !sp.bw ? c.accent : c.fg) : c.surfacefg;
+  const sc = isEnd ? c.fg : c.muted;
+  const iw = big ? 44 : 34, ih = big ? 50 : 40, tpx = big ? 18 : 14, spx = isEnd ? (big ? 18 : 14) : 14;
+  const y = (h - (ih + 10 + tpx * (isEnd ? 1 : 2) + 14 + spx * 2)) / 2;
+  let out = rect(0, 0, w, h, bg) + busIcon((w - iw)/2, y, iw, ih, isEnd ? tc : c.accent, bg);
+  if (isEnd) {
+    out += txt(w/2, y + ih + 10 + tpx*0.85, 'Hết xe hôm nay', tpx, true, tc, 'middle');
+    out += txt(w/2, y + ih + 24 + tpx + spx*0.85, 'Chuyến đầu 05:00', spx, false, sc, 'middle');
+    out += txt(w/2, y + ih + 24 + tpx + spx*2.05, 'ngày mai', spx, false, sc, 'middle');
+  } else {
+    out += txt(w/2, y + ih + 10 + tpx*0.85, 'Tìm điểm dừng', tpx, true, tc, 'middle');
+    out += txt(w/2, y + ih + 10 + tpx*2.05, 'gần nhất', tpx, true, tc, 'middle');
+    out += txt(w/2, y + ih + 24 + tpx*2 + spx*0.85, `GPS ±8 m · ${STOPS[stopI].name}`, spx, false, sc, 'middle');
+  }
+  return out;
+}
+
+function render() {
+  const sp = SPECS[plat];
+  const c = pal(sp.bw, dark);
+  const bezel = document.getElementById('bezel');
+  const host = document.getElementById('screenHost');
+  bezel.className = 'bezel' + (sp.round ? ' round' : '');
+  host.className = 'screen-host' + (sp.round ? ' round' : '');
+  host.style.width = Math.round(sp.w * sp.sc) + 'px';
+  host.style.height = Math.round(sp.h * sp.sc) + 'px';
+
+  let inner = '';
+  if (screen === 'stops') inner = renderStops(sp, c);
+  else if (screen === 'end') inner = renderCenter(sp, c, true);
+  else if (screen === 'start') inner = renderCenter(sp, c, false);
+  else inner = renderBus(sp, c);
+
+  const clip = sp.round
+    ? `<clipPath id="sc"><circle cx="${sp.w/2}" cy="${sp.h/2}" r="${sp.w/2}"/></clipPath>`
+    : `<clipPath id="sc"><rect x="0" y="0" width="${sp.w}" height="${sp.h}"/></clipPath>`;
+
+  host.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.round(sp.w*sp.sc)}" height="${Math.round(sp.h*sp.sc)}" viewBox="0 0 ${sp.w} ${sp.h}"><defs>${clip}</defs><g clip-path="url(#sc)">${inner}</g></svg>`;
+
+  document.getElementById('caption').innerHTML =
+    `<b>${plat.toUpperCase()}</b> (${sp.w}×${sp.h}${sp.round ? ' round' : ''}${sp.bw ? ' 1-bit B&W' : ' 64-col'}) · <b>${dark ? 'Dark' : 'Light'}</b> · ` +
+    `Screen: <b>${screen.toUpperCase()}</b>${pinRoute ? ` · Pinned: <b>${pinRoute}</b>` : ''}`;
+
+  document.querySelectorAll('#platSeg button').forEach(b => b.classList.toggle('on', b.dataset.plat === plat));
+  document.querySelectorAll('#themeSeg button').forEach(b => b.classList.toggle('on', (b.dataset.theme === 'dark') === dark));
+  document.querySelectorAll('#stateSeg button').forEach(b => b.classList.toggle('on', b.dataset.state === screen));
+}
+
+function handleUp() {
+  if (screen === 'stops') selStop = (selStop - 1 + STOPS.length) % STOPS.length;
+  else if (['live','stale','arrived','nolive','pinmiss'].includes(screen)) {
+    if (screen === 'pinmiss') screen = 'live';
+    const n = STOPS[stopI].buses.length; busI = (busI - 1 + n) % n;
+  }
+  render();
+}
+function handleDown() {
+  if (screen === 'stops') selStop = (selStop + 1) % STOPS.length;
+  else if (['live','stale','arrived','nolive','pinmiss'].includes(screen)) {
+    if (screen === 'pinmiss') screen = 'live';
+    const n = STOPS[stopI].buses.length; busI = (busI + 1) % n;
+  }
+  render();
+}
+function handleSelect() {
+  if (screen === 'start') screen = 'stops';
+  else if (screen === 'stops') {
+    stopI = selStop; busI = 0;
+    const pIdx = pinRoute ? STOPS[stopI].buses.findIndex(b => b.route === pinRoute) : -1;
+    if (pinRoute && pIdx < 0) screen = 'pinmiss';
+    else { if (pIdx >= 0) busI = pIdx; screen = 'live'; }
+  }
+  else if (screen === 'pinmiss') screen = 'live';
+  else if (screen === 'live') screen = 'stale';
+  else if (screen === 'stale') screen = 'arrived';
+  else if (screen === 'arrived') screen = 'nolive';
+  else if (screen === 'nolive') screen = 'end';
+  else if (screen === 'end') screen = 'live';
+  render();
+}
+function handleBack() {
+  if (screen === 'end') screen = 'live';
+  else screen = 'stops';
+  render();
+}
+function togglePin() {
+  const cur = STOPS[stopI].buses[busI % STOPS[stopI].buses.length].route;
+  pinRoute = (pinRoute === cur) ? '' : cur;
   render();
 }
 
-function setView(v){
-  if(v==="nolive"||v==="arrived"){ view="main"; conn=v; }
-  else { view=v; if(v==="main") conn="live"; if(v==="stops") selStop=stopI; }
-  render();
-}
-$$("#platforms button").forEach(b=>b.onclick=()=>{
-  $$("#platforms button").forEach(x=>x.classList.remove("on")); b.classList.add("on");
-  document.body.className=b.dataset.p; document.body.dataset.theme=$("#themes .on").dataset.t; render();});
-$$("#themes button").forEach(b=>b.onclick=()=>{
-  $$("#themes button").forEach(x=>x.classList.remove("on")); b.classList.add("on");
-  document.body.dataset.theme=b.dataset.t; render();});
-$$("#screens button").forEach(b=>b.onclick=()=>setView(b.dataset.v));
+document.querySelectorAll('#platSeg button').forEach(b => b.addEventListener('click', () => { plat = b.dataset.plat; render(); }));
+document.querySelectorAll('#themeSeg button').forEach(b => b.addEventListener('click', () => { dark = b.dataset.theme === 'dark'; render(); }));
+document.querySelectorAll('#stateSeg button').forEach(b => b.addEventListener('click', () => { screen = b.dataset.state; render(); }));
+document.getElementById('btnUp').addEventListener('click', handleUp);
+document.getElementById('btnDown').addEventListener('click', e => e.shiftKey ? (dark = !dark, render()) : handleDown());
+document.getElementById('btnSel').addEventListener('click', e => e.shiftKey ? togglePin() : handleSelect());
+document.getElementById('btnBack').addEventListener('click', handleBack);
+document.getElementById('btnPin').addEventListener('click', togglePin);
+document.getElementById('btnLongDown').addEventListener('click', () => { dark = !dark; render(); });
 
-$("#btnUp").onclick=()=>cycle(-1);
-$("#btnDown").onclick=()=>cycle(1);
-$("#btnBack").onclick=back;
-let selTimer=null;
-$("#pinToggle").onclick=()=>{ myPin=!myPin; $("#pinToggle").classList.toggle("on",myPin); render(); };
-$("#btnSel").addEventListener("mousedown",()=>{selTimer=setTimeout(longSelect,550);});
-$("#btnSel").addEventListener("mouseup",()=>{clearTimeout(selTimer);select();});
-document.addEventListener("keydown",e=>{
-  if(e.key==="ArrowUp"){cycle(-1);e.preventDefault();}
-  else if(e.key==="ArrowDown"){cycle(1);e.preventDefault();}
-  else if(e.key==="Enter")select();
-  else if(e.key.toLowerCase()==="l")longSelect();
-  else if(e.key==="Escape")back();
+window.addEventListener('keydown', e => {
+  if (e.key === 'ArrowUp') { e.preventDefault(); handleUp(); }
+  else if (e.key === 'ArrowDown') { e.preventDefault(); handleDown(); }
+  else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleSelect(); }
+  else if (e.key === 'Escape' || e.key === 'Backspace') { e.preventDefault(); handleBack(); }
+  else if (e.key.toLowerCase() === 'p') togglePin();
+  else if (e.key.toLowerCase() === 'd') { dark = !dark; render(); }
 });
-function tick(){ render(); }
-tick(); setInterval(tick,20000);
+
+document.fonts.ready.then(render);
 render();
 </script>
 </body>
