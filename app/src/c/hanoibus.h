@@ -57,12 +57,20 @@ enum {
   HB_STATUS_CHECKING  = 5
 };
 
+// Empty-stop reason codes carried in EtaDir when EtaCount == 0
+enum {
+  HB_EMPTY_CLOSED     = 0,
+  HB_EMPTY_NO_GPS     = 1,
+  HB_EMPTY_NO_BUS_NOW = 2
+};
+
 typedef enum {
   HB_ERR_OFFLINE = 0,
   HB_ERR_NOT_AVAILABLE,
   HB_ERR_LOCATION_OFF,
   HB_ERR_NO_BUS,
-  HB_ERR_NO_LIVE_GPS
+  HB_ERR_NO_LIVE_GPS,
+  HB_ERR_NO_BUS_NOW
 } HbErrorKind;
 
 typedef struct {
@@ -127,7 +135,7 @@ typedef struct {
   int32_t active_stop_id;
   char active_stop_name[HB_STOP_NAME_LEN];
   char active_stop_routes[HB_ROUTES_LEN];
-  bool active_stop_no_live;
+  uint8_t active_stop_empty_reason;
   uint8_t active_stop_dir;
   char active_filter_route[10];  // non-empty if opened from Saved Routes
   uint8_t eta_count;
@@ -203,7 +211,6 @@ void hb_saved_remove_all(const char *route);
 int16_t hb_round_inset(int16_t y, GRect bounds);
 void hb_draw_arrow(GContext *ctx, GPoint origin, int16_t size, bool down, GColor color);
 void hb_draw_both_arrows(GContext *ctx, GPoint origin, GColor color);
-void hb_draw_opposite_icon(GContext *ctx, int16_t x, int16_t cy, int16_t w, GColor color);
 void hb_draw_mini_bus(GContext *ctx, GPoint origin, GColor color);
 void hb_draw_hero_bus(GContext *ctx, GPoint center, GColor fg, GColor bg, bool alert_badge);
 void hb_draw_search_icon(GContext *ctx, GPoint center, int16_t radius, GColor color);

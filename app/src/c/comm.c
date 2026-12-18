@@ -222,8 +222,8 @@ static void inbox_received_cb(DictionaryIterator *iter, void *ctx) {
     int cnt = t_eta_cnt ? (int)t_eta_cnt->value->int32 : g_app.eta_count;
     if (cnt > HB_MAX_ETAS) cnt = HB_MAX_ETAS;
     if (cnt == 0) {
-      Tuple *t_day = dict_find(iter, MESSAGE_KEY_EtaDir);
-      g_app.active_stop_no_live = t_day ? (t_day->value->int32 != 0) : false;
+      Tuple *t_reason = dict_find(iter, MESSAGE_KEY_EtaDir);
+      g_app.active_stop_empty_reason = t_reason ? (uint8_t)t_reason->value->int32 : HB_EMPTY_CLOSED;
       g_app.eta_count = 0;
       g_app.tracker_loading = false;
       g_app.last_eta_sync = time(NULL);

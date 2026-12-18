@@ -415,11 +415,82 @@ var etaCache = {};
 var ETA_CACHE_TTL_MS = 12000;
 var nearbySearchSeq = 0;
 
-function isHanoiDaytime() {
-  // Hanoi operating hours: 05:00 - 22:30 ICT (UTC+7)
-  var ict = new Date(Date.now() + 7 * 60 * 60 * 1000);
-  var mins = ict.getUTCHours() * 60 + ict.getUTCMinutes();
-  return mins >= 300 && mins < 1350;
+// Per-route Hanoi schedule & TimBus GPS table generated from data/hanoi-routes.json
+// Tuple: [openMinICT, closeMinICT, hasTimbusGps (1=Transerco, 0=non-Transerco)]
+var HANOI_ROUTES = {"01":[300,1260,1],"02":[300,1350,1],"02TC":[300,1350,1],"03A":[303,1263,1],"03B":[300,1200,1],"04":[300,1260,1],"04CT":[300,1260,1],"05":[300,1285,1],"06A":[300,1260,1],"06B":[300,1260,1],"06C":[300,1260,1],"06D":[325,1200,1],"06E":[315,1305,1],"07":[300,1355,1],"08A":[300,1325,0],"08ACT":[300,1325,0],"08B":[300,1250,0],"08BCT":[300,1250,0],"09A":[300,1295,0],"09B":[300,1290,0],"100":[300,1270,1],"101A":[300,1275,1],"101B":[305,1160,1],"102":[300,1280,1],"103A":[302,1200,1],"103B":[308,1210,1],"104":[300,1260,1],"105":[300,1260,1],"106":[300,1260,1],"107":[300,1250,1],"108":[265,1260,1],"108TC":[300,1260,1],"109":[300,1260,1],"11":[300,1320,1],"110":[300,1170,1],"111":[270,1220,1],"112":[285,1216,1],"113":[300,1200,1],"114":[300,1260,1],"115":[315,1230,1],"116":[290,1260,1],"117":[330,1230,1],"118":[300,1250,0],"119":[300,1230,1],"11CT":[300,1320,1],"12":[300,1260,1],"122":[300,1260,0],"122TC":[300,1260,0],"123":[300,1260,0],"124":[300,1260,0],"125":[300,1230,0],"126":[300,1200,0],"13":[300,1266,1],"142":[300,1260,0],"143":[300,1320,0],"144":[300,1260,0],"146":[300,1260,0],"146CT":[300,1260,0],"15":[300,1265,1],"157":[300,1200,0],"157TC":[300,1275,0],"158":[300,1260,0],"159":[300,1260,0],"16":[280,1280,1],"160":[300,1200,0],"161":[300,1200,0],"162":[320,1170,0],"163":[300,1140,0],"17":[300,1320,1],"19":[300,1295,0],"20A":[275,1247,1],"20ATC":[280,1190,1],"20B":[300,1204,1],"21A":[300,1260,0],"21B":[300,1260,0],"22A":[300,1320,1],"22B":[300,1320,1],"23":[300,1260,1],"23CT":[300,1260,1],"24":[300,1320,1],"25":[309,1260,1],"26":[300,1320,1],"27":[300,1260,1],"28":[300,1267,1],"29":[300,1260,1],"30":[300,1260,1],"30CT":[300,1260,1],"31":[300,1260,1],"31CT":[300,1260,1],"32":[300,1350,1],"32TC":[300,1350,1],"33":[300,1275,1],"34":[290,1355,1],"35A":[300,1260,1],"35B":[305,1260,1],"36":[300,1260,1],"37":[300,1290,0],"38":[300,1260,1],"39":[300,1260,1],"40":[300,1320,1],"40CT":[300,1320,1],"41":[300,1262,1],"42":[300,1260,0],"43":[300,1260,0],"46":[300,1260,0],"47A":[300,1290,1],"47B":[300,1245,1],"48":[300,1290,1],"49":[300,1260,0],"50":[300,1260,1],"51":[300,1260,0],"52":[306,1267,1],"52CT":[306,1267,1],"53A":[312,1290,1],"53B":[300,1250,1],"54":[270,1260,1],"55":[320,1250,1],"56A":[330,1240,1],"56B":[290,1120,1],"57":[285,1275,0],"58":[300,1260,0],"59":[300,1260,0],"60A":[300,1260,0],"60B":[300,1290,0],"61":[300,1260,0],"62":[300,1260,1],"63":[300,1305,1],"64":[300,1260,0],"65":[300,1260,0],"66":[300,1230,1],"67":[285,1235,1],"69":[300,1260,1],"71":[300,1170,0],"72":[300,1260,0],"74":[300,1230,0],"83":[300,1110,1],"84":[300,1265,1],"85":[300,1270,1],"86":[315,1330,1],"86CT":[315,1330,1],"87":[300,1350,1],"88":[300,1210,1],"89":[300,1246,1],"90":[330,1350,1],"91":[300,1290,1],"92":[270,1260,1],"93":[305,1245,1],"94":[305,1290,1],"95":[300,1265,1],"96":[300,1260,1],"97":[300,1260,1],"98":[300,1260,1],"99":[300,1270,1],"BRT01":[300,1320,1],"E01":[300,1260,0],"E02":[300,1330,0],"E03":[300,1260,0],"E04":[300,1290,0],"E05":[300,1290,0],"E06":[300,1290,0],"E06TC":[300,1260,0],"E07":[300,1290,0],"E07TC":[300,1260,0],"E08":[300,1270,0],"E08TC":[300,1270,0],"E09":[300,1290,0],"E09TC":[300,1290,0],"E11":[300,1265,0],"E11CT":[300,1265,0]};
+
+function formatMinutesHHMM(mins) {
+  var h = Math.floor(mins / 60) % 24;
+  var m = mins % 60;
+  return h + ':' + (m < 10 ? '0' : '') + m;
+}
+
+// Classify why live TimBus returned 0 buses at a stop (ONLY called when dt is empty):
+//   reason 0 (nextMin -3): Closed / out of operating hours (with exact earliest resume time)
+//   reason 1 (nextMin -2): Open stop, but only non-GPS operators (VinBus / private fleets)
+//   reason 2 (nextMin -4): Open GPS stop, temporarily no approaching bus on route right now
+function classifyEmptyStop(stopRoutes, filterRoute, nowMs) {
+  var ict = new Date((nowMs || Date.now()) + 7 * 60 * 60 * 1000);
+  var nowMin = ict.getUTCHours() * 60 + ict.getUTCMinutes();
+  var dow = ict.getUTCDay(); // 0=Sun, 5=Fri, 6=Sat
+  var isWeekendZone = (dow === 0 || dow === 6 || (dow === 5 && nowMin >= 1020));
+
+  var list = [];
+  if (filterRoute) {
+    list = [filterRoute];
+  } else if (stopRoutes && stopRoutes.length > 0) {
+    list = stopRoutes;
+  }
+
+  if (list.length === 0) {
+    if (nowMin >= 300 && nowMin < 1260) {
+      return { reason: 2, nextMin: -4, resumeStr: '' };
+    }
+    return { reason: 0, nextMin: -3, resumeStr: '5:00' };
+  }
+
+  var openCount = 0;
+  var openGpsCount = 0;
+  var closingSoonGpsCount = 0;
+  var earliestOpen = 1440;
+  var earliestNonCtOpen = 1440;
+
+  for (var i = 0; i < list.length; i++) {
+    var code = String(list[i] || '').trim().toUpperCase();
+    if (!code) continue;
+    var base = code.replace(/(CT|TC)$/, '');
+    var info = HANOI_ROUTES[code] || HANOI_ROUTES[base] || [300, 1260, 1];
+    var openMin = info[0];
+    var closeMin = info[1];
+    var hasGps = info[2] === 1;
+    var isCt = (code.length > 2 && code.slice(-2) === 'CT');
+
+    if (openMin < earliestOpen) earliestOpen = openMin;
+    if (!isCt && openMin < earliestNonCtOpen) earliestNonCtOpen = openMin;
+
+    var isOpen = (nowMin >= openMin && nowMin < closeMin) && (!isCt || isWeekendZone);
+    if (isOpen) {
+      openCount++;
+      if (hasGps) {
+        openGpsCount++;
+        if (nowMin >= closeMin - 20) closingSoonGpsCount++;
+      }
+    }
+  }
+
+  var resumeMin = (earliestNonCtOpen < 1440) ? earliestNonCtOpen : ((earliestOpen < 1440) ? earliestOpen : 300);
+  var resumeStr = formatMinutesHHMM(resumeMin);
+
+  if (openCount === 0) {
+    return { reason: 0, nextMin: -3, resumeStr: resumeStr };
+  }
+  if (openGpsCount === 0) {
+    return { reason: 1, nextMin: -2, resumeStr: '' };
+  }
+  if (closingSoonGpsCount === openGpsCount && openCount === openGpsCount) {
+    return { reason: 0, nextMin: -3, resumeStr: resumeStr };
+  }
+  return { reason: 2, nextMin: -4, resumeStr: '' };
 }
 
 function formatStopRoutes(routes) {
@@ -533,18 +604,19 @@ function sendStopPreviewPatch(idx, stop) {
   });
 }
 
-function sendEtasToWatch(stopId, stopName, stopDir, etas, stopRoutes) {
+function sendEtasToWatch(stopId, stopName, stopDir, etas, stopRoutes, filterRoute) {
   var count = Math.min(etas.length, 10);
   var pollSec = (count > 0 && etas[0].sec <= 180) ? 15 : 30;
   if (count === 0) {
+    var cls = classifyEmptyStop(stopRoutes, filterRoute);
     enqueueMessage({
       Status: 0,
       EtaStopId: stopId,
       EtaStopName: stopName,
       EtaStopDir: stopDir || 0,
       EtaCount: 0,
-      EtaDir: isHanoiDaytime() ? 1 : 0,
-      StopRoutes: formatStopRoutes(stopRoutes),
+      EtaDir: cls.reason,
+      StopRoutes: (cls.reason === 0) ? cls.resumeStr : formatStopRoutes(stopRoutes),
       PollSec: 30
     });
     return;
@@ -626,7 +698,9 @@ function handleFindStops() {
         function sortBucket(s) {
           if (s.nextMin >= 0) return 0;   // Live GPS bus approaching
           if (s.nextMin === -1) return 1; // Still fetching (Wave 2 / slow)
-          return 2;                       // Confirmed No live GPS -> bottom
+          if (s.nextMin === -4) return 2; // Open GPS stop, no approaching bus right now
+          if (s.nextMin === -3) return 3; // Closed / service ended for now
+          return 4;                       // Open non-GPS stop (VinBus / private fleet) -> bottom
         }
 
         function flushInitialList() {
@@ -653,8 +727,9 @@ function handleFindStops() {
               stopObj.nextMin = (etas[0].sec <= 30) ? 0 : Math.max(1, Math.round(etas[0].sec / 60));
               stopObj.dir = (etas[0].dir === 2) ? 1 : 0;
             } else {
-              stopObj.nextRoute = '';
-              stopObj.nextMin = -2; // Live check succeeded: 0 live buses
+              var cls = classifyEmptyStop(stopObj.routes, '');
+              stopObj.nextMin = cls.nextMin; // -3=closed, -2=no GPS, -4=no bus now
+              stopObj.nextRoute = (cls.nextMin === -3) ? cls.resumeStr : '';
             }
           }
           if (listSent && stopObj.nextMin !== -1) {
@@ -738,7 +813,7 @@ function handleFindSavedRoute(route, dirMask) {
       if (e.route !== route) return true;
       return (e.dir & dirMask) !== 0;
     });
-    sendEtasToWatch(best.id, best.name, best.dir, etas, best.routes);
+    sendEtasToWatch(best.id, best.name, best.dir, etas, best.routes, route);
     return;
   }
 
@@ -781,7 +856,7 @@ function handleFindSavedRoute(route, dirMask) {
             if (e.route !== route) return true;
             return (e.dir & dirMask) !== 0;
           });
-          sendEtasToWatch(chosen.id, chosen.name, chosen.dir, filtered, chosen.routes);
+          sendEtasToWatch(chosen.id, chosen.name, chosen.dir, filtered, chosen.routes, route);
         }, true);
       }
 

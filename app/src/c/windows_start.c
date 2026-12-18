@@ -614,12 +614,25 @@ static void stops_draw_row_cb(GContext *ctx, const Layer *cell_layer, MenuIndex 
                          GRect(bx + bw + 5, sub_y - sub_yoff,
                                b.size.w - (bx + bw + 5) - right_inset, sub_h),
                          GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
-    } else if (s->next_min == -2 || s->next_min == -1) {
+    } else if (s->next_min < 0) {
       graphics_context_set_fill_color(ctx, GColorWhite);
       graphics_fill_rect(ctx, GRect(dot_x, sub_y - dot_sz / 2, dot_sz, dot_sz), 0, GCornerNone);
       graphics_context_set_text_color(ctx, GColorWhite);
-      const char *hint = (s->next_min == -2) ? "No GPS" : "...";
-      graphics_draw_text(ctx, hint, sub_f,
+      char hint_buf[18];
+      if (s->next_min == -3) {
+        if (s->next_route[0]) {
+          snprintf(hint_buf, sizeof(hint_buf), "Opens %s", s->next_route);
+        } else {
+          snprintf(hint_buf, sizeof(hint_buf), "Closed");
+        }
+      } else if (s->next_min == -4) {
+        snprintf(hint_buf, sizeof(hint_buf), "No bus now");
+      } else if (s->next_min == -2) {
+        snprintf(hint_buf, sizeof(hint_buf), "No GPS");
+      } else {
+        snprintf(hint_buf, sizeof(hint_buf), "...");
+      }
+      graphics_draw_text(ctx, hint_buf, sub_f,
                          GRect(bx, sub_y - sub_yoff,
                                b.size.w - bx - right_inset, sub_h),
                          GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
@@ -843,6 +856,7 @@ static void err_draw(Layer *layer, GContext *ctx) {
   hb_draw_hero_bus(ctx, GPoint(cx, (b.size.h * 28) / 100), hb_accent_color(), GColorWhite, true);
 
   const char *title = "Offline";
+  char sub_buf[64];
   const char *sub   = "Check Bluetooth\nand the Pebble app";
 
   if (s_err_kind == HB_ERR_NOT_AVAILABLE) {
@@ -854,9 +868,24 @@ static void err_draw(Layer *layer, GContext *ctx) {
   } else if (s_err_kind == HB_ERR_NO_LIVE_GPS) {
     title = "No live GPS";
     sub   = "This bus stop doesn't\nsupport GPS tracking";
+  } else if (s_err_kind == HB_ERR_NO_BUS_NOW) {
+    title = "No bus nearby";
+    if (g_app.active_filter_route[0]) {
+      snprintf(sub_buf, sizeof(sub_buf), "No bus %s on\nroute right now", g_app.active_filter_route);
+      sub = sub_buf;
+    } else {
+      sub = "No approaching buses\non route right now";
+    }
   } else if (s_err_kind == HB_ERR_NO_BUS) {
     title = "No bus for now";
-    sub   = "Bus starts at 5AM";
+    const char *resume = (g_app.active_stop_routes[0] && strchr(g_app.active_stop_routes, ':'))
+                         ? g_app.active_stop_routes : "5:00";
+    if (g_app.active_filter_route[0]) {
+      snprintf(sub_buf, sizeof(sub_buf), "Route %.9s closed.\nResumes at %.8s", g_app.active_filter_route, resume);
+    } else {
+      snprintf(sub_buf, sizeof(sub_buf), "Routes closed.\nResumes at %.8s", resume);
+    }
+    sub = sub_buf;
   }
 
   graphics_context_set_text_color(ctx, GColorBlack);
@@ -882,7 +911,7 @@ static void err_retry_cb(ActionMenu *am, const ActionMenuItem *item, void *ctx) 
     return;
   }
   if (g_app.active_stop_id > 0) {
-    if (s_err_kind == HB_ERR_NO_LIVE_GPS || s_err_kind == HB_ERR_NO_BUS) {
+    if (s_err_kind == HB_ERR_NO_LIVE_GPS || s_err_kind == HB_ERR_NO_BUS || s_err_kind == HB_ERR_NO_BUS_NOW) {
       hb_tracker_window_push(g_app.active_stop_id, g_app.active_stop_name,
                              g_app.active_stop_dir, g_app.active_filter_route);
     } else {

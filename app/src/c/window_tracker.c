@@ -988,7 +988,7 @@ void hb_tracker_window_push(int32_t stop_id, const char *stop_name, uint8_t stop
   g_app.active_stop_id = stop_id;
   hb_strcopy(g_app.active_stop_name, sizeof(g_app.active_stop_name), stop_name);
   g_app.active_stop_routes[0] = '\0';
-  g_app.active_stop_no_live = false;
+  g_app.active_stop_empty_reason = HB_EMPTY_CLOSED;
   g_app.active_stop_dir = stop_dir;
   hb_strcopy(g_app.active_filter_route, sizeof(g_app.active_filter_route), filter_route);
   g_app.tracker_loading = true;
@@ -1048,10 +1048,15 @@ void hb_tracker_open_from_checking(int32_t stop_id, const char *stop_name, uint8
 void hb_tracker_on_eta_update(void) {
   if (!s_trk_win) return;
 
-  // If 0 live buses at stop, show No live GPS (daytime with served routes) or No bus for now
+  // If 0 live buses at stop, show schedule- & operator-aware status screen
   if (g_app.eta_count == 0) {
-    bool has_routes = (g_app.active_stop_routes[0] != '\0' || g_app.active_filter_route[0] != '\0');
-    hb_error_window_push((g_app.active_stop_no_live && has_routes) ? HB_ERR_NO_LIVE_GPS : HB_ERR_NO_BUS, true);
+    HbErrorKind err = HB_ERR_NO_BUS;
+    if (g_app.active_stop_empty_reason == HB_EMPTY_NO_GPS) {
+      err = HB_ERR_NO_LIVE_GPS;
+    } else if (g_app.active_stop_empty_reason == HB_EMPTY_NO_BUS_NOW) {
+      err = HB_ERR_NO_BUS_NOW;
+    }
+    hb_error_window_push(err, true);
     return;
   }
 

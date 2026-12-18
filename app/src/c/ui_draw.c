@@ -58,32 +58,6 @@ void hb_draw_both_arrows(GContext *ctx, GPoint origin, GColor color) {
   hb_draw_arrow(ctx, GPoint(origin.x, origin.y + gap), sz, true, color);
 }
 
-// Crisp vector "↔" (Đối diện / opposite side) glyph — guaranteed zero missing-glyph boxes on all fonts
-void hb_draw_opposite_icon(GContext *ctx, int16_t x, int16_t cy, int16_t w, GColor color) {
-  graphics_context_set_fill_color(ctx, color);
-  int16_t head = (w >= 13) ? 4 : 3;
-  // Horizontal shaft (2px thick)
-  graphics_fill_rect(ctx, GRect(x + head - 1, cy - 1, w - 2 * head + 2, 2), 0, GCornerNone);
-  // Left arrowhead
-  GPoint lp[3] = {
-    GPoint(x, cy),
-    GPoint(x + head, cy - head),
-    GPoint(x + head, cy + head)
-  };
-  GPathInfo li = { .num_points = 3, .points = lp };
-  GPath *p1 = gpath_create(&li);
-  if (p1) { gpath_draw_filled(ctx, p1); gpath_destroy(p1); }
-  // Right arrowhead
-  GPoint rp[3] = {
-    GPoint(x + w - 1, cy),
-    GPoint(x + w - 1 - head, cy - head),
-    GPoint(x + w - 1 - head, cy + head)
-  };
-  GPathInfo ri = { .num_points = 3, .points = rp };
-  GPath *p2 = gpath_create(&ri);
-  if (p2) { gpath_draw_filled(ctx, p2); gpath_destroy(p2); }
-}
-
 // Exact 10x12 pixel-sharp bus icon traced from HanoiBus asterix/light track1
 void hb_draw_mini_bus(GContext *ctx, GPoint o, GColor color) {
   graphics_context_set_fill_color(ctx, color);
@@ -149,6 +123,17 @@ void hb_draw_hero_bus(GContext *ctx, GPoint center, GColor fg, GColor bg, bool a
 
 // Official pebble-dev/iconography icons/25px_Search.svg (octagonal chamfered lens + handle + glint)
 void hb_draw_search_icon(GContext *ctx, GPoint center, int16_t radius, GColor color) {
+#ifdef PBL_PLATFORM_APLITE
+  int16_t lr = radius;
+  GPoint lc = GPoint(center.x - lr / 3, center.y - lr / 3);
+  graphics_context_set_stroke_color(ctx, color);
+  graphics_context_set_stroke_width(ctx, radius >= 10 ? 3 : 2);
+  graphics_draw_circle(ctx, lc, lr);
+  int16_t d = (lr * 7) / 10;
+  graphics_draw_line(ctx, GPoint(lc.x + d, lc.y + d),
+                     GPoint(lc.x + d + (radius >= 10 ? 11 : 5), lc.y + d + (radius >= 10 ? 11 : 5)));
+}
+#else
   bool hero = (radius >= 10);
   int16_t sz = hero ? (hb_is_large() ? 58 : 40) : (hb_is_large() ? 18 : 14);
   int16_t sw = hero ? (hb_is_large() ? 4 : 3) : 2;
@@ -198,6 +183,7 @@ void hb_draw_search_icon(GContext *ctx, GPoint center, int16_t radius, GColor co
   #undef SX
   #undef SY
 }
+#endif
 
 // PebbleOS graphics_draw_rect() always draws 1px regardless of stroke_width; use 4 filled edges for crisp thick strokes
 static void draw_thick_rect(GContext *ctx, GRect r, int16_t t, GColor color) {
