@@ -19,8 +19,8 @@
  */
 
 const TIMBUS_BASE = 'http://timbus.vn/Engine/Business';
-const CATALOG_URL = 'https://raw.githubusercontent.com/thisismartinn/vnbus-pebble/build/data/hanoi-stops.json';
-const CACHE_VER = 'v5.3';
+const CATALOG_URL = 'https://raw.githubusercontent.com/thisismartinn/vnbus-pebble/hn-bus/data/hanoi-stops.json';
+const CACHE_VER = 'v5.4';
 
 // Required by timbus.vn (without Referer + X-Requested-With it returns st:false, dt:1)
 const TIMBUS_HEADERS = {
@@ -393,7 +393,7 @@ export default {
         return resp;
       }
 
-      return new Response(JSON.stringify({ service: 'hanoibus-proxy', ok: true, version: '5.3' }), {
+      return new Response(JSON.stringify({ service: 'hanoibus-proxy', ok: true, version: '5.4' }), {
         headers: corsHeaders('no-store')
       });
     } catch (err) {

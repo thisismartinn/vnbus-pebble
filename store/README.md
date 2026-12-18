@@ -37,7 +37,7 @@ Sideloaded `.pbw` files always show a grey placeholder in the Pebble mobile app 
 1. **First-time listing (recommended via Dashboard so you can set Unlisted immediately):**
    - Open [`https://appstore-api.repebble.com/dashboard`](https://appstore-api.repebble.com/dashboard) and sign in.
    - Create a new watchapp named **HanoiBus** (Category: **Daily**), set visibility to **Unlisted**, and upload:
-     - `timbus-watch/build/hanoibus.pbw` (or download from the latest Draft GitHub Release)
+     - `app/build/hanoibus.pbw` (or download from the latest Draft GitHub Release)
      - `store/icon-80.png`, `store/icon-144.png`, `store/banner-720x320.png`
      - `store/screenshots/*.png`
    - Install HanoiBus on your phone using its direct Unlisted Appstore link — the Pebble phone app will now show the real bus icon & screenshots.

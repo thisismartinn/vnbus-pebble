@@ -3,10 +3,10 @@
 .vscode/
 .idea/
 
-# Pebble build output (timbus-demo.pbw at the repo root is the tracked demo bundle)
-timbus-watch/build/
-timbus-watch/.lock-waf*
-timbus-watch/.waf-*
+# Pebble build output
+app/build/
+app/.lock-waf*
+app/.waf-*
 
 # Python caches
 __pycache__/

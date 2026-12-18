@@ -56,13 +56,13 @@ jobs:
           "$HOME/.local/bin/pebble" sdk install latest
 
       - name: Build HanoiBus .pbw
-        working-directory: timbus-watch
+        working-directory: app
         run: |
           pebble build
-          cp build/timbus-watch.pbw build/hanoibus.pbw
+          cp build/app.pbw build/hanoibus.pbw
 
       - name: Publish to Pebble Appstore (repebble)
-        working-directory: timbus-watch
+        working-directory: app
         env:
           # Optional: if unset, pebble publish automatically uses GitHub Actions OIDC (id-token: write)
           PEBBLE_FIREBASE_ID_TOKEN: ${{ secrets.PEBBLE_FIREBASE_ID_TOKEN }}

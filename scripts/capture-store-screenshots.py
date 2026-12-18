@@ -21,7 +21,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-APP_DIR = ROOT / "timbus-watch"
+APP_DIR = ROOT / "app"
 PKJS_PATH = APP_DIR / "src" / "pkjs" / "index.js"
 OUT_DIR = ROOT / "store" / "screenshots"
 
@@ -212,7 +212,7 @@ def main() -> int:
         run(["pebble", "kill"], check=False)
         print("\nRestored production src/pkjs/index.js; rebuilding production .pbw...")
         run(["pebble", "build"])
-        shutil.copy2(APP_DIR / "build" / "timbus-watch.pbw", APP_DIR / "build" / "hanoibus.pbw")
+        shutil.copy2(APP_DIR / "build" / "app.pbw", APP_DIR / "build" / "hanoibus.pbw")
         print("Done!")
 
     return 0

@@ -2,10 +2,10 @@ name: Build HanoiBus PBW & Draft Release
 
 on:
   push:
-    branches: [build, main]
+    branches: [hn-bus, main]
     tags: ['v*']
   pull_request:
-    branches: [build, main]
+    branches: [hn-bus, main]
   workflow_dispatch:
 
 permissions:
@@ -35,23 +35,23 @@ jobs:
           "$HOME/.local/bin/pebble" sdk install latest
 
       - name: Build HanoiBus .pbw
-        working-directory: timbus-watch
+        working-directory: app
         run: |
           pebble build
-          cp build/timbus-watch.pbw build/hanoibus.pbw
+          cp build/app.pbw build/hanoibus.pbw
 
       - name: Upload .pbw build artifact
         uses: actions/upload-artifact@v4
         with:
           name: hanoibus-pbw
-          path: timbus-watch/build/hanoibus.pbw
+          path: app/build/hanoibus.pbw
 
-      - name: Publish Draft GitHub Release (on build/main push or tag)
+      - name: Publish Draft GitHub Release (on hn-bus/main push or tag)
         if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          VERSION=$(node -p "require('./timbus-watch/package.json').version")
+          VERSION=$(node -p "require('./app/package.json').version")
           TAG="${GITHUB_REF_NAME}"
           if [[ "$GITHUB_REF_TYPE" != "tag" ]]; then
             TAG="v${VERSION}-build-${GITHUB_RUN_NUMBER}"
@@ -60,17 +60,17 @@ jobs:
           Automated Pebble SDK build of **HanoiBus** (.pbw) for all 7 Pebble platforms (`aplite`, `basalt`, `chalk`, `diorite`, `emery`, `flint`, `gabbro`).
 
           ### What's included
-          - Light-mode-only UI matching `figma/HanoiBus.fig` (`asterix`, `obelix`, `getafix`)
-          - PebbleOS System Gothic typography (full native support for Pebble Vietnamese language packs)
-          - Sharp bus launcher icon & PDC Timeline Pin bus vector
+          - Light-mode-only UI faithful to `figma/HanoiBus.fig` (`asterix`, `obelix`, `getafix`)
+          - Native PebbleOS System Gothic typography (full support for Pebble Vietnamese language packs)
+          - Real-time upcoming bus previews across all nearby stops + `No live GPS` served-routes fallback
+          - Enlarged tracker Hero ETA with 2.5-row `Next up` scroll peek & animated `multi-route` collapse
           - GPS-dynamic Saved Routes (both directions with Outbound/Inbound removal)
-          - Stock Pebble transitions, native `ActionMenu` + result screens, and animated `multi-route` collapse
-          - Auto-refresh with local watch-clock countdown & `Offline` fallback
+          - Explicit Timeline Pin reminders & `AppGlance` using published `BUS_PIN` bus icon
 
           Install `hanoibus.pbw` via the official Pebble mobile app (iOS & Android).
           EOF
           sed -i 's/^          //' /tmp/release-notes.md
-          gh release create "$TAG" timbus-watch/build/hanoibus.pbw \
+          gh release create "$TAG" app/build/hanoibus.pbw \
             --draft \
             --title "HanoiBus ${TAG} (Draft)" \
             --notes-file /tmp/release-notes.md
