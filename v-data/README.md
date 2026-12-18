@@ -19,7 +19,7 @@ same hour.
 > unauthenticated API the public map uses. The "encryption" is not access control — the key
 > is shipped to every visitor in `env.js`. Poll no faster than the website does (20 s per
 > stop), use the caches, don't republish bulk data, and expect the API to change without
-> notice. Personal use only.
+> notice. Use it with proper, good faith usage.
 
 ## Contents
 
