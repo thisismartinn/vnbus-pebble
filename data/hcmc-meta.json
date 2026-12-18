@@ -1,0 +1,78 @@
+{
+  "schemaVersion": "1.0",
+  "city": "HCMC",
+  "datasetVersion": "ebms-20261112-0525",
+  "source": "https://apicms.ebms.vn",
+  "sourcePortal": "https://buyttphcm.com.vn/Route",
+  "upstreamSnapshotAt": "2026-11-12T05:25:53Z",
+  "generatedAt": "2026-12-18T10:50:29Z",
+  "stopsTupleSchema": [
+    "id",
+    "name",
+    "lat",
+    "lng",
+    "routes",
+    "code",
+    "dirMask",
+    "addr",
+    "street"
+  ],
+  "counts": {
+    "stops": 5920,
+    "rawStopsDropped": 492,
+    "routes": 181,
+    "variants": 338,
+    "routeStopLinks": 14089,
+    "disambiguatedStops": 3488,
+    "mainlandStops": 5882,
+    "conDaoStops": 38,
+    "zonesCount": 29
+  },
+  "bounds": {
+    "mainland": {
+      "minLat": 10.3,
+      "maxLat": 11.6,
+      "minLng": 106.0,
+      "maxLng": 107.65
+    },
+    "conDao": {
+      "minLat": 8.6,
+      "maxLat": 8.8,
+      "minLng": 106.5,
+      "maxLng": 106.75
+    },
+    "actualMainland": {
+      "minLat": 10.339586,
+      "maxLat": 11.522208,
+      "minLng": 106.087836,
+      "maxLng": 107.548143
+    },
+    "actualConDao": {
+      "minLat": 8.681083,
+      "maxLat": 8.732675,
+      "minLng": 106.604934,
+      "maxLng": 106.656965
+    }
+  },
+  "ebmsEndpoints": {
+    "base": "https://apicms.ebms.vn",
+    "getAllRoutes": "https://apicms.ebms.vn/businfo/getallroute",
+    "getRouteById": "https://apicms.ebms.vn/businfo/getroutebyid/{routeId}",
+    "getVarsByRoute": "https://apicms.ebms.vn/businfo/getvarsbyroute/{routeId}",
+    "getStopsByVar": "https://apicms.ebms.vn/businfo/getstopsbyvar/{routeId}/{varId}",
+    "getStopsInBounds": "https://apicms.ebms.vn/businfo/getstopsinbounds/{minLng}/{minLat}/{maxLng}/{maxLat}",
+    "predictByStopId": "https://apicms.ebms.vn/prediction/predictbystopid/{stopId}",
+    "predictByStopCode": "https://apicms.ebms.vn/prediction/predictbystopcode/{stopCode}",
+    "predictNextStops": "https://apicms.ebms.vn/prediction/{routeId}/{varId}/{stopId}/predictnextstops/{limit}"
+  },
+  "sha256": {
+    "hcmc-stops.json": "e3977cc0c931cc7331e5af1926cd9438b02b3468e5caedea34016ff993e4cd63",
+    "hcmc-routes.json": "c985da30f624772007fdb6751f8d290774942b975f72bb1175ccf0b4951cc2a8",
+    "hcmc-route-stops.json": "0b7f070d4690d4ed654ecef97982c5109797936a7a5a173e7c58575e2fbd0954"
+  },
+  "bytes": {
+    "hcmc-stops.json": 672377,
+    "hcmc-routes.json": 95045,
+    "hcmc-route-stops.json": 69133
+  }
+}
