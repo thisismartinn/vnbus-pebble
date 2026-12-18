@@ -44,9 +44,10 @@ static void load_fonts(void) {
   g_app.f_18      = fonts_get_system_font(FONT_KEY_GOTHIC_18);
   g_app.f_18_bold = fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD);
   g_app.f_24      = fonts_get_system_font(FONT_KEY_GOTHIC_24);
-  g_app.f_24_bold = fonts_get_system_font(FONT_KEY_GOTHIC_24_BOLD);
-  g_app.f_28      = fonts_get_system_font(FONT_KEY_GOTHIC_28);
-  g_app.f_28_bold = fonts_get_system_font(FONT_KEY_GOTHIC_28_BOLD);
+  g_app.f_24_bold   = fonts_get_system_font(FONT_KEY_GOTHIC_24_BOLD);
+  g_app.f_28        = fonts_get_system_font(FONT_KEY_GOTHIC_28);
+  g_app.f_28_bold   = fonts_get_system_font(FONT_KEY_GOTHIC_28_BOLD);
+  g_app.f_bitham_30 = fonts_get_system_font(FONT_KEY_BITHAM_30_BLACK);
 }
 
 static void unload_fonts(void) {

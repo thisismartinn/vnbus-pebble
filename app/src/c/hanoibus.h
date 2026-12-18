@@ -101,6 +101,7 @@ typedef struct {
   GFont f_24_bold;
   GFont f_28;
   GFont f_28_bold;
+  GFont f_bitham_30;
 
   // Connection & GPS state
   bool js_ready;

@@ -52,8 +52,10 @@ void hb_draw_arrow(GContext *ctx, GPoint origin, int16_t size, bool down, GColor
 }
 
 void hb_draw_both_arrows(GContext *ctx, GPoint origin, GColor color) {
-  hb_draw_arrow(ctx, GPoint(origin.x, origin.y), 8, false, color);
-  hb_draw_arrow(ctx, GPoint(origin.x, origin.y + 10), 8, true, color);
+  int16_t sz = hb_is_large() ? 11 : 9;
+  int16_t gap = hb_is_large() ? 13 : 11;
+  hb_draw_arrow(ctx, GPoint(origin.x, origin.y), sz, false, color);
+  hb_draw_arrow(ctx, GPoint(origin.x, origin.y + gap), sz, true, color);
 }
 
 // Crisp vector "↔" (Đối diện / opposite side) glyph — guaranteed zero missing-glyph boxes on all fonts
@@ -145,20 +147,56 @@ void hb_draw_hero_bus(GContext *ctx, GPoint center, GColor fg, GColor bg, bool a
   }
 }
 
-// Magnifying glass icon for start/find & Saved routes "Find nearby..."
+// Official pebble-dev/iconography icons/25px_Search.svg (octagonal chamfered lens + handle + glint)
 void hb_draw_search_icon(GContext *ctx, GPoint center, int16_t radius, GColor color) {
-  graphics_context_set_stroke_color(ctx, color);
-  graphics_context_set_stroke_width(ctx, radius >= 16 ? 4 : (radius >= 10 ? 3 : 2));
-  graphics_draw_circle(ctx, center, radius);
-  // Subtle inner horizontal bar matching HanoiBus.fig search lens
-  if (radius >= 8) {
-    graphics_draw_line(ctx, GPoint(center.x - radius / 2, center.y),
-                       GPoint(center.x + radius / 2, center.y));
+  bool hero = (radius >= 10);
+  int16_t sz = hero ? (hb_is_large() ? 58 : 40) : (hb_is_large() ? 18 : 14);
+  int16_t sw = hero ? (hb_is_large() ? 4 : 3) : 2;
+  int16_t ox = center.x - sz / 2;
+  int16_t oy = center.y - sz / 2;
+  #define SX(v) (ox + ((v) * sz) / 25)
+  #define SY(v) (oy + ((v) * sz) / 25)
+
+  // Octagonal lens: (3,14)->(3,7)->(7,3)->(14,3)->(18,7)->(18,14)->(14,18)->(7,18)
+  GPoint lens[8] = {
+    GPoint(SX(3),  SY(14)),
+    GPoint(SX(3),  SY(7)),
+    GPoint(SX(7),  SY(3)),
+    GPoint(SX(14), SY(3)),
+    GPoint(SX(18), SY(7)),
+    GPoint(SX(18), SY(14)),
+    GPoint(SX(14), SY(18)),
+    GPoint(SX(7),  SY(18))
+  };
+  GPathInfo li = { .num_points = 8, .points = lens };
+  GPath *pl = gpath_create(&li);
+  if (pl) {
+    if (hero) {
+      graphics_context_set_fill_color(ctx, GColorWhite);
+      gpath_draw_filled(ctx, pl);
+    }
+    graphics_context_set_stroke_color(ctx, color);
+    graphics_context_set_stroke_width(ctx, sw);
+    gpath_draw_outline(ctx, pl);
+    gpath_destroy(pl);
   }
-  int16_t offset = (radius * 7) / 10;
-  int16_t handle = radius >= 16 ? 13 : (radius >= 10 ? 9 : 4);
-  graphics_draw_line(ctx, GPoint(center.x + offset, center.y + offset),
-                     GPoint(center.x + offset + handle, center.y + offset + handle));
+
+  graphics_context_set_stroke_color(ctx, color);
+  graphics_context_set_stroke_width(ctx, sw);
+  // Diagonal handle: (16,16)->(22,22)
+  graphics_draw_line(ctx, GPoint(SX(16), SY(16)), GPoint(SX(22), SY(22)));
+
+  if (hero) {
+    // Official top-left lens glint: (6,8)->(8,6)->(11,6)
+    graphics_draw_line(ctx, GPoint(SX(6), SY(8)), GPoint(SX(8), SY(6)));
+    graphics_draw_line(ctx, GPoint(SX(8), SY(6)), GPoint(SX(11), SY(6)));
+    // Official Pebble iconography accents: baseline (3,22)->(15,22) & spark (19,3)->(22,3)
+    graphics_draw_line(ctx, GPoint(SX(3), SY(22)), GPoint(SX(15), SY(22)));
+    graphics_draw_line(ctx, GPoint(SX(19), SY(3)), GPoint(SX(22), SY(3)));
+  }
+
+  #undef SX
+  #undef SY
 }
 
 // PebbleOS graphics_draw_rect() always draws 1px regardless of stroke_width; use 4 filled edges for crisp thick strokes
@@ -345,7 +383,7 @@ void hb_draw_route_badge_small(GContext *ctx, int16_t x, int16_t cy, const char 
                        GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
     if (out_w) *out_w = bw;
   } else {
-    int16_t r = hb_is_large() ? 14 : 11;
+    int16_t r = hb_is_large() ? 15 : 11;
     graphics_fill_circle(ctx, GPoint(x + r, cy), r);
     GFont bf;
     int16_t ty;
@@ -362,7 +400,7 @@ void hb_draw_route_badge_small(GContext *ctx, int16_t x, int16_t cy, const char 
   }
 }
 
-// Hero route badge: crisp System Gothic Bold inside circle (<=3 chars) or sharp rectangle (4+ chars)
+// Hero route badge: bold PebbleOS Bitham 30 Black numerals inside circle (<=3 chars) or sharp rectangle (4+ chars)
 void hb_draw_route_badge_hero(GContext *ctx, GPoint center, int16_t radius,
                               const char *route, GColor bg, GColor fg) {
   size_t len = strlen(route);
@@ -371,7 +409,7 @@ void hb_draw_route_badge_hero(GContext *ctx, GPoint center, int16_t radius,
 
   if (len > 3) {
     int16_t bw = radius * 2 + (hb_is_large() ? 10 : 6);
-    int16_t bh = (radius * 13) / 10;
+    int16_t bh = (radius * 12) / 10;
     graphics_fill_rect(ctx, GRect(center.x - bw / 2, center.y - bh / 2, bw, bh), 0, GCornerNone);
     GFont bf = hb_is_large() ? g_app.f_24_bold : g_app.f_18_bold;
     int16_t ty = center.y - (hb_is_large() ? 16 : 12);
@@ -384,6 +422,18 @@ void hb_draw_route_badge_hero(GContext *ctx, GPoint center, int16_t radius,
     int16_t ty;
     int16_t th;
     if (hb_is_large()) {
+      // Round 2 (260x260) & Time 2 (200x228) hero: Bitham 30 Black matches Figma's heavy geometric route number
+      if (len <= 2) {
+        f = g_app.f_bitham_30;
+        th = 36;
+        ty = center.y - 19;
+      } else {
+        f = g_app.f_28_bold;
+        th = 34;
+        ty = center.y - 19;
+      }
+    } else {
+      // Pebble 2 Duo / Basalt / Chalk / Diorite / Aplite hero
       if (len <= 2) {
         f = g_app.f_28_bold;
         th = 34;
@@ -392,16 +442,6 @@ void hb_draw_route_badge_hero(GContext *ctx, GPoint center, int16_t radius,
         f = g_app.f_24_bold;
         th = 30;
         ty = center.y - 16;
-      }
-    } else {
-      if (len <= 2) {
-        f = g_app.f_24_bold;
-        th = 30;
-        ty = center.y - 16;
-      } else {
-        f = g_app.f_18_bold;
-        th = 24;
-        ty = center.y - 12;
       }
     }
     graphics_draw_text(ctx, route, f,

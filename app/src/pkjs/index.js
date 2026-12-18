@@ -260,6 +260,7 @@ function shortenStopName(name) {
   for (var i = 0; i < rules.length; i++) {
     s = s.replace(rules[i][0], rules[i][1]);
   }
+  s = s.replace(/^↔\s+(?:Số\s+nhà|Số)\s+/i, '↔ ');
   s = s.replace(/\s+/g, ' ').trim();
 
   // 3. If still long, strip filler prepositions & generic building prefixes
@@ -936,7 +937,7 @@ Pebble.addEventListener('showConfiguration', function () {
     'input[type=url],input[type=number]{width:100%;box-sizing:border-box;padding:10px;border:1px solid #bbb;font-size:14px}' +
     'button{width:100%;padding:12px;background:#0055AA;color:#fff;border:none;font-size:15px;font-weight:700;cursor:pointer}' +
     '.hint{font-size:12px;color:#555;margin-top:4px}</style></head><body>' +
-    '<div class="card"><h1>HanoiBus</h1><div class="hint">Live Hanoi bus ETAs for Pebble. Light-mode only.</div></div>' +
+    '<div class="card"><h1>HanoiBus</h1><div class="hint">Live Hanoi bus ETAs for Pebble.</div></div>' +
     '<div class="card"><label>HTTPS TimBus Proxy URL</label>' +
     '<input id="proxy" type="url" placeholder="' + DEFAULT_PROXY_URL + '">' +
     '<div class="hint">Pre-configured to HanoiBus Cloudflare Worker. Leave blank to reset to default.</div>' +

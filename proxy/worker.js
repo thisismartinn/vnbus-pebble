@@ -125,6 +125,7 @@ function shortenStopName(name) {
     [/Của\s+hàng/gi, 'CH']
   ];
   for (const [re, rep] of rules) s = s.replace(re, rep);
+  s = s.replace(/^↔\s+(?:Số\s+nhà|Số)\s+/i, '↔ ');
   s = s.replace(/\s+/g, ' ').trim();
 
   if (s.length >= 16) {
