@@ -11,14 +11,15 @@
 // =============================================================================
 
 var HANOI_BOUNDS = { minLat: 20.53, maxLat: 21.40, minLng: 105.28, maxLng: 106.05 };
+var DEFAULT_PROXY_URL = 'https://hanoibus-proxy.martin-e0b.workers.dev';
 var CACHE_KEY_STOPS = 'hb_stops_v1';
-var CACHE_KEY_CFG   = 'hb_cfg_v1';
+var CACHE_KEY_CFG   = 'hb_cfg_v2';
 var STOPS_TTL_MS    = 24 * 60 * 60 * 1000; // 24 hours
 
 // Default configuration (can be overridden in Pebble App settings page)
 var cfg = {
-  proxyUrl: '',        // e.g. https://hanoibus-proxy.<your-subdomain>.workers.dev
-  demoMode: true,      // auto-fallback when proxyUrl is unset
+  proxyUrl: DEFAULT_PROXY_URL,
+  demoMode: false,
   alertMin: 2
 };
 
@@ -57,7 +58,9 @@ function loadConfig() {
     var raw = localStorage.getItem(CACHE_KEY_CFG);
     if (raw) {
       var parsed = JSON.parse(raw);
-      if (typeof parsed.proxyUrl === 'string') cfg.proxyUrl = parsed.proxyUrl.replace(/\/+$/, '');
+      if (typeof parsed.proxyUrl === 'string' && parsed.proxyUrl.trim()) {
+        cfg.proxyUrl = parsed.proxyUrl.trim().replace(/\/+$/, '');
+      }
       if (typeof parsed.demoMode === 'boolean') cfg.demoMode = parsed.demoMode;
       if (typeof parsed.alertMin === 'number') cfg.alertMin = parsed.alertMin;
     }
@@ -140,10 +143,12 @@ function shortenStopName(name) {
   return s.slice(0, 28);
 }
 
-function httpGetJson(url, cb) {
+var lastCatalog = null;
+
+function httpGetJson(url, cb, timeoutMs) {
   var xhr = new XMLHttpRequest();
   xhr.open('GET', url, true);
-  xhr.timeout = 8000;
+  xhr.timeout = timeoutMs || 10000;
   xhr.onload = function () {
     if (xhr.status >= 200 && xhr.status < 300) {
       try {
@@ -161,11 +166,16 @@ function httpGetJson(url, cb) {
 }
 
 function fetchAllStops(cb) {
+  if (lastCatalog && lastCatalog.length > 100) {
+    cb(null, lastCatalog);
+    return;
+  }
   try {
     var cached = localStorage.getItem(CACHE_KEY_STOPS);
     if (cached) {
       var obj = JSON.parse(cached);
       if (obj && obj.ts && (Date.now() - obj.ts) < STOPS_TTL_MS && obj.stops && obj.stops.length > 100) {
+        lastCatalog = obj.stops;
         cb(null, obj.stops);
         return;
       }
@@ -178,25 +188,26 @@ function fetchAllStops(cb) {
   }
 
   httpGetJson(cfg.proxyUrl + '/stops', function (err, data) {
-    if (err || !data || !data.stops) {
+    if (err || !data || !Array.isArray(data.stops) || data.stops.length === 0) {
       cb(err || new Error('Bad stops payload'));
       return;
     }
+    lastCatalog = data.stops;
     try {
       localStorage.setItem(CACHE_KEY_STOPS, JSON.stringify({ ts: Date.now(), stops: data.stops }));
     } catch (e) {}
     cb(null, data.stops);
-  });
+  }, 20000);
 }
 
 function fetchStopEtasLive(stationId, cb) {
-  if (!cfg.proxyUrl) {
+  if (cfg.demoMode || !cfg.proxyUrl) {
     var demo = DEMO_ETAS[stationId] || DEMO_ETAS[157];
     cb(null, demo);
     return;
   }
   httpGetJson(cfg.proxyUrl + '/eta?stationId=' + encodeURIComponent(stationId), function (err, data) {
-    if (err || !data || !data.dt) {
+    if (err || !data || data.st !== true || !Array.isArray(data.dt)) {
       cb(err || new Error('Bad ETA payload'));
       return;
     }
@@ -217,7 +228,7 @@ function fetchStopEtasLive(stationId, cb) {
     }
     list.sort(function (a, b) { return a.sec - b.sec; });
     cb(null, list);
-  });
+  }, 10000);
 }
 
 function sendStopsToWatch(stops, gpsLoc, gpsAcc) {
@@ -282,7 +293,7 @@ function sendEtasToWatch(stopId, stopName, stopDir, etas) {
 }
 
 function handleFindStops() {
-  if (!cfg.proxyUrl && cfg.demoMode) {
+  if (cfg.demoMode || !cfg.proxyUrl) {
     sendStopsToWatch(DEMO_STOPS, '64 Giai Phong', 8);
     return;
   }
@@ -292,11 +303,7 @@ function handleFindStops() {
       var lng = pos.coords.longitude;
       var acc = Math.round(pos.coords.accuracy || 10);
       if (!inHanoi(lat, lng)) {
-        if (cfg.demoMode) {
-          sendStopsToWatch(DEMO_STOPS, '64 Giai Phong', acc);
-        } else {
-          enqueueMessage({ Status: 3 }); // Not available
-        }
+        enqueueMessage({ Status: 3 }); // Not available
         return;
       }
       fetchAllStops(function (err, catalog) {
@@ -337,11 +344,7 @@ function handleFindStops() {
       });
     },
     function () {
-      if (cfg.demoMode && !cfg.proxyUrl) {
-        sendStopsToWatch(DEMO_STOPS, '64 Giai Phong', 8);
-      } else {
-        enqueueMessage({ Status: 2 }); // Location off
-      }
+      enqueueMessage({ Status: 2 }); // Location off
     },
     { timeout: 10000, maximumAge: 30000, enableHighAccuracy: true }
   );
@@ -349,7 +352,7 @@ function handleFindStops() {
 
 // GPS-dynamic resolution for Saved Routes: find closest stop serving `route`
 function handleFindSavedRoute(route, dirMask) {
-  if (!cfg.proxyUrl && cfg.demoMode) {
+  if (cfg.demoMode || !cfg.proxyUrl) {
     var best = DEMO_STOPS[0];
     for (var i = 0; i < DEMO_STOPS.length; i++) {
       if (DEMO_STOPS[i].routes.indexOf(route) !== -1) {
@@ -419,11 +422,22 @@ function handleFindSavedRoute(route, dirMask) {
 function handleFetchStopEta(stopId) {
   var stopName = '';
   var stopDir = 0;
-  for (var i = 0; i < DEMO_STOPS.length; i++) {
-    if (DEMO_STOPS[i].id === stopId) {
-      stopName = DEMO_STOPS[i].name;
-      stopDir = DEMO_STOPS[i].dir;
-      break;
+  if (lastCatalog) {
+    for (var k = 0; k < lastCatalog.length; k++) {
+      if (lastCatalog[k].id === stopId) {
+        stopName = shortenStopName(lastCatalog[k].name);
+        stopDir = (k % 2);
+        break;
+      }
+    }
+  }
+  if (!stopName) {
+    for (var i = 0; i < DEMO_STOPS.length; i++) {
+      if (DEMO_STOPS[i].id === stopId) {
+        stopName = DEMO_STOPS[i].name;
+        stopDir = DEMO_STOPS[i].dir;
+        break;
+      }
     }
   }
   fetchStopEtasLive(stopId, function (err, etas) {
@@ -505,16 +519,16 @@ Pebble.addEventListener('showConfiguration', function () {
     '.hint{font-size:12px;color:#555;margin-top:4px}</style></head><body>' +
     '<div class="card"><h1>HanoiBus</h1><div class="hint">Live Hanoi bus ETAs for Pebble. Light-mode only.</div></div>' +
     '<div class="card"><label>HTTPS TimBus Proxy URL</label>' +
-    '<input id="proxy" type="url" placeholder="https://hanoibus-proxy.yourname.workers.dev">' +
-    '<div class="hint">Deploy proxy/worker.js on Cloudflare Workers (free tier). Leave blank to use built-in Hanoi demo data.</div>' +
+    '<input id="proxy" type="url" placeholder="' + DEFAULT_PROXY_URL + '">' +
+    '<div class="hint">Pre-configured to HanoiBus Cloudflare Worker. Leave blank to reset to default.</div>' +
     '<label>Arrival alert lead time (minutes)</label>' +
     '<input id="alertMin" type="number" min="1" max="10" value="2">' +
-    '<label><input id="demo" type="checkbox"> Allow built-in Hanoi demo fallback</label></div>' +
+    '<label><input id="demo" type="checkbox"> Use built-in Hanoi demo data (offline / outside Hanoi)</label></div>' +
     '<button id="save">Save Settings</button>' +
     '<script>var c=JSON.parse(decodeURIComponent("' + state + '"));' +
     'document.getElementById("proxy").value=c.proxyUrl||"";' +
     'document.getElementById("alertMin").value=c.alertMin||2;' +
-    'document.getElementById("demo").checked=c.demoMode!==false;' +
+    'document.getElementById("demo").checked=c.demoMode===true;' +
     'document.getElementById("save").onclick=function(){var out={proxyUrl:document.getElementById("proxy").value.trim(),alertMin:parseInt(document.getElementById("alertMin").value,10)||2,demoMode:document.getElementById("demo").checked};' +
     'document.location="pebblejs://close#"+encodeURIComponent(JSON.stringify(out));};</script></body></html>';
   Pebble.openURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
@@ -524,7 +538,10 @@ Pebble.addEventListener('webviewclosed', function (e) {
   if (!e || !e.response) return;
   try {
     var next = JSON.parse(decodeURIComponent(e.response));
-    if (typeof next.proxyUrl === 'string') cfg.proxyUrl = next.proxyUrl.replace(/\/+$/, '');
+    if (typeof next.proxyUrl === 'string') {
+      var trimmed = next.proxyUrl.trim().replace(/\/+$/, '');
+      cfg.proxyUrl = trimmed || DEFAULT_PROXY_URL;
+    }
     if (typeof next.demoMode === 'boolean') cfg.demoMode = next.demoMode;
     if (typeof next.alertMin === 'number') cfg.alertMin = Math.max(1, Math.min(10, next.alertMin));
     saveConfig();
