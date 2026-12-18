@@ -409,17 +409,24 @@ static void stops_draw_row_cb(GContext *ctx, const Layer *cell_layer, MenuIndex 
 
 #if defined(PBL_ROUND)
   if (!sel) {
-    // Center unselected rows on Round so the circular bezel never clips stop names
-    GFont uf = hb_is_large() ? g_app.f_24 : g_app.f_18;
+    // Center unselected rows on Round with adaptive step-down so circular bezel never clips stop names
     int16_t max_w = b.size.w - 76;
+    GFont uf = hb_is_large() ? g_app.f_24 : g_app.f_18;
     GSize tsz = graphics_text_layout_get_content_size(
-        s->name, uf, GRect(0, 0, max_w, 28),
-        GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft);
+        s->name, uf, GRect(0, 0, 500, 32),
+        GTextOverflowModeFill, GTextAlignmentLeft);
+    if (tsz.w > max_w) {
+      uf = hb_is_large() ? g_app.f_18 : g_app.f_14;
+      tsz = graphics_text_layout_get_content_size(
+          s->name, uf, GRect(0, 0, max_w, 26),
+          GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft);
+    }
     int16_t tw = tsz.w > max_w ? max_w : tsz.w;
     int16_t sx = (b.size.w - (14 + tw)) / 2;
+    int16_t th = (uf == g_app.f_24) ? 28 : ((uf == g_app.f_18) ? 22 : 18);
     hb_draw_arrow(ctx, GPoint(sx, (b.size.h - 9) / 2), 9, s->dir != 0, fg);
     graphics_draw_text(ctx, s->name, uf,
-                       GRect(sx + 14, (b.size.h - (hb_is_large() ? 28 : 22)) / 2 - 2, tw + 4, 28),
+                       GRect(sx + 14, (b.size.h - th) / 2 - 2, tw + 4, th + 2),
                        GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
     return;
   }
@@ -428,12 +435,42 @@ static void stops_draw_row_cb(GContext *ctx, const Layer *cell_layer, MenuIndex 
   int16_t inset = PBL_IF_ROUND_ELSE(28, 6);
   hb_draw_arrow(ctx, GPoint(inset, (b.size.h - 9) / 2), 9, s->dir != 0, fg);
 
+  int16_t name_avail_w = b.size.w - inset * 2 - 15;
   GFont name_f = sel
       ? (hb_is_large() ? g_app.f_28_bold : g_app.f_18_bold)
       : (hb_is_large() ? g_app.f_24 : g_app.f_18);
   int16_t name_y = sel ? (hb_is_large() ? 2 : 3) : ((b.size.h - (hb_is_large() ? 28 : 22)) / 2 - 2);
+  if (sel) {
+    GSize nsz = graphics_text_layout_get_content_size(
+        s->name, name_f, GRect(0, 0, 500, 36),
+        GTextOverflowModeFill, GTextAlignmentLeft);
+    if (nsz.w > name_avail_w) {
+      if (hb_is_large()) {
+        name_f = g_app.f_24_bold;
+        name_y = 5;
+        nsz = graphics_text_layout_get_content_size(
+            s->name, name_f, GRect(0, 0, 500, 32),
+            GTextOverflowModeFill, GTextAlignmentLeft);
+        if (nsz.w > name_avail_w) {
+          name_f = g_app.f_18_bold;
+          name_y = 9;
+        }
+      } else {
+        name_f = g_app.f_14_bold;
+        name_y = 5;
+      }
+    }
+  } else {
+    GSize nsz = graphics_text_layout_get_content_size(
+        s->name, name_f, GRect(0, 0, 500, 32),
+        GTextOverflowModeFill, GTextAlignmentLeft);
+    if (nsz.w > name_avail_w) {
+      name_f = hb_is_large() ? g_app.f_18 : g_app.f_14;
+      name_y = (b.size.h - (hb_is_large() ? 22 : 18)) / 2 - 1;
+    }
+  }
   graphics_draw_text(ctx, s->name, name_f,
-                     GRect(inset + 15, name_y, b.size.w - inset * 2 - 15, hb_is_large() ? 34 : 24),
+                     GRect(inset + 15, name_y, name_avail_w, hb_is_large() ? 34 : 24),
                      GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
 
   if (sel) {
@@ -544,6 +581,8 @@ static void find_win_unload(Window *w) {
 }
 
 void hb_find_window_push(bool animated) {
+  g_app.gps_loc[0] = '\0';
+  g_app.gps_acc_m = 0;
   if (!s_find_win) {
     s_find_win = window_create();
     window_set_background_color(s_find_win, GColorWhite);

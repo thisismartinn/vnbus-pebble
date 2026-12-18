@@ -12,7 +12,7 @@
 
 var HANOI_BOUNDS = { minLat: 20.53, maxLat: 21.40, minLng: 105.28, maxLng: 106.05 };
 var DEFAULT_PROXY_URL = 'https://hanoibus-proxy.martin-e0b.workers.dev';
-var CACHE_KEY_STOPS = 'hb_stops_v1';
+var CACHE_KEY_STOPS = 'hb_stops_v2';
 var CACHE_KEY_CFG   = 'hb_cfg_v2';
 var STOPS_TTL_MS    = 24 * 60 * 60 * 1000; // 24 hours
 
@@ -132,15 +132,62 @@ function parseFleetCode(fleetCode) {
   return { dir: dir, dest: dest || fleetCode };
 }
 
+function sliceUtf8(str, maxBytes) {
+  if (!str) return '';
+  var out = '';
+  var bytes = 0;
+  for (var i = 0; i < str.length; i++) {
+    var code = str.charCodeAt(i);
+    var charBytes = code < 0x80 ? 1 : (code < 0x800 ? 2 : 3);
+    if (bytes + charBytes > maxBytes) break;
+    out += str.charAt(i);
+    bytes += charBytes;
+  }
+  return out.trim();
+}
+
 function shortenStopName(name) {
   if (!name) return '';
-  var s = name.trim();
-  // Prefer street number portion after " - " when overly long for watch top bar
-  if (s.length > 22 && s.indexOf(' - ') !== -1) {
-    var parts = s.split(' - ');
-    s = parts[parts.length - 1].trim();
+  var s = name.replace(/\s+/g, ' ').trim();
+  // Strip verbose parenthetical notes & pole suffixes like "(Hướng đi ...)" / "-cột trước"
+  s = s.replace(/\s*\([^)]*\)/g, '').replace(/\s*-\s*cột\s+(trước|sau)\b/gi, '').trim();
+
+  // Standard, readable Vietnamese transit abbreviations
+  var rules = [
+    [/Trung\s+tâm\s+Thương\s+mại/gi, 'TTTM'],
+    [/Đài\s+Truyền\s+hình/gi, 'Đài TH'],
+    [/Trường\s+Đại\s+học/gi, 'ĐH'],
+    [/Đại\s+học/gi, 'ĐH'],
+    [/Trường\s+THPT/gi, 'THPT'],
+    [/Trường\s+THCS/gi, 'THCS'],
+    [/Bệnh\s+viện/gi, 'BV'],
+    [/Công\s+viên/gi, 'CV'],
+    [/Trung\s+tâm/gi, 'TT'],
+    [/Khu\s+đô\s+thị/gi, 'KĐT'],
+    [/Sân\s+vận\s+động/gi, 'SVĐ'],
+    [/Bến\s+xe/gi, 'BX'],
+    [/Đối\s+diện/gi, 'ĐD']
+  ];
+  for (var i = 0; i < rules.length; i++) {
+    s = s.replace(rules[i][0], rules[i][1]);
   }
-  return s.slice(0, 28);
+  s = s.replace(/\s+/g, ' ').trim();
+
+  // If still long, strip filler prepositions ("Cạnh ", "Gần ", "Trước ", "Sau ")
+  if (s.length >= 16) {
+    s = s.replace(/^(Cạnh|Gần|Trước|Sau|Qua)\s+/i, '').trim();
+  }
+  // If still long with " - ", prefer street-number tail (e.g. "64 Giải Phóng"), else landmark head
+  if (s.length > 24 && s.indexOf(' - ') !== -1) {
+    var parts = s.split(' - ');
+    var tail = parts[parts.length - 1].trim();
+    var head = parts[0].trim();
+    s = /\d/.test(tail) ? tail : head;
+  }
+  if (s.length > 22) {
+    s = s.replace(/Việt\s+Nam/gi, 'VN').replace(/Hà\s+Nội/gi, 'HN').trim();
+  }
+  return sliceUtf8(s, 45);
 }
 
 var lastCatalog = null;
@@ -165,8 +212,27 @@ function httpGetJson(url, cb, timeoutMs) {
   xhr.send();
 }
 
+function fetchNearbyStops(lat, lng, route, cb) {
+  if (!cfg.proxyUrl) {
+    cb(new Error('No proxy URL'));
+    return;
+  }
+  var url = cfg.proxyUrl + '/nearby?lat=' + encodeURIComponent(lat.toFixed(5)) +
+            '&lng=' + encodeURIComponent(lng.toFixed(5)) + '&dis=1500';
+  if (route) {
+    url += '&route=' + encodeURIComponent(route);
+  }
+  httpGetJson(url, function (err, data) {
+    if (!err && data && Array.isArray(data.stops)) {
+      cb(null, data.stops);
+      return;
+    }
+    cb(err || new Error('Bad nearby payload'));
+  }, 12000);
+}
+
 function fetchAllStops(cb) {
-  if (lastCatalog && lastCatalog.length > 100) {
+  if (lastCatalog && lastCatalog.length > 500) {
     cb(null, lastCatalog);
     return;
   }
@@ -174,7 +240,7 @@ function fetchAllStops(cb) {
     var cached = localStorage.getItem(CACHE_KEY_STOPS);
     if (cached) {
       var obj = JSON.parse(cached);
-      if (obj && obj.ts && (Date.now() - obj.ts) < STOPS_TTL_MS && obj.stops && obj.stops.length > 100) {
+      if (obj && obj.ts && (Date.now() - obj.ts) < STOPS_TTL_MS && obj.stops && obj.stops.length > 500) {
         lastCatalog = obj.stops;
         cb(null, obj.stops);
         return;
@@ -192,10 +258,12 @@ function fetchAllStops(cb) {
       cb(err || new Error('Bad stops payload'));
       return;
     }
-    lastCatalog = data.stops;
-    try {
-      localStorage.setItem(CACHE_KEY_STOPS, JSON.stringify({ ts: Date.now(), stops: data.stops }));
-    } catch (e) {}
+    if (data.source !== 'fallback' && data.stops.length > 500) {
+      lastCatalog = data.stops;
+      try {
+        localStorage.setItem(CACHE_KEY_STOPS, JSON.stringify({ ts: Date.now(), stops: data.stops }));
+      } catch (e) {}
+    }
     cb(null, data.stops);
   }, 20000);
 }
@@ -292,6 +360,8 @@ function sendEtasToWatch(stopId, stopName, stopDir, etas) {
   }
 }
 
+var lastNearbyStops = [];
+
 function handleFindStops() {
   if (cfg.demoMode || !cfg.proxyUrl) {
     sendStopsToWatch(DEMO_STOPS, '64 Giai Phong', 8);
@@ -306,26 +376,22 @@ function handleFindStops() {
         enqueueMessage({ Status: 3 }); // Not available
         return;
       }
-      fetchAllStops(function (err, catalog) {
-        if (err || !catalog) {
-          enqueueMessage({ Status: 1 }); // Offline
-          return;
-        }
+      enqueueMessage({ GpsAcc: acc });
+
+      function deliver(rawStops) {
         var ranked = [];
-        for (var i = 0; i < catalog.length; i++) {
-          var st = catalog[i];
-          var d = haversineMeters(lat, lng, st.lat, st.lng);
-          if (d <= 1500) {
-            ranked.push({
-              id: st.id,
-              name: shortenStopName(st.name),
-              dist: d,
-              dir: (i % 2),
-              routes: st.routes || [],
-              nextRoute: (st.routes && st.routes.length) ? st.routes[0] : '',
-              nextMin: -1
-            });
-          }
+        for (var i = 0; i < rawStops.length; i++) {
+          var st = rawStops[i];
+          var d = typeof st.dist === 'number' ? Math.round(st.dist) : haversineMeters(lat, lng, st.lat, st.lng);
+          ranked.push({
+            id: st.id,
+            name: shortenStopName(st.name),
+            dist: d,
+            dir: (i % 2),
+            routes: st.routes || [],
+            nextRoute: (st.routes && st.routes.length) ? st.routes[0] : '',
+            nextMin: -1
+          });
         }
         ranked.sort(function (a, b) { return a.dist - b.dist; });
         var top = ranked.slice(0, 10);
@@ -333,20 +399,50 @@ function handleFindStops() {
           enqueueMessage({ Status: 3 });
           return;
         }
+        lastNearbyStops = top;
         // Pre-fetch soonest bus for top stop so row 0 shows "60 m · (32) in 5m"
         fetchStopEtasLive(top[0].id, function (_e, etas) {
           if (etas && etas.length > 0) {
             top[0].nextRoute = etas[0].route;
             top[0].nextMin = Math.max(1, Math.round(etas[0].sec / 60));
           }
-          sendStopsToWatch(top, top[0].name, acc);
+          var locLabel = (top[0].dist <= 300) ? top[0].name : '';
+          sendStopsToWatch(top, locLabel, acc);
+        });
+      }
+
+      fetchNearbyStops(lat, lng, '', function (err, stops) {
+        if (!err && stops && stops.length > 0) {
+          deliver(stops);
+          return;
+        }
+        fetchAllStops(function (err2, catalog) {
+          if (err2 || !catalog) {
+            enqueueMessage({ Status: 1 }); // Offline
+            return;
+          }
+          var nearby = [];
+          for (var i = 0; i < catalog.length; i++) {
+            var d = haversineMeters(lat, lng, catalog[i].lat, catalog[i].lng);
+            if (d <= 2000) {
+              nearby.push({
+                id: catalog[i].id,
+                name: catalog[i].name,
+                lat: catalog[i].lat,
+                lng: catalog[i].lng,
+                dist: d,
+                routes: catalog[i].routes || []
+              });
+            }
+          }
+          deliver(nearby);
         });
       });
     },
     function () {
       enqueueMessage({ Status: 2 }); // Location off
     },
-    { timeout: 10000, maximumAge: 30000, enableHighAccuracy: true }
+    { timeout: 12000, maximumAge: 5000, enableHighAccuracy: true }
   );
 }
 
@@ -376,19 +472,16 @@ function handleFindSavedRoute(route, dirMask) {
         enqueueMessage({ Status: 3 });
         return;
       }
-      fetchAllStops(function (err, catalog) {
-        if (err || !catalog) {
-          enqueueMessage({ Status: 1 });
-          return;
-        }
+
+      function pickAndSend(list) {
         var candidates = [];
-        for (var i = 0; i < catalog.length; i++) {
-          var st = catalog[i];
-          if (st.routes && st.routes.indexOf(route) !== -1) {
+        for (var i = 0; i < list.length; i++) {
+          var st = list[i];
+          if (!st.routes || st.routes.indexOf(route) !== -1) {
             candidates.push({
               id: st.id,
               name: shortenStopName(st.name),
-              dist: haversineMeters(lat, lng, st.lat, st.lng),
+              dist: typeof st.dist === 'number' ? Math.round(st.dist) : haversineMeters(lat, lng, st.lat, st.lng),
               dir: 0
             });
           }
@@ -399,6 +492,7 @@ function handleFindSavedRoute(route, dirMask) {
           return;
         }
         var chosen = candidates[0];
+        lastNearbyStops = [chosen];
         fetchStopEtasLive(chosen.id, function (etaErr, etas) {
           if (etaErr) {
             enqueueMessage({ Status: 1 });
@@ -410,23 +504,44 @@ function handleFindSavedRoute(route, dirMask) {
           });
           sendEtasToWatch(chosen.id, chosen.name, chosen.dir, filtered);
         });
+      }
+
+      fetchNearbyStops(lat, lng, route, function (err, stops) {
+        if (!err && stops && stops.length > 0) {
+          pickAndSend(stops);
+          return;
+        }
+        fetchAllStops(function (err2, catalog) {
+          if (err2 || !catalog) {
+            enqueueMessage({ Status: 1 });
+            return;
+          }
+          pickAndSend(catalog);
+        });
       });
     },
     function () {
       enqueueMessage({ Status: 2 }); // Location off
     },
-    { timeout: 10000, maximumAge: 30000, enableHighAccuracy: true }
+    { timeout: 12000, maximumAge: 5000, enableHighAccuracy: true }
   );
 }
 
 function handleFetchStopEta(stopId) {
   var stopName = '';
   var stopDir = 0;
-  if (lastCatalog) {
+  for (var n = 0; n < lastNearbyStops.length; n++) {
+    if (lastNearbyStops[n].id === stopId) {
+      stopName = lastNearbyStops[n].name;
+      stopDir = lastNearbyStops[n].dir || 0;
+      break;
+    }
+  }
+  if (!stopName && lastCatalog) {
     for (var k = 0; k < lastCatalog.length; k++) {
       if (lastCatalog[k].id === stopId) {
         stopName = shortenStopName(lastCatalog[k].name);
-        stopDir = (k % 2);
+        stopDir = k % 2;
         break;
       }
     }

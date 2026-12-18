@@ -7,9 +7,19 @@
 // getafix, aplite, basalt, chalk, diorite).
 // =============================================================================
 
+#ifdef PBL_PLATFORM_APLITE
+#define HB_MAX_SAVED_ROUTES 5
+#define HB_MAX_STOPS        6
+#define HB_MAX_ETAS         6
+#define HB_STOP_NAME_LEN    32
+#define HB_DEST_NAME_LEN    28
+#else
 #define HB_MAX_SAVED_ROUTES 8
 #define HB_MAX_STOPS        12
 #define HB_MAX_ETAS         10
+#define HB_STOP_NAME_LEN    48
+#define HB_DEST_NAME_LEN    36
+#endif
 
 // Direction bitmask for saved routes (Tuyen di = Outbound, Tuyen ve = Inbound)
 #define HB_DIR_OUTBOUND     0x01
@@ -59,7 +69,7 @@ typedef struct {
 
 typedef struct {
   int32_t id;
-  char name[32];
+  char name[HB_STOP_NAME_LEN];
   int16_t dist_m;
   uint8_t dir;              // 0 = up/outbound arrow, 1 = down/inbound arrow
   char next_route[10];
@@ -68,7 +78,7 @@ typedef struct {
 
 typedef struct {
   char route[10];
-  char dest[28];
+  char dest[HB_DEST_NAME_LEN];
   int16_t sec_left;         // counts down locally every second
   uint8_t dir;              // HB_DIR_OUTBOUND or HB_DIR_INBOUND
   char out_dest[24];
@@ -92,7 +102,7 @@ typedef struct {
   bool js_ready;
   bool bt_connected;
   int16_t gps_acc_m;
-  char gps_loc[32];
+  char gps_loc[HB_STOP_NAME_LEN];
 
   // Persistent saved routes
   uint8_t saved_count;
@@ -110,7 +120,7 @@ typedef struct {
   // Active tracker state
   bool tracker_loading;
   int32_t active_stop_id;
-  char active_stop_name[32];
+  char active_stop_name[HB_STOP_NAME_LEN];
   uint8_t active_stop_dir;
   char active_filter_route[10];  // non-empty if opened from Saved Routes
   uint8_t eta_count;
@@ -125,7 +135,7 @@ typedef struct {
 
   // Last AppGlance summary
   char glance_route[10];
-  char glance_stop[24];
+  char glance_stop[32];
   time_t glance_arrival_ts;
 } HbApp;
 
@@ -146,6 +156,15 @@ static inline void hb_strcopy(char *dst, size_t dst_sz, const char *src) {
   size_t i = 0;
   for (; i + 1 < dst_sz && src[i] != '\0'; i++) {
     dst[i] = src[i];
+  }
+  // Never leave a truncated multi-byte UTF-8 sequence at the end
+  if (src[i] != '\0' && i > 0) {
+    while (i > 0 && ((uint8_t)dst[i - 1] & 0xC0) == 0x80) {
+      i--;
+    }
+    if (i > 0 && ((uint8_t)dst[i - 1] & 0x80) != 0) {
+      i--;
+    }
   }
   dst[i] = '\0';
 }

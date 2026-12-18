@@ -3,6 +3,17 @@
 
 static Window *s_trk_win;
 static Layer  *s_trk_layer;
+static Layer  *s_title_clip_layer;
+
+// Adaptive top-bar stop title + gentle horizontal marquee when overflowing
+static AppTimer *s_marquee_timer;
+static GFont     s_title_font;
+static int16_t   s_title_tw = 0;
+static int16_t   s_title_arrow_x = 0;
+static int16_t   s_title_arrow_y = 0;
+static int16_t   s_marquee_offset = 0;
+static int16_t   s_marquee_max = 0;
+static uint8_t   s_marquee_phase = 0; // 0=hold start, 1=scrolling, 2=hold end
 
 // Focus: 0 = Upcoming hero, 1..N-1 = Next up row index
 static int s_focus_idx = 0;
@@ -211,37 +222,162 @@ static Window *create_result_window(bool is_save, const char *title, const char 
 // Tracker Canvas Drawing (asterix, obelix, getafix — Light Mode Only)
 // =============================================================================
 
+static void marquee_stop(void) {
+  if (s_marquee_timer) {
+    app_timer_cancel(s_marquee_timer);
+    s_marquee_timer = NULL;
+  }
+}
+
+static void marquee_tick_cb(void *ctx) {
+  (void)ctx;
+  s_marquee_timer = NULL;
+  if (!s_title_clip_layer || s_marquee_max <= 0) return;
+
+  if (s_marquee_phase == 0) {
+    // Finished initial pause at start -> begin scrolling left
+    s_marquee_phase = 1;
+    s_marquee_offset = 2;
+    if (s_marquee_offset >= s_marquee_max) {
+      s_marquee_offset = s_marquee_max;
+      s_marquee_phase = 2;
+      s_marquee_timer = app_timer_register(1300, marquee_tick_cb, NULL);
+    } else {
+      s_marquee_timer = app_timer_register(55, marquee_tick_cb, NULL);
+    }
+  } else if (s_marquee_phase == 1) {
+    s_marquee_offset += 2;
+    if (s_marquee_offset >= s_marquee_max) {
+      s_marquee_offset = s_marquee_max;
+      s_marquee_phase = 2;
+      s_marquee_timer = app_timer_register(1300, marquee_tick_cb, NULL);
+    } else {
+      s_marquee_timer = app_timer_register(55, marquee_tick_cb, NULL);
+    }
+  } else {
+    // Finished pause at end -> reset cleanly back to start
+    s_marquee_offset = 0;
+    s_marquee_phase = 0;
+    s_marquee_timer = app_timer_register(1500, marquee_tick_cb, NULL);
+  }
+  layer_mark_dirty(s_title_clip_layer);
+}
+
+static void setup_title_marquee(void) {
+  marquee_stop();
+  s_marquee_offset = 0;
+  s_marquee_max = 0;
+  s_marquee_phase = 0;
+  if (!s_trk_win || !s_title_clip_layer) return;
+
+  GRect b = layer_get_bounds(window_get_root_layer(s_trk_win));
+  int16_t bar_h = PBL_IF_ROUND_ELSE(hb_is_large() ? 50 : 42, hb_is_large() ? 30 : 24);
+  (void)bar_h;
+  GFont tf_big   = hb_is_large() ? g_app.f_24_bold : g_app.f_18_bold;
+  GFont tf_small = hb_is_large() ? g_app.f_18_bold : g_app.f_14_bold;
+
+  int16_t clip_x, clip_y, clip_w, clip_h;
+
+#if defined(PBL_ROUND)
+  int16_t ty_big   = hb_is_large() ? 19 : 18;
+  int16_t ty_small = hb_is_large() ? 23 : 20;
+  // Real circular chord width at text cap-height so arrow + title never touch the bezel
+  int16_t safe_inset = hb_round_inset(ty_big + 5, b);
+  int16_t avail_w = b.size.w - 2 * safe_inset;
+  int16_t max_tw = avail_w - 13; // 13px reserved for vector direction arrow
+  if (max_tw < 48) max_tw = 48;
+
+  GSize sz = graphics_text_layout_get_content_size(
+      g_app.active_stop_name, tf_big, GRect(0, 0, 500, 32),
+      GTextOverflowModeFill, GTextAlignmentLeft);
+  if (sz.w <= max_tw) {
+    s_title_font = tf_big;
+    s_title_tw = sz.w;
+    clip_y = ty_big;
+    clip_h = hb_is_large() ? 28 : 22;
+    s_title_arrow_y = ty_big + (hb_is_large() ? 10 : 7);
+  } else {
+    s_title_font = tf_small;
+    sz = graphics_text_layout_get_content_size(
+        g_app.active_stop_name, tf_small, GRect(0, 0, 500, 28),
+        GTextOverflowModeFill, GTextAlignmentLeft);
+    s_title_tw = sz.w;
+    clip_y = ty_small;
+    clip_h = hb_is_large() ? 23 : 19;
+    s_title_arrow_y = ty_small + (hb_is_large() ? 7 : 5);
+  }
+
+  if (s_title_tw <= max_tw) {
+    int16_t total_w = 13 + s_title_tw;
+    int16_t sx = (b.size.w - total_w) / 2;
+    s_title_arrow_x = sx;
+    clip_x = sx + 13;
+    clip_w = s_title_tw + 2;
+  } else {
+    s_title_arrow_x = safe_inset;
+    clip_x = safe_inset + 13;
+    clip_w = max_tw;
+    s_marquee_max = s_title_tw - max_tw + 4;
+  }
+#else
+  int16_t max_tw = b.size.w - 38; // 18px left (arrow) + 20px right (mini bus icon)
+  s_title_arrow_x = 5;
+  s_title_arrow_y = (bar_h - 9) / 2;
+  clip_x = 18;
+
+  GSize sz = graphics_text_layout_get_content_size(
+      g_app.active_stop_name, tf_big, GRect(0, 0, 500, 32),
+      GTextOverflowModeFill, GTextAlignmentLeft);
+  if (sz.w <= max_tw) {
+    s_title_font = tf_big;
+    s_title_tw = sz.w;
+    clip_y = 0;
+    clip_h = bar_h;
+  } else {
+    s_title_font = tf_small;
+    sz = graphics_text_layout_get_content_size(
+        g_app.active_stop_name, tf_small, GRect(0, 0, 500, 28),
+        GTextOverflowModeFill, GTextAlignmentLeft);
+    s_title_tw = sz.w;
+    clip_y = hb_is_large() ? 3 : 2;
+    clip_h = bar_h - clip_y;
+    if (s_title_tw > max_tw) {
+      s_marquee_max = s_title_tw - max_tw + 4;
+    }
+  }
+  clip_w = max_tw;
+#endif
+
+  layer_set_frame(s_title_clip_layer, GRect(clip_x, clip_y, clip_w, clip_h));
+  layer_mark_dirty(s_title_clip_layer);
+  if (s_marquee_max > 0) {
+    s_marquee_timer = app_timer_register(1500, marquee_tick_cb, NULL);
+  }
+}
+
+static void title_clip_draw(Layer *layer, GContext *ctx) {
+  GRect b = layer_get_bounds(layer);
+  graphics_context_set_fill_color(ctx, hb_accent_color());
+  graphics_fill_rect(ctx, b, 0, GCornerNone);
+  if (!g_app.active_stop_name[0] || !s_title_font) return;
+
+  graphics_context_set_text_color(ctx, GColorWhite);
+  int16_t draw_w = (s_title_tw > b.size.w ? s_title_tw : b.size.w) + 8;
+  graphics_draw_text(ctx, g_app.active_stop_name, s_title_font,
+                     GRect(-s_marquee_offset, 0, draw_w, b.size.h + 4),
+                     GTextOverflowModeFill, GTextAlignmentLeft, NULL);
+}
+
 static void draw_top_bar(GContext *ctx, GRect b, int16_t bar_h, GColor bar_bg, GColor bar_fg) {
   graphics_context_set_fill_color(ctx, bar_bg);
   graphics_fill_rect(ctx, GRect(0, 0, b.size.w, bar_h), 0, GCornerNone);
-  graphics_context_set_text_color(ctx, bar_fg);
 
 #if defined(PBL_ROUND)
-  // Round top cap: mini bus icon on top, centered vector arrow + stop name below
   hb_draw_mini_bus(ctx, GPoint(b.size.w / 2 - 5, 6), bar_fg);
-  GFont tf = hb_is_large() ? g_app.f_24_bold : g_app.f_18_bold;
-  int16_t max_tw = b.size.w - 68;
-  GSize tsz = graphics_text_layout_get_content_size(
-      g_app.active_stop_name, tf, GRect(0, 0, max_tw, 28),
-      GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft);
-  int16_t tw = tsz.w > max_tw ? max_tw : tsz.w;
-  int16_t total_w = 13 + tw;
-  int16_t sx = (b.size.w - total_w) / 2;
-  int16_t ty = hb_is_large() ? 19 : 18;
-  hb_draw_arrow(ctx, GPoint(sx, ty + (hb_is_large() ? 10 : 7)), 9, g_app.active_stop_dir != 0, bar_fg);
-  graphics_draw_text(ctx, g_app.active_stop_name, tf,
-                     GRect(sx + 13, ty, tw + 4, 28),
-                     GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
 #else
-  int16_t ay = (bar_h - 9) / 2;
-  hb_draw_arrow(ctx, GPoint(5, ay), 9, g_app.active_stop_dir != 0, bar_fg);
-  GFont tf = hb_is_large() ? g_app.f_24_bold : g_app.f_18_bold;
-  int16_t ty = hb_is_large() ? 0 : 0;
-  graphics_draw_text(ctx, g_app.active_stop_name, tf,
-                     GRect(18, ty, b.size.w - 38, bar_h + 4),
-                     GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
   hb_draw_mini_bus(ctx, GPoint(b.size.w - 15, (bar_h - 12) / 2), bar_fg);
 #endif
+  hb_draw_arrow(ctx, GPoint(s_title_arrow_x, s_title_arrow_y), 9, g_app.active_stop_dir != 0, bar_fg);
 }
 
 static void draw_loading_skeleton(GContext *ctx, GRect b, int16_t bar_h, int16_t div_y) {
@@ -356,7 +492,7 @@ static void tracker_draw(Layer *layer, GContext *ctx) {
 
   if (g_app.eta_count > 0 || is_miss) {
     char eta_txt[20];
-    char dest_txt[34];
+    char dest_txt[42];
     if (is_miss) {
       snprintf(eta_txt, sizeof(eta_txt), "Not here");
       snprintf(dest_txt, sizeof(dest_txt), "Opposite side");
@@ -498,7 +634,7 @@ static void tracker_draw(Layer *layer, GContext *ctx) {
     int16_t bw = 0;
     hb_draw_route_badge_small(ctx, ri + 6, y + row_h / 2, g_app.etas[i].route, bbg, bfg, &bw);
 
-    char d_line[34];
+    char d_line[42];
     snprintf(d_line, sizeof(d_line), "to %s", g_app.etas[i].dest);
     char e_short[10];
     format_eta_short(g_app.etas[i].sec_left, e_short, sizeof(e_short));
@@ -672,16 +808,42 @@ static void trk_click_config(void *ctx) {
   window_single_click_subscribe(BUTTON_ID_SELECT, trk_select_click);
 }
 
+static char s_last_title[48];
+
+static void trk_win_appear(Window *w) {
+  (void)w;
+  if (s_marquee_max > 0 && !s_marquee_timer) {
+    s_marquee_offset = 0;
+    s_marquee_phase = 0;
+    if (s_title_clip_layer) layer_mark_dirty(s_title_clip_layer);
+    s_marquee_timer = app_timer_register(1500, marquee_tick_cb, NULL);
+  }
+}
+
+static void trk_win_disappear(Window *w) {
+  (void)w;
+  marquee_stop();
+}
+
 static void trk_win_load(Window *w) {
   Layer *root = window_get_root_layer(w);
-  s_trk_layer = layer_create(layer_get_bounds(root));
+  GRect b = layer_get_bounds(root);
+  s_trk_layer = layer_create(b);
   layer_set_update_proc(s_trk_layer, tracker_draw);
   layer_add_child(root, s_trk_layer);
+
+  s_title_clip_layer = layer_create(GRect(0, 0, b.size.w, 28));
+  layer_set_update_proc(s_title_clip_layer, title_clip_draw);
+  layer_add_child(root, s_title_clip_layer);
+
+  hb_strcopy(s_last_title, sizeof(s_last_title), g_app.active_stop_name);
+  setup_title_marquee();
   window_set_click_config_provider(w, trk_click_config);
 }
 
 static void trk_win_unload(Window *w) {
   (void)w;
+  marquee_stop();
   if (s_collapse_anim) {
     animation_unschedule(s_collapse_anim);
     animation_destroy(s_collapse_anim);
@@ -698,19 +860,24 @@ static void trk_win_unload(Window *w) {
       hb_comm_request_timeline_pin(g_app.etas[0].route, g_app.active_stop_name, g_app.etas[0].sec_left);
     }
   }
+  if (s_title_clip_layer) {
+    layer_destroy(s_title_clip_layer);
+    s_title_clip_layer = NULL;
+  }
   if (s_trk_layer) {
     layer_destroy(s_trk_layer);
     s_trk_layer = NULL;
   }
+  s_last_title[0] = '\0';
   window_destroy(s_trk_win);
   s_trk_win = NULL;
 }
 
 void hb_tracker_window_push(int32_t stop_id, const char *stop_name, uint8_t stop_dir, const char *filter_route) {
   g_app.active_stop_id = stop_id;
-  snprintf(g_app.active_stop_name, sizeof(g_app.active_stop_name), "%s", stop_name ? stop_name : "");
+  hb_strcopy(g_app.active_stop_name, sizeof(g_app.active_stop_name), stop_name);
   g_app.active_stop_dir = stop_dir;
-  snprintf(g_app.active_filter_route, sizeof(g_app.active_filter_route), "%s", filter_route ? filter_route : "");
+  hb_strcopy(g_app.active_filter_route, sizeof(g_app.active_filter_route), filter_route);
   g_app.tracker_loading = true;
   g_app.eta_count = 0;
   g_app.poll_sec = 20;
@@ -729,6 +896,8 @@ void hb_tracker_window_push(int32_t stop_id, const char *stop_name, uint8_t stop
     window_set_background_color(s_trk_win, GColorWhite);
     window_set_window_handlers(s_trk_win, (WindowHandlers) {
       .load = trk_win_load,
+      .appear = trk_win_appear,
+      .disappear = trk_win_disappear,
       .unload = trk_win_unload
     });
   }
@@ -739,9 +908,9 @@ void hb_tracker_window_push(int32_t stop_id, const char *stop_name, uint8_t stop
 void hb_tracker_open_from_checking(int32_t stop_id, const char *stop_name, uint8_t stop_dir) {
   hb_checking_window_close();
   g_app.active_stop_id = stop_id;
-  snprintf(g_app.active_stop_name, sizeof(g_app.active_stop_name), "%s", stop_name ? stop_name : "");
+  hb_strcopy(g_app.active_stop_name, sizeof(g_app.active_stop_name), stop_name);
   g_app.active_stop_dir = stop_dir;
-  snprintf(g_app.active_filter_route, sizeof(g_app.active_filter_route), "%s", g_app.checking_route);
+  hb_strcopy(g_app.active_filter_route, sizeof(g_app.active_filter_route), g_app.checking_route);
   s_focus_idx = 0;
   s_collapse_pct = 0;
   s_alert_2m_fired = false;
@@ -754,6 +923,8 @@ void hb_tracker_open_from_checking(int32_t stop_id, const char *stop_name, uint8
     window_set_background_color(s_trk_win, GColorWhite);
     window_set_window_handlers(s_trk_win, (WindowHandlers) {
       .load = trk_win_load,
+      .appear = trk_win_appear,
+      .disappear = trk_win_disappear,
       .unload = trk_win_unload
     });
   }
@@ -789,6 +960,10 @@ void hb_tracker_on_eta_update(void) {
     s_collapse_pct = 0;
   }
   s_poll_elapsed = 0;
+  if (strcmp(s_last_title, g_app.active_stop_name) != 0) {
+    hb_strcopy(s_last_title, sizeof(s_last_title), g_app.active_stop_name);
+    setup_title_marquee();
+  }
   if (s_trk_layer) layer_mark_dirty(s_trk_layer);
 }
 
