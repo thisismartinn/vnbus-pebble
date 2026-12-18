@@ -386,7 +386,7 @@ void hb_draw_route_badge_small(GContext *ctx, int16_t x, int16_t cy, const char 
   }
 }
 
-// Hero route badge: bold PebbleOS Bitham 30 Black numerals inside circle (<=3 chars) or sharp rectangle (4+ chars)
+// Hero route badge: bold PebbleOS Bitham 42 Bold / 30 Black numerals inside circle (<=3 chars) or sharp rectangle (4+ chars)
 void hb_draw_route_badge_hero(GContext *ctx, GPoint center, int16_t radius,
                               const char *route, GColor bg, GColor fg) {
   size_t len = strlen(route);
@@ -407,29 +407,37 @@ void hb_draw_route_badge_hero(GContext *ctx, GPoint center, int16_t radius,
     GFont f;
     int16_t ty;
     int16_t th;
-    if (hb_is_large()) {
-      // Round 2 (260x260) & Time 2 (200x228) hero: Bitham 30 Black matches Figma's heavy geometric route number
-      if (len <= 2) {
-        f = g_app.f_bitham_30;
-        th = 36;
-        ty = center.y - 19;
-      } else {
-        f = g_app.f_28_bold;
-        th = 34;
-        ty = center.y - 19;
-      }
-    } else {
-      // Pebble 2 Duo / Basalt / Chalk / Diorite / Aplite hero
-      if (len <= 2) {
-        f = g_app.f_28_bold;
-        th = 34;
-        ty = center.y - 19;
-      } else {
-        f = g_app.f_24_bold;
-        th = 30;
-        ty = center.y - 16;
-      }
+#if PBL_DISPLAY_WIDTH >= 200
+    // Round 2 (260x260) & Time 2 (200x228): big bold Bitham 42 for 2-digit numeric routes (e.g. 32, 90)
+    bool digits = (len > 0);
+    for (size_t i = 0; i < len; i++) {
+      if (route[i] < '0' || route[i] > '9') { digits = false; break; }
     }
+    if (len <= 2 && digits) {
+      f = g_app.f_bitham_42;
+      th = 48;
+      ty = center.y - 26;
+    } else if (len <= 2) {
+      f = g_app.f_bitham_30;
+      th = 36;
+      ty = center.y - 19;
+    } else {
+      f = g_app.f_28_bold;
+      th = 34;
+      ty = center.y - 19;
+    }
+#else
+    // Pebble 2 Duo / Basalt / Chalk / Diorite / Aplite hero
+    if (len <= 2) {
+      f = g_app.f_28_bold;
+      th = 34;
+      ty = center.y - 19;
+    } else {
+      f = g_app.f_24_bold;
+      th = 30;
+      ty = center.y - 16;
+    }
+#endif
     graphics_draw_text(ctx, route, f,
                        GRect(center.x - radius, ty, radius * 2, th),
                        GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);

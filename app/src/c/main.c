@@ -48,6 +48,9 @@ static void load_fonts(void) {
   g_app.f_28        = fonts_get_system_font(FONT_KEY_GOTHIC_28);
   g_app.f_28_bold   = fonts_get_system_font(FONT_KEY_GOTHIC_28_BOLD);
   g_app.f_bitham_30 = fonts_get_system_font(FONT_KEY_BITHAM_30_BLACK);
+#if PBL_DISPLAY_WIDTH >= 200
+  g_app.f_bitham_42 = fonts_get_system_font(FONT_KEY_BITHAM_42_BOLD);
+#endif
 }
 
 static void unload_fonts(void) {

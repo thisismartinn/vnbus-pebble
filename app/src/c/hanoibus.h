@@ -110,6 +110,9 @@ typedef struct {
   GFont f_28;
   GFont f_28_bold;
   GFont f_bitham_30;
+#if PBL_DISPLAY_WIDTH >= 200
+  GFont f_bitham_42;
+#endif
 
   // Connection & GPS state
   bool js_ready;

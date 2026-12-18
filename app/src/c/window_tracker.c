@@ -421,8 +421,8 @@ static void draw_loading_skeleton(GContext *ctx, GRect b, int16_t bar_h, int16_t
                      GRect(b.size.w - inset - 68, bar_h + (hb_is_large() ? 6 : 4), 68, 22),
                      GTextOverflowModeTrailingEllipsis, GTextAlignmentRight, NULL);
 
-  int16_t rad = PBL_IF_ROUND_ELSE(hb_is_large() ? 35 : 24, hb_is_large() ? 30 : 24);
-  int16_t cy = bar_h + (div_y - bar_h) / 2 + 12;
+  int16_t rad = PBL_IF_ROUND_ELSE(hb_is_large() ? 34 : 22, hb_is_large() ? 29 : 22);
+  int16_t cy = PBL_IF_ROUND_ELSE(hb_is_large() ? 113 : 83, hb_is_large() ? 90 : 69);
   int16_t cx = inset + rad + 8;
   graphics_context_set_fill_color(ctx, hero_fg);
   graphics_fill_circle(ctx, GPoint(cx, cy), rad);
@@ -432,8 +432,10 @@ static void draw_loading_skeleton(GContext *ctx, GRect b, int16_t bar_h, int16_t
   // Lower white skeleton
   graphics_context_set_fill_color(ctx, GColorWhite);
   graphics_fill_rect(ctx, GRect(0, div_y, b.size.w, b.size.h - div_y), 0, GCornerNone);
-  graphics_context_set_fill_color(ctx, GColorBlack);
-  graphics_fill_rect(ctx, GRect(0, div_y, b.size.w, 1), 0, GCornerNone);
+  if (!PBL_IF_COLOR_ELSE(true, false)) {
+    graphics_context_set_fill_color(ctx, GColorBlack);
+    graphics_fill_rect(ctx, GRect(0, div_y, b.size.w, 1), 0, GCornerNone);
+  }
 
   graphics_context_set_text_color(ctx, GColorBlack);
   graphics_draw_text(ctx, "Next up", PBL_IF_ROUND_ELSE(hb_is_large() ? g_app.f_24_bold : g_app.f_14_bold, hb_is_large() ? g_app.f_18_bold : g_app.f_14_bold),
@@ -451,8 +453,8 @@ static void tracker_draw(Layer *layer, GContext *ctx) {
   graphics_fill_rect(ctx, b, 0, GCornerNone);
 
   int16_t bar_h = PBL_IF_ROUND_ELSE(hb_is_large() ? 48 : 38, hb_is_large() ? 28 : 22);
-  // Generous Hero zone + airy Next up rows (matching Round 2 Figma concept & clean 2 Duo spacing)
-  int16_t full_div_y = PBL_IF_ROUND_ELSE(hb_is_large() ? 160 : 112, hb_is_large() ? 130 : 96);
+  // Equal top/bottom visual margins around [Upcoming + Route Hero] on all 7 platforms
+  int16_t full_div_y = PBL_IF_ROUND_ELSE(hb_is_large() ? 160 : 114, hb_is_large() ? 130 : 98);
   int16_t compact_div_y = bar_h + (hb_is_large() ? 54 : 44);
 
   // Interpolated divider Y driven by stock Pebble Animation
@@ -496,15 +498,18 @@ static void tracker_draw(Layer *layer, GContext *ctx) {
       (hb_is_large() && !compact) ? g_app.f_24 : (hb_is_large() ? g_app.f_18 : g_app.f_14),
       hb_is_large() ? g_app.f_18 : g_app.f_14);
 
+  int16_t lbl_y = compact
+      ? (bar_h + 1)
+      : PBL_IF_ROUND_ELSE(bar_h - 1, bar_h + 1);
   graphics_context_set_text_color(ctx, hero_fg);
   graphics_draw_text(ctx, lbl, lbl_f,
-                     GRect(list_x, bar_h + (compact ? 1 : 2), 118, 28),
+                     GRect(list_x, lbl_y, 118, 28),
                      GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
   if (is_pinned || is_saved) {
     GSize lsz = graphics_text_layout_get_content_size(lbl, lbl_f, GRect(0, 0, 118, 28),
                                                       GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft);
     int16_t ix = list_x + (hb_is_large() ? 12 : 10) + lsz.w;
-    int16_t iy = bar_h + (compact ? (hb_is_large() ? 12 : 10) : (hb_is_large() ? 17 : 14));
+    int16_t iy = lbl_y + (compact ? (hb_is_large() ? 11 : 9) : (hb_is_large() ? 15 : 12));
     if (is_pinned) {
       hb_draw_flag_icon(ctx, GPoint(ix, iy), hero_fg, true);
     } else {
@@ -512,7 +517,9 @@ static void tracker_draw(Layer *layer, GContext *ctx) {
     }
   }
   int16_t clk_w = (clk_f == g_app.f_24) ? 84 : 66;
-  int16_t clk_y = bar_h + (compact ? 1 : ((clk_f == g_app.f_24) ? 2 : (hb_is_large() ? 6 : 4)));
+  int16_t clk_y = compact
+      ? (bar_h + 1)
+      : (lbl_y + ((clk_f == g_app.f_24) ? 0 : (hb_is_large() ? 4 : 2)));
   graphics_draw_text(ctx, clk, clk_f,
                      GRect(b.size.w - list_x - clk_w, clk_y, clk_w, 28),
                      GTextOverflowModeTrailingEllipsis, GTextAlignmentRight, NULL);
@@ -529,8 +536,8 @@ static void tracker_draw(Layer *layer, GContext *ctx) {
     }
 
     int16_t p = s_collapse_pct; // 0 = full hero, 100 = compact multi-route
-    int16_t rad_full = PBL_IF_ROUND_ELSE(hb_is_large() ? 35 : 24, hb_is_large() ? 30 : 24);
-    int16_t cy_full  = bar_h + (full_div_y - bar_h) / 2 + (hb_is_large() ? 14 : 11);
+    int16_t rad_full = PBL_IF_ROUND_ELSE(hb_is_large() ? 34 : 22, hb_is_large() ? 29 : 22);
+    int16_t cy_full  = PBL_IF_ROUND_ELSE(hb_is_large() ? 113 : 83, hb_is_large() ? 90 : 69);
     int16_t cy_cmp   = bar_h + (hb_is_large() ? 37 : 31);
     int16_t hero_gap = hb_is_large() ? 12 : 8;
 
@@ -669,8 +676,10 @@ static void tracker_draw(Layer *layer, GContext *ctx) {
   // Divider + Next up white lower zone (STRAIGHT vertical alignment on Round — zero warp!)
   graphics_context_set_fill_color(ctx, GColorWhite);
   graphics_fill_rect(ctx, GRect(0, div_y, b.size.w, b.size.h - div_y), 0, GCornerNone);
-  graphics_context_set_fill_color(ctx, GColorBlack);
-  graphics_fill_rect(ctx, GRect(0, div_y, b.size.w, 1), 0, GCornerNone);
+  if (!color_hero) {
+    graphics_context_set_fill_color(ctx, GColorBlack);
+    graphics_fill_rect(ctx, GRect(0, div_y, b.size.w, 1), 0, GCornerNone);
+  }
 
   graphics_context_set_text_color(ctx, GColorBlack);
   GFont nuf = PBL_IF_ROUND_ELSE(
