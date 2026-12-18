@@ -3,7 +3,7 @@
 // Runs inside the official Pebble mobile app (iOS & Android).
 //
 // Features:
-//   - Unified Hanoi (4,737 stops) & Ho Chi Minh City (5,997 stops) catalogs
+//   - Unified Hanoi (4,584 stops) & Ho Chi Minh City (5,990 stops) catalogs
 //   - Auto-detects active city from GPS on launch with manual Settings override
 //   - GPS-dynamic Saved Routes partitioned per city (Outbound / Inbound)
 //   - Live VinBus primary + TimBus / EBMS fallback ETAs via HTTPS worker
@@ -17,7 +17,10 @@ var DEFAULT_PROXY_URL = 'https://hanoibus-proxy.martin-e0b.workers.dev';
 var CACHE_KEYS_STOPS  = { hn: 'tb_stops_hn_v1', hcm: 'tb_stops_hcm_v1' };
 var CACHE_KEY_CFG     = 'tb_cfg_v1';
 var OLD_CACHE_KEY_CFG = 'hb_cfg_v2';
+var CACHE_KEY_NEARBY  = 'tb_nearby_v1';
 var STOPS_TTL_MS      = 24 * 60 * 60 * 1000; // 24 hours
+var NEARBY_CACHE_TTL_MS   = 5 * 60 * 1000;   // 5 minutes
+var NEARBY_CACHE_RADIUS_M = 40;              // 40 m geo-cache radius
 
 // Default configuration (can be overridden in Pebble App Settings)
 var cfg = {
@@ -462,8 +465,78 @@ function httpGetJson(url, cb, timeoutMs) {
   xhr.send();
 }
 
+var nearbyCache = {};
+
+function getCachedNearby(city, lat, lng, routeNorm, nowMs) {
+  var now = nowMs || Date.now();
+  var key = city + ':' + routeNorm;
+  var entry = nearbyCache[key];
+  if (!entry && !routeNorm) {
+    try {
+      var raw = localStorage.getItem(CACHE_KEY_NEARBY);
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        if (parsed && parsed.city === city && !parsed.route) {
+          nearbyCache[key] = parsed;
+          entry = parsed;
+        }
+      }
+    } catch (e) {}
+  }
+  if (!entry || !Array.isArray(entry.stops) || entry.stops.length === 0) return null;
+  if ((now - entry.ts) >= NEARBY_CACHE_TTL_MS) return null;
+  if (haversineMeters(lat, lng, entry.lat, entry.lng) > NEARBY_CACHE_RADIUS_M) return null;
+
+  var fresh = [];
+  for (var i = 0; i < entry.stops.length; i++) {
+    var s = entry.stops[i];
+    if (!s) continue;
+    fresh.push({
+      id: s.id,
+      name: s.name,
+      lat: s.lat,
+      lng: s.lng,
+      dist: haversineMeters(lat, lng, s.lat, s.lng),
+      dir: s.dir || 0,
+      code: s.code || '',
+      isInternal: Boolean(s.isInternal),
+      routes: s.routes ? s.routes.slice(0) : []
+    });
+  }
+  fresh.sort(function (a, b) { return a.dist - b.dist; });
+  return fresh;
+}
+
+function saveCachedNearby(city, lat, lng, routeNorm, stops) {
+  if (!Array.isArray(stops) || stops.length === 0) return;
+  var key = city + ':' + routeNorm;
+  var entry = {
+    ts: Date.now(),
+    city: city,
+    route: routeNorm,
+    lat: lat,
+    lng: lng,
+    stops: stops
+  };
+  nearbyCache[key] = entry;
+  if (!routeNorm) {
+    try { localStorage.setItem(CACHE_KEY_NEARBY, JSON.stringify(entry)); } catch (e) {}
+  }
+}
+
+function clearCachedNearby() {
+  nearbyCache = {};
+  try { localStorage.removeItem(CACHE_KEY_NEARBY); } catch (e) {}
+}
+
 function fetchNearbyStops(city, lat, lng, route, cb) {
   var c = (city === 'hcm') ? 'hcm' : 'hn';
+  var routeNorm = route ? String(route).trim().toUpperCase() : '';
+  var cached = getCachedNearby(c, lat, lng, routeNorm);
+  if (cached) {
+    cb(null, cached);
+    return;
+  }
   if (!cfg.proxyUrl) {
     cb(new Error('No proxy URL'));
     return;
@@ -476,6 +549,7 @@ function fetchNearbyStops(city, lat, lng, route, cb) {
   }
   httpGetJson(url, function (err, data) {
     if (!err && data && Array.isArray(data.stops)) {
+      saveCachedNearby(c, lat, lng, routeNorm, data.stops);
       cb(null, data.stops);
       return;
     }
@@ -651,6 +725,60 @@ function classifyEmptyStop(city, stopRoutes, filterRoute, vbRoutes, nowMs) {
   return { reason: 2, nextMin: -4, resumeStr: '' };
 }
 
+// Conservative schedule pre-filter for Bus stops list previews:
+// skips live Worker requests only when every route is strictly outside [open-10m, close+15m]
+// or every open route is confirmed to lack live GPS. Returns null if unknown/open.
+function precheckStopForPreview(city, stopRoutes, nowMs) {
+  var c = (city === 'hcm') ? 'hcm' : 'hn';
+  var table = SCHEDULES[c] || SCHEDULES.hn;
+  if (!stopRoutes || stopRoutes.length === 0) return null;
+
+  var ict = new Date((nowMs || Date.now()) + 7 * 60 * 60 * 1000);
+  var nowMin = ict.getUTCHours() * 60 + ict.getUTCMinutes();
+  var dow = ict.getUTCDay();
+  var isWeekendZone = (dow === 0 || dow === 6 || (dow === 5 && nowMin >= 1020));
+
+  var openBufCount = 0;
+  var openBufGpsCount = 0;
+  var earliestOpen = 1440;
+  var earliestNonCtOpen = 1440;
+
+  for (var i = 0; i < stopRoutes.length; i++) {
+    var code = String(stopRoutes[i] || '').trim().toUpperCase();
+    if (!code) continue;
+    var base = code.replace(/(CT|TC)$/, '');
+    var info = table[code] || table[base];
+    if (!info) return null;
+
+    var openMin = info[0];
+    var closeMin = info[1];
+    var hasGps = (info[2] === 1);
+    var isCt = (c === 'hn' && code.length > 2 && code.slice(-2) === 'CT');
+
+    if (openMin < earliestOpen) earliestOpen = openMin;
+    if (!isCt && openMin < earliestNonCtOpen) earliestNonCtOpen = openMin;
+
+    var bufOpen = openMin - 10;
+    var bufClose = closeMin + 15;
+    var effNow = (bufClose > 1440 && nowMin < bufClose - 1440) ? (nowMin + 1440) : nowMin;
+    var afterOpen = (effNow >= bufOpen) || (bufOpen < 0 && nowMin >= 1440 + bufOpen);
+    var isOpenBuf = afterOpen && (effNow < bufClose) && (!isCt || isWeekendZone);
+    if (isOpenBuf) {
+      openBufCount++;
+      if (hasGps) openBufGpsCount++;
+    }
+  }
+
+  if (openBufCount === 0) {
+    var resumeMin = (earliestNonCtOpen < 1440) ? earliestNonCtOpen : ((earliestOpen < 1440) ? earliestOpen : 300);
+    return { nextMin: -3, nextRoute: formatMinutesHHMM(resumeMin) };
+  }
+  if (openBufGpsCount === 0) {
+    return { nextMin: -2, nextRoute: '' };
+  }
+  return null;
+}
+
 function formatStopRoutes(routes) {
   if (!routes || !routes.length) return '';
   var out = '';
@@ -780,14 +908,12 @@ function fetchStopEtasLive(city, stationId, isInternal, cb, bypassCache) {
   }
   var url = cfg.proxyUrl + '/eta?city=' + encodeURIComponent(c) +
             '&stationId=' + encodeURIComponent(stationId) +
-            (isInternal ? '&internal=1' : '');
+            (isInternal ? '&internal=1' : '') + '&compact=1';
   httpGetJson(url, function (err, data) {
     if (!err) {
       var parsed = parseEtaPayload(data);
       if (parsed) {
-        if (parsed.etas.length > 0) {
-          etaCache[key] = { ts: Date.now(), etas: parsed.etas, vbRoutes: parsed.vbRoutes };
-        }
+        etaCache[key] = { ts: Date.now(), etas: parsed.etas, vbRoutes: parsed.vbRoutes };
         cb(null, parsed.etas, parsed.vbRoutes);
         return;
       }
@@ -802,14 +928,70 @@ function fetchStopEtasLive(city, stationId, isInternal, cb, bypassCache) {
           return;
         }
         var list = normalizeEbmsDirect(rawPreds);
-        if (list.length > 0) {
-          etaCache[key] = { ts: Date.now(), etas: list, vbRoutes: [] };
-        }
+        etaCache[key] = { ts: Date.now(), etas: list, vbRoutes: [] };
         cb(null, list, []);
       }, 10000);
       return;
     }
     cb(err);
+  }, 10000);
+}
+
+function etaListToPreviewEntry(etas, vbRoutes) {
+  if (etas && etas.length > 0) {
+    return {
+      r: etas[0].route,
+      s: etas[0].sec,
+      d: etas[0].dir || 1,
+      n: etas.length
+    };
+  }
+  var hasSched = 0;
+  var liveRoutes = [];
+  if (Array.isArray(vbRoutes)) {
+    for (var i = 0; i < vbRoutes.length; i++) {
+      var vr = vbRoutes[i];
+      if (!vr || !vr.route) continue;
+      if (liveRoutes.indexOf(vr.route) === -1) liveRoutes.push(vr.route);
+      if (Array.isArray(vr.scheduled) && vr.scheduled.length > 0) hasSched = 1;
+    }
+  }
+  return { r: '', s: -1, d: 0, n: 0, sched: hasSched, liveRoutes: liveRoutes };
+}
+
+function fetchBatchPreviewEtas(city, stops, cb) {
+  var c = (city === 'hcm') ? 'hcm' : 'hn';
+  if (!stops || stops.length === 0) {
+    cb(null, {});
+    return;
+  }
+  var ids = [];
+  for (var i = 0; i < stops.length; i++) {
+    ids.push(String(stops[i].id));
+  }
+  var url = cfg.proxyUrl + '/etas?city=' + encodeURIComponent(c) +
+            '&ids=' + ids.join(',') + '&mode=preview';
+  httpGetJson(url, function (err, data) {
+    if (!err && data && data.results && typeof data.results === 'object') {
+      cb(null, data.results);
+      return;
+    }
+    // Graceful fallback if deployed Worker is < v6.1
+    var fallbackMap = {};
+    var pending = stops.length;
+    for (var j = 0; j < stops.length; j++) {
+      (function (stObj) {
+        fetchStopEtasLive(c, stObj.id, stObj.isInternal, function (e, etas, vbRoutes) {
+          if (!e && Array.isArray(etas)) {
+            fallbackMap[String(stObj.id)] = etaListToPreviewEntry(etas, vbRoutes);
+          } else {
+            fallbackMap[String(stObj.id)] = { err: 1 };
+          }
+          pending--;
+          if (pending === 0) cb(null, fallbackMap);
+        });
+      })(stops[j]);
+    }
   }, 10000);
 }
 
@@ -853,7 +1035,13 @@ function sendStopPreviewPatch(idx, stop) {
 
 function sendEtasToWatch(city, stopId, stopName, stopDir, etas, stopRoutes, filterRoute, vbRoutes) {
   var count = Math.min(etas.length, 10);
-  var pollSec = (count > 0 && etas[0].sec <= 180) ? 15 : 30;
+  var pollSec = 60;
+  if (count > 0) {
+    var lead = etas[0].sec;
+    if (lead <= 180) pollSec = 15;
+    else if (lead <= 600) pollSec = 30;
+    else pollSec = 45;
+  }
   if (count === 0) {
     var cls = classifyEmptyStop(city, stopRoutes, filterRoute, vbRoutes);
     enqueueMessage({
@@ -864,7 +1052,7 @@ function sendEtasToWatch(city, stopId, stopName, stopDir, etas, stopRoutes, filt
       EtaCount: 0,
       EtaDir: cls.reason,
       StopRoutes: (cls.reason === 0) ? cls.resumeStr : formatStopRoutes(stopRoutes),
-      PollSec: 30
+      PollSec: 60
     });
     return;
   }
@@ -962,7 +1150,8 @@ function handleFindStops() {
             isInternal: Boolean(st.isInternal) || (st.code === 'VB-INT') || (Number(st.id) >= 100000),
             routes: st.routes || [],
             nextRoute: '',
-            nextMin: -1
+            nextMin: -1,
+            skipFetch: false
           });
         }
         ranked.sort(function (a, b) { return a.dist - b.dist; });
@@ -973,25 +1162,31 @@ function handleFindStops() {
         }
         lastNearbyStops = top;
 
-        // Fetch live next-bus ETAs for ALL nearby stops in 2 parallel waves.
-        // Soft-demote confirmed non-GPS stops below live stops before initial render.
+        // Precheck schedules locally so closed/non-GPS stops resolve with 0 preview requests
+        var toFetch = [];
+        for (var p = 0; p < top.length; p++) {
+          var pre = precheckStopForPreview(city, top[p].routes);
+          if (pre) {
+            top[p].nextMin = pre.nextMin;
+            top[p].nextRoute = pre.nextRoute;
+            top[p].skipFetch = true;
+          } else {
+            toFetch.push(top[p]);
+          }
+        }
+
+        // Preserve strict distance ordering; only soft-demote confirmed non-GPS stops (-2)
+        function sortBucket(s) {
+          return (s.nextMin === -2) ? 1 : 0;
+        }
+
         var nearestLabel = (top[0].dist <= 300) ? top[0].name : '';
         var listSent = false;
-        var wave1Stops = top.slice(0, Math.min(5, top.length));
-        var wave2Stops = top.slice(wave1Stops.length);
-        var wave1Done = 0;
-
-        function sortBucket(s) {
-          if (s.nextMin >= 0) return 0;   // Live GPS bus approaching
-          if (s.nextMin === -1) return 1; // Still fetching (Wave 2 / slow)
-          if (s.nextMin === -4) return 2; // Open GPS stop, no approaching bus right now
-          if (s.nextMin === -3) return 3; // Closed / service ended for now
-          return 4;                       // Open non-GPS stop -> bottom
-        }
+        var sendInitialTimer = null;
 
         function flushInitialList() {
           if (seq !== nearbySearchSeq || listSent) return;
-          clearTimeout(sendInitialTimer);
+          if (sendInitialTimer) clearTimeout(sendInitialTimer);
           listSent = true;
           top.sort(function (a, b) {
             var ba = sortBucket(a);
@@ -1003,9 +1198,16 @@ function handleFindStops() {
           sendStopsToWatch(top, nearestLabel, acc);
         }
 
-        var sendInitialTimer = setTimeout(flushInitialList, 1500);
+        if (toFetch.length === 0) {
+          flushInitialList();
+          return;
+        }
 
-        function applyPreview(stopObj, err, etas, vbRoutes) {
+        var wave1Stops = toFetch.slice(0, Math.min(5, toFetch.length));
+        var wave2Stops = toFetch.slice(wave1Stops.length);
+        sendInitialTimer = setTimeout(flushInitialList, 1500);
+
+        function applySingleLivePreview(stopObj, err, etas, vbRoutes) {
           if (seq !== nearbySearchSeq) return;
           if (!err && Array.isArray(etas)) {
             if (etas.length > 0) {
@@ -1020,34 +1222,58 @@ function handleFindStops() {
           }
           if (listSent && stopObj.nextMin !== -1) {
             var curIdx = top.indexOf(stopObj);
-            if (curIdx !== -1) {
-              sendStopPreviewPatch(curIdx, stopObj);
+            if (curIdx !== -1) sendStopPreviewPatch(curIdx, stopObj);
+          }
+        }
+
+        function applyBatchResults(stopsSubset, resultsMap) {
+          if (seq !== nearbySearchSeq) return;
+          for (var j = 0; j < stopsSubset.length; j++) {
+            var stopObj = stopsSubset[j];
+            var res = resultsMap ? resultsMap[String(stopObj.id)] : null;
+            if (!res || res.err) {
+              (function (so) {
+                fetchStopEtasLive(city, so.id, so.isInternal, function (e, etas, vbRoutes) {
+                  applySingleLivePreview(so, e, etas, vbRoutes);
+                });
+              })(stopObj);
+              continue;
+            }
+            if (res.r && typeof res.s === 'number' && res.s >= 0) {
+              stopObj.nextRoute = res.r;
+              stopObj.nextMin = (res.s <= 30) ? 0 : Math.max(1, Math.round(res.s / 60));
+              stopObj.dir = (res.d === 2) ? 1 : 0;
+            } else {
+              var vbRoutes = [];
+              var lr = Array.isArray(res.liveRoutes) ? res.liveRoutes : [];
+              for (var li = 0; li < lr.length; li++) {
+                vbRoutes.push({
+                  route: lr[li],
+                  scheduled: res.sched ? [{ sec: 600, min: 10 }] : []
+                });
+              }
+              var cls = classifyEmptyStop(city, stopObj.routes, '', vbRoutes);
+              stopObj.nextMin = cls.nextMin;
+              stopObj.nextRoute = (cls.nextMin === -3) ? cls.resumeStr : '';
+            }
+            if (listSent && stopObj.nextMin !== -1) {
+              var curIdx = top.indexOf(stopObj);
+              if (curIdx !== -1) sendStopPreviewPatch(curIdx, stopObj);
             }
           }
         }
 
-        function startWave2() {
-          for (var j = 0; j < wave2Stops.length; j++) {
-            (function (stopObj) {
-              fetchStopEtasLive(city, stopObj.id, stopObj.isInternal, function (e, etas, vbRoutes) {
-                applyPreview(stopObj, e, etas, vbRoutes);
-              });
-            })(wave2Stops[j]);
-          }
-        }
-
-        for (var k = 0; k < wave1Stops.length; k++) {
-          (function (stopObj) {
-            fetchStopEtasLive(city, stopObj.id, stopObj.isInternal, function (e, etas, vbRoutes) {
-              applyPreview(stopObj, e, etas, vbRoutes);
-              wave1Done++;
-              if (wave1Done === wave1Stops.length && seq === nearbySearchSeq) {
-                flushInitialList();
-                startWave2();
-              }
+        fetchBatchPreviewEtas(city, wave1Stops, function (err1, map1) {
+          if (seq !== nearbySearchSeq) return;
+          if (!err1 && map1) applyBatchResults(wave1Stops, map1);
+          flushInitialList();
+          if (wave2Stops.length > 0) {
+            fetchBatchPreviewEtas(city, wave2Stops, function (err2, map2) {
+              if (seq !== nearbySearchSeq) return;
+              if (!err2 && map2) applyBatchResults(wave2Stops, map2);
             });
-          })(wave1Stops[k]);
-        }
+          }
+        });
       }
 
       fetchNearbyStops(city, lat, lng, '', function (err, stops) {
@@ -1368,6 +1594,8 @@ Pebble.addEventListener('webviewclosed', function (e) {
     if (typeof next.demoMode === 'boolean') cfg.demoMode = next.demoMode;
     if (typeof next.alertMin === 'number') cfg.alertMin = Math.max(1, Math.min(10, next.alertMin));
     saveConfig();
+    clearCachedNearby();
+    etaCache = {};
     var cityInt = cityToInt(activeCityCode());
     lastSentWatchCity = cityInt;
     enqueueMessage({ ConfigAlertMin: cfg.alertMin, ConfigCity: cityInt });

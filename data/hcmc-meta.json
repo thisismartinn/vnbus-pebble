@@ -5,7 +5,7 @@
   "source": "https://apicms.ebms.vn",
   "sourcePortal": "https://buyttphcm.com.vn/Route",
   "upstreamSnapshotAt": "2026-11-12T05:25:53Z",
-  "generatedAt": "2026-12-18T15:51:30Z",
+  "generatedAt": "2026-12-18T18:14:34Z",
   "stopsTupleSchema": [
     "id",
     "name",
@@ -18,13 +18,13 @@
     "street"
   ],
   "counts": {
-    "stops": 5997,
+    "stops": 5990,
     "rawStopsDropped": 492,
     "routes": 186,
     "variants": 347,
     "routeStopLinks": 14230,
-    "disambiguatedStops": 3501,
-    "mainlandStops": 5959,
+    "disambiguatedStops": 3496,
+    "mainlandStops": 5952,
     "conDaoStops": 38,
     "zonesCount": 29
   },
@@ -66,14 +66,14 @@
     "predictNextStops": "https://apicms.ebms.vn/prediction/{routeId}/{varId}/{stopId}/predictnextstops/{limit}"
   },
   "sha256": {
-    "hcmc-stops.json": "13bba52d517c830f97adafaa410525193468824ab51736d4ce99e163df8f3bd8",
+    "hcmc-stops.json": "0c55145fdd9426aaca1418745556e2639938c3e69ebc79383ba3af41800d4efc",
     "hcmc-routes.json": "bfacb6c943f4b3f91bc68305f179d7328f4fc192fe1bcf1014566b1bd734c381",
-    "hcmc-route-stops.json": "3a64c4152618b140e08d762e4d4bb709b569153790304d64dbcaa37fac39382a"
+    "hcmc-route-stops.json": "3b8daad06f258b2ababb17b0e45c3d9d49ea3099d296f16860f4b5823828b097"
   },
   "bytes": {
-    "hcmc-stops.json": 680083,
+    "hcmc-stops.json": 680643,
     "hcmc-routes.json": 102776,
-    "hcmc-route-stops.json": 69971
+    "hcmc-route-stops.json": 69969
   },
   "vinbus": {
     "apiBase": "https://vbservice-api.vinbus.vn",
@@ -87,7 +87,8 @@
       "TGC1",
       "TIA"
     ],
-    "addedStops": 77,
+    "addedStops": 70,
+    "mergedVbStops": 135,
     "internalStopIdFloor": 100000,
     "internalStopCode": "VB-INT",
     "endpoints": {

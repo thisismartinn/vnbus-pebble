@@ -7,6 +7,7 @@ import argparse
 import hashlib
 import json
 import math
+import re
 import sys
 import unicodedata
 from pathlib import Path
@@ -146,6 +147,8 @@ def main() -> int:
             errors.append(f"stops[{idx}] (id={sid}) invalid dirMask: {dir_mask!r}")
         if not all(isinstance(x, str) for x in (code, addr, street)):
             errors.append(f"stops[{idx}] (id={sid}) code/addr/street must be strings")
+        elif "VB:" in code and not re.match(r"^(?:[^|]+\|)?VB:\d+(?:,\d+)*$", code):
+            errors.append(f"stops[{idx}] (id={sid}) malformed VB alias code: {code!r}")
 
     # 5. Zero NFD / zero control chars across all strings
     string_issues: list[str] = []
@@ -258,7 +261,7 @@ def main() -> int:
         vb_meta.get("region") != "hcm"
         or vb_meta.get("livePrimary") is not True
         or sorted(vb_meta.get("addedRoutes", [])) != ["164", "62-6", "GIH1", "TGC1", "TIA"]
-        or vb_meta.get("addedStops", 0) < 70
+        or vb_meta.get("addedStops", 0) < 55
     ):
         errors.append(f"Invalid vinbus metadata in hcmc-meta.json: {vb_meta!r}")
 

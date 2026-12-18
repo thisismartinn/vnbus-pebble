@@ -1,29 +1,31 @@
 /**
- * TimBuyt — Unified Cloudflare Worker for Hanoi & Ho Chi Minh City (v6.0)
+ * TimBuyt — Unified Cloudflare Worker for Hanoi & Ho Chi Minh City (v6.1)
  *
  * Serves both regions from one Worker endpoint:
- *   - Hanoi (hn): 4,737 stops & 181 routes (TimBus + VinBus HN)
- *   - Ho Chi Minh City (hcm): 5,997 stops & 186 routes (EBMS + VinBus HCM)
+ *   - Hanoi (hn): 4,584 stops & 181 routes (TimBus + VinBus HN, 153 merged VB aliases)
+ *   - Ho Chi Minh City (hcm): 5,990 stops & 186 routes (EBMS + VinBus HCM, 135 merged VB aliases)
  *
  * Live ETA architecture:
  *   - Primary (HN & HCMC): VinBus API (https://vbservice-api.vinbus.vn, HTTPS-native,
  *     zero Cloudflare blocking, AES-256-CBC decrypted in-Worker, 15s edge cache).
- *     Covers Transerco, Liên Ninh, VinBus electric E01-E11, CNG, Metro & HCMC routes.
+ *     Queries primary stop + any merged `VB:<id>` aliases in parallel & deduplicates live buses.
  *   - Automatic fallback: TimBus (timbus.vn) for Hanoi; EBMS (apicms.ebms.vn) for HCMC
- *     (returning CF_WAF_403 + directUrl if datacenter IP is blocked).
+ *     (skipped overnight 00:30–04:30 ICT when VinBus confirms no service).
  *
  * Endpoints:
- *   GET /                                              -> health check (version: 6.0)
+ *   GET /                                              -> health check (version: 6.1)
  *   GET /nearby?lat=...&lng=...&dis=1500[&city=auto|hn|hcm][&route=...]
  *                                                      -> GPS nearby stops (auto-detects city)
- *   GET /eta?stationId=...[&city=hn|hcm][&internal=0|1][&source=auto|vinbus|legacy]
+ *   GET /eta?stationId=...[&city=hn|hcm][&internal=0|1][&source=auto|vinbus|legacy][&compact=1]
  *                                                      -> live ETAs (VinBus primary + fallback)
+ *   GET /etas?ids=id1,id2,...[&city=hn|hcm][&mode=preview][&source=auto]
+ *                                                      -> batch up to 8 stops per invocation
  *   GET /stops[?city=hn|hcm]                           -> full stop catalog (12h edge cache)
  *   GET /routes[?city=hn|hcm]                          -> full route catalog (12h edge cache)
  */
 
 const RAW_BASE = 'https://raw.githubusercontent.com/thisismartinn/vnbus-pebble/main/data';
-const CACHE_VER = 'timbuyt-v6.0';
+const CACHE_VER = 'timbuyt-v6.1';
 
 const TIMBUS_BASE = 'http://timbus.vn/Engine/Business';
 const EBMS_BASE = 'https://apicms.ebms.vn';
@@ -365,6 +367,13 @@ export function unpackCompactStops(raw) {
     const [id, name, lat, lng, fleet, code, dirMask, addr, street] = row;
     const dm = typeof dirMask === 'number' ? dirMask : 3;
     const cd = code || '';
+    let cleanCode = cd;
+    let vbIds = [];
+    const vbMatch = cd.match(/(?:^|\|)VB:(\d+(?:,\d+)*)$/);
+    if (vbMatch) {
+      vbIds = vbMatch[1].split(',').map(Number).filter((n) => Number.isFinite(n) && n > 0);
+      cleanCode = cd.slice(0, vbMatch.index);
+    }
     return {
       id,
       name: shortenStopName(name),
@@ -372,8 +381,9 @@ export function unpackCompactStops(raw) {
       lat: Number(lat),
       lng: Number(lng),
       routes: fleet ? String(fleet).split(',').map((x) => x.trim()).filter(Boolean) : [],
-      code: cd,
-      isInternal: cd === 'VB-INT' || Number(id) >= 100000,
+      code: cleanCode,
+      vbIds,
+      isInternal: cleanCode === 'VB-INT' || Number(id) >= 100000,
       dirMask: dm,
       dir: dm === 2 ? 1 : 0,
       addr: addr || '',
@@ -699,6 +709,92 @@ export function normalizeVinbusGrouped(grouped, routeIndex) {
   return { etas, dt, routes };
 }
 
+export function mergeVinbusOutputs(outputs) {
+  const valid = Array.isArray(outputs) ? outputs.filter(Boolean) : [];
+  if (valid.length === 0) return { etas: [], dt: [], routes: [] };
+  if (valid.length === 1) return valid[0];
+
+  const etaMap = new Map();
+  const routeMap = new Map();
+
+  for (let o = 0; o < valid.length; o++) {
+    const out = valid[o];
+    const outEtas = Array.isArray(out.etas) ? out.etas : [];
+    for (let i = 0; i < outEtas.length; i++) {
+      const e = outEtas[i];
+      if (!e || !e.route) continue;
+      const rKey = String(e.route).trim().toUpperCase();
+      const plateKey = e.plate ? String(e.plate).trim().toUpperCase() : '';
+      const dedupeKey = plateKey
+        ? `${rKey}|${e.dir}|P:${plateKey}`
+        : `${rKey}|${e.dir}|T:${Math.round(Number(e.sec || 0) / 15)}`;
+      const prev = etaMap.get(dedupeKey);
+      if (!prev || Number(e.sec) < Number(prev.sec)) {
+        etaMap.set(dedupeKey, { ...e });
+      }
+    }
+
+    const outRoutes = Array.isArray(out.routes) ? out.routes : [];
+    for (let j = 0; j < outRoutes.length; j++) {
+      const r = outRoutes[j];
+      if (!r || !r.route) continue;
+      const rk = `${String(r.route).trim().toUpperCase()}|${r.dir || 1}`;
+      const prevR = routeMap.get(rk);
+      if (!prevR) {
+        routeMap.set(rk, { ...r, scheduled: Array.isArray(r.scheduled) ? r.scheduled.slice() : [] });
+      } else {
+        const mergedSched =
+          prevR.scheduled && prevR.scheduled.length > 0
+            ? prevR.scheduled
+            : Array.isArray(r.scheduled)
+              ? r.scheduled.slice()
+              : [];
+        routeMap.set(rk, {
+          ...prevR,
+          live: Boolean(prevR.live || r.live),
+          outDest: prevR.outDest || r.outDest || '',
+          inDest: prevR.inDest || r.inDest || '',
+          statusCode: prevR.statusCode ?? r.statusCode ?? null,
+          message: prevR.message || r.message || null,
+          scheduled: mergedSched
+        });
+      }
+    }
+  }
+
+  const etas = [...etaMap.values()].sort((a, b) => a.sec - b.sec);
+  const byGroup = new Map();
+  for (let i = 0; i < etas.length; i++) {
+    const gk = `${String(etas[i].route).trim().toUpperCase()}|${etas[i].dir || 1}`;
+    if (!byGroup.has(gk)) byGroup.set(gk, []);
+    byGroup.get(gk).push(i);
+  }
+  for (const indices of byGroup.values()) {
+    for (let k = 0; k < indices.length; k++) {
+      etas[indices[k]].afterSeconds = k + 1 < indices.length ? etas[indices[k + 1]].sec : null;
+    }
+  }
+
+  const dt = etas.map((e) => ({
+    Fleet: e.route,
+    FleetCode: `${e.route} (${e.dir === 2 ? 'Về' : 'Đi'} ${e.dest})`,
+    TimeRemained: e.sec,
+    PartRemained: e.dist,
+    Speed: e.speed,
+    BienKiemSoat: e.plate,
+    dir: e.dir,
+    outDest: e.outDest,
+    inDest: e.inDest
+  }));
+
+  return { etas, dt, routes: [...routeMap.values()] };
+}
+
+export function isVietnamOvernight(nowMs = Date.now()) {
+  const ictMin = (((Math.floor(nowMs / 60000) + 420) % 1440) + 1440) % 1440;
+  return ictMin >= 30 && ictMin < 270; // 00:30 - 04:30 ICT
+}
+
 function indexCatalogById(stops) {
   const m = new Map();
   for (let i = 0; i < stops.length; i++) m.set(stops[i].id, stops[i]);
@@ -729,7 +825,7 @@ async function loadCatalog(city, cache, ctx, origin) {
 
   try {
     const res = await fetch(cfg.stopsUrl, {
-      headers: { Accept: 'application/json', 'User-Agent': 'TimBuyt-Worker/6.0' },
+      headers: { Accept: 'application/json', 'User-Agent': 'TimBuyt-Worker/6.1' },
       signal: AbortSignal.timeout(8000)
     });
     if (res.ok) {
@@ -774,7 +870,7 @@ async function loadRoutes(city, cache, ctx, origin) {
 
   try {
     const res = await fetch(cfg.routesUrl, {
-      headers: { Accept: 'application/json', 'User-Agent': 'TimBuyt-Worker/6.0' },
+      headers: { Accept: 'application/json', 'User-Agent': 'TimBuyt-Worker/6.1' },
       signal: AbortSignal.timeout(8000)
     });
     if (res.ok) {
@@ -857,6 +953,299 @@ async function fetchEbmsPredictions(stationId) {
   } catch {
     return { error: 'Non-JSON upstream response', status: res.status };
   }
+}
+
+export function formatEtaCompactBody(body) {
+  if (!body || typeof body !== 'object') return body;
+  const out = {
+    success: body.success,
+    st: body.st,
+    city: body.city,
+    source: body.source,
+    isInternalStation: Boolean(body.isInternalStation),
+    etas: Array.isArray(body.etas) ? body.etas : []
+  };
+  if (body.msg) out.msg = body.msg;
+  if (out.etas.length === 0 && Array.isArray(body.routes) && body.routes.length > 0) {
+    out.routes = body.routes.map((r) => ({
+      route: r.route,
+      live: Boolean(r.live),
+      scheduled:
+        Array.isArray(r.scheduled) && r.scheduled.length > 0
+          ? [{ min: r.scheduled[0].min, departureTime: r.scheduled[0].departureTime || '' }]
+          : []
+    }));
+  }
+  return out;
+}
+
+export function formatEtasPreviewEntry(result) {
+  if (!result || result.status !== 200 || !result.body) {
+    return { err: 1 };
+  }
+  const etas = Array.isArray(result.body.etas) ? result.body.etas : [];
+  if (etas.length > 0) {
+    return {
+      r: etas[0].route,
+      s: etas[0].sec,
+      d: etas[0].dir || 1,
+      n: etas.length
+    };
+  }
+  const routes = Array.isArray(result.body.routes) ? result.body.routes : [];
+  let hasScheduled = 0;
+  const liveRoutes = [];
+  for (let i = 0; i < routes.length; i++) {
+    const r = routes[i];
+    if (!r || !r.route) continue;
+    if (liveRoutes.indexOf(r.route) === -1) liveRoutes.push(r.route);
+    if (Array.isArray(r.scheduled) && r.scheduled.length > 0) hasScheduled = 1;
+  }
+  return {
+    r: '',
+    s: -1,
+    d: 0,
+    n: 0,
+    sched: hasScheduled,
+    liveRoutes
+  };
+}
+
+async function resolveSingleStationEta({
+  city,
+  stationId,
+  sourceParam,
+  internalParam,
+  routeIndex,
+  catStop,
+  cache,
+  ctx,
+  origin,
+  nowMs = Date.now()
+}) {
+  const sidNum = Number(stationId);
+  let isInternal = false;
+  if (internalParam !== null && internalParam !== undefined) {
+    isInternal = internalParam === '1' || internalParam === 'true';
+  } else {
+    isInternal = catStop ? Boolean(catStop.isInternal) : sidNum >= 100000;
+  }
+
+  const cacheKey = new Request(
+    `${origin}/eta?v=${CACHE_VER}&city=${city}&stationId=${stationId}&source=${encodeURIComponent(sourceParam)}&internal=${isInternal ? 1 : 0}`,
+    { method: 'GET' }
+  );
+  const cached = await cache.match(cacheKey);
+  if (cached) {
+    try {
+      const body = await cached.clone().json();
+      return { status: 200, body, cachedResponse: cached, maxAge: 15 };
+    } catch {}
+  }
+
+  let vinbusEmptyOk = false;
+
+  // 1. VinBus primary (both HN & HCMC), querying primary + merged VB aliases in parallel
+  if (sourceParam !== 'legacy' && sourceParam !== 'timbus' && sourceParam !== 'ebms') {
+    const vbQueries = [{ id: String(stationId), internal: isInternal }];
+    const vbIds = catStop && Array.isArray(catStop.vbIds) ? catStop.vbIds : [];
+    for (let i = 0; i < vbIds.length; i++) {
+      const vid = String(vbIds[i]);
+      if (vid !== String(stationId)) {
+        vbQueries.push({ id: vid, internal: true });
+      }
+    }
+
+    const vbResults = await Promise.all(
+      vbQueries.map((q) =>
+        fetchVinbusArrivals(city, q.id, q.internal).catch((err) => ({ ok: false, error: String(err) }))
+      )
+    );
+
+    let anyOk = false;
+    const normalizedList = [];
+    for (let i = 0; i < vbResults.length; i++) {
+      const vb = vbResults[i];
+      if (!vb || !vb.ok) continue;
+      anyOk = true;
+      if (vb.data.length > 0) {
+        normalizedList.push(normalizeVinbusGrouped(vb.data, routeIndex));
+      }
+    }
+
+    if (normalizedList.length > 0) {
+      const { etas, dt, routes } = mergeVinbusOutputs(normalizedList);
+      const body = {
+        success: true,
+        st: true,
+        city,
+        source: 'vinbus',
+        isInternalStation: isInternal,
+        etas,
+        dt,
+        routes,
+        ...(etas.length === 0 ? { msg: 'No live buses' } : {})
+      };
+      const cacheResp = new Response(JSON.stringify(body), {
+        headers: corsHeaders('public, max-age=15')
+      });
+      ctx.waitUntil(cache.put(cacheKey, cacheResp));
+      return { status: 200, body, maxAge: 15 };
+    }
+
+    if (anyOk) vinbusEmptyOk = true;
+
+    if (sourceParam === 'vinbus' || isInternal || (vinbusEmptyOk && isVietnamOvernight(nowMs))) {
+      const body = {
+        success: true,
+        st: true,
+        city,
+        source: 'vinbus',
+        isInternalStation: isInternal,
+        etas: [],
+        dt: [],
+        routes: [],
+        msg: 'No live buses'
+      };
+      if (vinbusEmptyOk) {
+        const cacheResp = new Response(JSON.stringify(body), {
+          headers: corsHeaders('public, max-age=15')
+        });
+        ctx.waitUntil(cache.put(cacheKey, cacheResp));
+      }
+      return { status: 200, body, maxAge: 15 };
+    }
+  }
+
+  // 2. Legacy fallback: TimBus (HN) or EBMS (HCMC)
+  if (city === 'hn') {
+    let tbPayload;
+    try {
+      tbPayload = await fetchTimbusEta(stationId);
+    } catch (err) {
+      tbPayload = { st: false, error: String(err) };
+    }
+
+    if (tbPayload && tbPayload.success === true && tbPayload.st === false && tbPayload.dt === null) {
+      const body = {
+        success: true,
+        st: true,
+        city: 'hn',
+        source: 'timbus-fallback',
+        isInternalStation: false,
+        etas: [],
+        dt: [],
+        routes: [],
+        msg: 'No live buses'
+      };
+      const cacheResp = new Response(JSON.stringify(body), { headers: corsHeaders('public, max-age=10') });
+      ctx.waitUntil(cache.put(cacheKey, cacheResp));
+      return { status: 200, body, maxAge: 10 };
+    }
+
+    if (tbPayload && tbPayload.st === true && Array.isArray(tbPayload.dt)) {
+      const { etas, dt } = normalizeTimbusDt(tbPayload.dt, routeIndex);
+      const body = {
+        success: true,
+        st: true,
+        city: 'hn',
+        source: 'timbus-fallback',
+        isInternalStation: false,
+        etas,
+        dt,
+        routes: [],
+        ...(etas.length === 0 ? { msg: 'No live buses' } : {})
+      };
+      const cacheResp = new Response(JSON.stringify(body), { headers: corsHeaders('public, max-age=10') });
+      ctx.waitUntil(cache.put(cacheKey, cacheResp));
+      return { status: 200, body, maxAge: 10 };
+    }
+
+    if (vinbusEmptyOk) {
+      const body = {
+        success: true,
+        st: true,
+        city: 'hn',
+        source: 'vinbus',
+        isInternalStation: isInternal,
+        etas: [],
+        dt: [],
+        routes: [],
+        msg: 'No live buses'
+      };
+      const cacheResp = new Response(JSON.stringify(body), { headers: corsHeaders('public, max-age=15') });
+      ctx.waitUntil(cache.put(cacheKey, cacheResp));
+      return { status: 200, body, maxAge: 15 };
+    }
+
+    return {
+      status: 502,
+      body: { error: 'Upstream ETA rejected', city: 'hn', upstream: tbPayload },
+      maxAge: 0
+    };
+  }
+
+  // HCMC fallback: EBMS
+  let upstream;
+  try {
+    upstream = await fetchEbmsPredictions(stationId);
+  } catch (err) {
+    upstream = { error: String(err) };
+  }
+
+  if (!upstream.ok && vinbusEmptyOk) {
+    const body = {
+      success: true,
+      st: true,
+      city: 'hcm',
+      source: 'vinbus',
+      isInternalStation: isInternal,
+      etas: [],
+      dt: [],
+      routes: [],
+      msg: 'No live buses'
+    };
+    const cacheResp = new Response(JSON.stringify(body), { headers: corsHeaders('public, max-age=15') });
+    ctx.waitUntil(cache.put(cacheKey, cacheResp));
+    return { status: 200, body, maxAge: 15 };
+  }
+
+  if (upstream.blocked) {
+    return {
+      status: 502,
+      body: {
+        error: 'Upstream EBMS blocked by Cloudflare WAF',
+        city: 'hcm',
+        code: 'CF_WAF_403',
+        directUrl: upstream.directUrl
+      },
+      maxAge: 0
+    };
+  }
+
+  if (!upstream.ok) {
+    return {
+      status: 502,
+      body: { error: 'Upstream EBMS prediction rejected', city: 'hcm', upstream },
+      maxAge: 0
+    };
+  }
+
+  const { etas, dt } = normalizeEbmsPredictions(upstream.data, routeIndex);
+  const body = {
+    success: true,
+    st: true,
+    city: 'hcm',
+    source: 'ebms-fallback',
+    isInternalStation: false,
+    etas,
+    dt,
+    routes: [],
+    ...(etas.length === 0 ? { msg: 'No live buses' } : {})
+  };
+  const cacheResp = new Response(JSON.stringify(body), { headers: corsHeaders('public, max-age=10') });
+  ctx.waitUntil(cache.put(cacheKey, cacheResp));
+  return { status: 200, body, maxAge: 10 };
 }
 
 export default {
@@ -962,210 +1351,111 @@ export default {
         const city = (url.searchParams.get('city') || 'hn').trim().toLowerCase() === 'hcm' ? 'hcm' : 'hn';
         const sourceParam = (url.searchParams.get('source') || 'auto').toLowerCase();
         const internalParam = url.searchParams.get('internal');
+        const compactParam = url.searchParams.get('compact') === '1';
         const sidNum = Number(stationId);
 
         const [routeData, catalogData] = await Promise.all([
           loadRoutes(city, cache, ctx, url.origin),
-          internalParam === null ? loadCatalog(city, cache, ctx, url.origin) : Promise.resolve({ byId: null })
+          loadCatalog(city, cache, ctx, url.origin)
+        ]);
+        const catStop = catalogData.byId ? catalogData.byId.get(sidNum) : null;
+
+        const result = await resolveSingleStationEta({
+          city,
+          stationId,
+          sourceParam,
+          internalParam,
+          routeIndex: routeData.index,
+          catStop,
+          cache,
+          ctx,
+          origin: url.origin
+        });
+
+        if (result.status !== 200) {
+          return new Response(JSON.stringify(result.body), {
+            status: result.status,
+            headers: corsHeaders('no-store')
+          });
+        }
+
+        if (!compactParam && result.cachedResponse) {
+          return result.cachedResponse;
+        }
+
+        const outBody = compactParam ? formatEtaCompactBody(result.body) : result.body;
+        return new Response(JSON.stringify(outBody), {
+          headers: corsHeaders(`public, max-age=${result.maxAge || 15}`)
+        });
+      }
+
+      if (url.pathname === '/etas') {
+        const rawIds = (url.searchParams.get('ids') || '')
+          .split(',')
+          .map((x) => x.trim())
+          .filter((x) => /^\d+$/.test(x));
+        const uniqueIds = [...new Set(rawIds)];
+        if (uniqueIds.length === 0 || uniqueIds.length > 8) {
+          return new Response(
+            JSON.stringify({ error: 'ids must list 1 to 8 numeric stationIds' }),
+            { status: 400, headers: corsHeaders('no-store') }
+          );
+        }
+
+        const city = (url.searchParams.get('city') || 'hn').trim().toLowerCase() === 'hcm' ? 'hcm' : 'hn';
+        const sourceParam = (url.searchParams.get('source') || 'auto').toLowerCase();
+        const mode = (url.searchParams.get('mode') || '').trim().toLowerCase();
+
+        const [routeData, catalogData] = await Promise.all([
+          loadRoutes(city, cache, ctx, url.origin),
+          loadCatalog(city, cache, ctx, url.origin)
         ]);
 
-        let isInternal = false;
-        if (internalParam !== null) {
-          isInternal = internalParam === '1' || internalParam === 'true';
-        } else {
-          const catStop = catalogData.byId ? catalogData.byId.get(sidNum) : null;
-          isInternal = catStop ? Boolean(catStop.isInternal) : sidNum >= 100000;
-        }
-
-        const cacheKey = new Request(
-          `${url.origin}/eta?v=${CACHE_VER}&city=${city}&stationId=${stationId}&source=${encodeURIComponent(sourceParam)}&internal=${isInternal ? 1 : 0}`,
-          { method: 'GET' }
+        const settled = await Promise.all(
+          uniqueIds.map((stationId) => {
+            const catStop = catalogData.byId ? catalogData.byId.get(Number(stationId)) : null;
+            return resolveSingleStationEta({
+              city,
+              stationId,
+              sourceParam,
+              internalParam: null,
+              routeIndex: routeData.index,
+              catStop,
+              cache,
+              ctx,
+              origin: url.origin
+            });
+          })
         );
-        const cached = await cache.match(cacheKey);
-        if (cached) return cached;
 
-        let vinbusEmptyOk = false;
-
-        // 1. VinBus primary (both HN & HCMC) unless caller forced legacy upstream
-        if (sourceParam !== 'legacy' && sourceParam !== 'timbus' && sourceParam !== 'ebms') {
-          try {
-            const vb = await fetchVinbusArrivals(city, stationId, isInternal);
-            if (vb.ok && vb.data.length > 0) {
-              const { etas, dt, routes } = normalizeVinbusGrouped(vb.data, routeData.index);
-              const body = {
-                success: true,
-                st: true,
-                city,
-                source: 'vinbus',
-                isInternalStation: isInternal,
-                etas,
-                dt,
-                routes,
-                ...(etas.length === 0 ? { msg: 'No live buses' } : {})
-              };
-              const resp = new Response(JSON.stringify(body), {
-                headers: corsHeaders('public, max-age=15')
-              });
-              ctx.waitUntil(cache.put(cacheKey, resp.clone()));
-              return resp;
-            }
-            if (vb.ok && vb.data.length === 0) {
-              vinbusEmptyOk = true;
-            }
-          } catch {}
-
-          if (sourceParam === 'vinbus' || isInternal) {
-            return new Response(
-              JSON.stringify({
-                success: true,
-                st: true,
-                city,
-                source: 'vinbus',
-                isInternalStation: isInternal,
-                etas: [],
-                dt: [],
-                routes: [],
-                msg: 'No live buses'
-              }),
-              { headers: corsHeaders('public, max-age=15') }
-            );
+        const results = Object.create(null);
+        for (let i = 0; i < uniqueIds.length; i++) {
+          const sid = uniqueIds[i];
+          const res = settled[i];
+          if (mode === 'preview') {
+            results[sid] = formatEtasPreviewEntry(res);
+          } else {
+            results[sid] = res.status === 200 && res.body ? formatEtaCompactBody(res.body) : { err: 1 };
           }
         }
 
-        // 2. Legacy fallback: TimBus (HN) or EBMS (HCMC)
-        if (city === 'hn') {
-          let tbPayload;
-          try {
-            tbPayload = await fetchTimbusEta(stationId);
-          } catch (err) {
-            tbPayload = { st: false, error: String(err) };
-          }
-
-          if (tbPayload && tbPayload.success === true && tbPayload.st === false && tbPayload.dt === null) {
-            const body = {
-              success: true,
-              st: true,
-              city: 'hn',
-              source: 'timbus-fallback',
-              isInternalStation: false,
-              etas: [],
-              dt: [],
-              routes: [],
-              msg: 'No live buses'
-            };
-            const resp = new Response(JSON.stringify(body), { headers: corsHeaders('public, max-age=10') });
-            ctx.waitUntil(cache.put(cacheKey, resp.clone()));
-            return resp;
-          }
-
-          if (tbPayload && tbPayload.st === true && Array.isArray(tbPayload.dt)) {
-            const { etas, dt } = normalizeTimbusDt(tbPayload.dt, routeData.index);
-            const body = {
-              success: true,
-              st: true,
-              city: 'hn',
-              source: 'timbus-fallback',
-              isInternalStation: false,
-              etas,
-              dt,
-              routes: [],
-              ...(etas.length === 0 ? { msg: 'No live buses' } : {})
-            };
-            const resp = new Response(JSON.stringify(body), { headers: corsHeaders('public, max-age=10') });
-            ctx.waitUntil(cache.put(cacheKey, resp.clone()));
-            return resp;
-          }
-
-          if (vinbusEmptyOk) {
-            const body = {
-              success: true,
-              st: true,
-              city: 'hn',
-              source: 'vinbus',
-              isInternalStation: isInternal,
-              etas: [],
-              dt: [],
-              routes: [],
-              msg: 'No live buses'
-            };
-            const resp = new Response(JSON.stringify(body), { headers: corsHeaders('public, max-age=15') });
-            ctx.waitUntil(cache.put(cacheKey, resp.clone()));
-            return resp;
-          }
-
-          return new Response(
-            JSON.stringify({ error: 'Upstream ETA rejected', city: 'hn', upstream: tbPayload }),
-            { status: 502, headers: corsHeaders('no-store') }
-          );
-        }
-
-        // HCMC fallback: EBMS
-        let upstream;
-        try {
-          upstream = await fetchEbmsPredictions(stationId);
-        } catch (err) {
-          upstream = { error: String(err) };
-        }
-
-        if (!upstream.ok && vinbusEmptyOk) {
-          const body = {
-            success: true,
-            st: true,
-            city: 'hcm',
-            source: 'vinbus',
-            isInternalStation: isInternal,
-            etas: [],
-            dt: [],
-            routes: [],
-            msg: 'No live buses'
-          };
-          const resp = new Response(JSON.stringify(body), { headers: corsHeaders('public, max-age=15') });
-          ctx.waitUntil(cache.put(cacheKey, resp.clone()));
-          return resp;
-        }
-
-        if (upstream.blocked) {
-          return new Response(
-            JSON.stringify({
-              error: 'Upstream EBMS blocked by Cloudflare WAF',
-              city: 'hcm',
-              code: 'CF_WAF_403',
-              directUrl: upstream.directUrl
-            }),
-            { status: 502, headers: corsHeaders('no-store') }
-          );
-        }
-
-        if (!upstream.ok) {
-          return new Response(
-            JSON.stringify({ error: 'Upstream EBMS prediction rejected', city: 'hcm', upstream }),
-            { status: 502, headers: corsHeaders('no-store') }
-          );
-        }
-
-        const { etas, dt } = normalizeEbmsPredictions(upstream.data, routeData.index);
-        const body = {
-          success: true,
-          st: true,
-          city: 'hcm',
-          source: 'ebms-fallback',
-          isInternalStation: false,
-          etas,
-          dt,
-          routes: [],
-          ...(etas.length === 0 ? { msg: 'No live buses' } : {})
-        };
-        const resp = new Response(JSON.stringify(body), { headers: corsHeaders('public, max-age=10') });
-        ctx.waitUntil(cache.put(cacheKey, resp.clone()));
-        return resp;
+        return new Response(
+          JSON.stringify({
+            city,
+            version: '6.1',
+            results
+          }),
+          { headers: corsHeaders('public, max-age=15') }
+        );
       }
 
       return new Response(
         JSON.stringify({
           service: 'timbuyt-proxy',
           ok: true,
-          version: '6.0',
+          version: '6.1',
           cities: ['hn', 'hcm'],
+          endpoints: ['/nearby', '/eta', '/etas', '/stops', '/routes'],
           upstreams: ['vbservice-api.vinbus.vn', 'timbus.vn', 'apicms.ebms.vn']
         }),
         { headers: corsHeaders('no-store') }

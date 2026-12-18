@@ -2,7 +2,7 @@
   "schemaVersion": "1.0",
   "city": "HN",
   "source": "timbus.vn + vbservice-api.vinbus.vn",
-  "generatedAt": "2026-12-18T16:54:13Z",
+  "generatedAt": "2026-12-18T18:14:28Z",
   "stopsTupleSchema": [
     "id",
     "name",
@@ -15,9 +15,9 @@
     "street"
   ],
   "counts": {
-    "stops": 4737,
+    "stops": 4584,
     "routes": 181,
-    "addedStops": 297,
+    "addedStops": 144,
     "routeStopLinks": 439
   },
   "bounds": {
@@ -43,16 +43,17 @@
       "OCT2",
       "SMC1"
     ],
-    "addedStops": 297
+    "addedStops": 144,
+    "mergedVbStops": 153
   },
   "sha256": {
-    "hanoi-stops.json": "abfa31c779c82398bee0fd1069f85e8f445bc302f59adf70732dc2df3ad29816",
+    "hanoi-stops.json": "4d5099a7a151a49a54e0be1cb73f0b9ea62b735b45917cf7315b0c95cb8d8b19",
     "hanoi-routes.json": "e1b450cb6cb0766b14b41b2da14cdfd7b35ff177e23139de4259acff84dd374c",
-    "hanoi-route-stops.json": "906913b26cd0595a56d66d23c6dddf2eea6726347cb445eb05147763c738e887"
+    "hanoi-route-stops.json": "da5ec945700ae7bc7986b91ccd3cad3bef9a6d856c18ea1b71d2627d9f339042"
   },
   "bytes": {
-    "hanoi-stops.json": 436474,
+    "hanoi-stops.json": 421086,
     "hanoi-routes.json": 49183,
-    "hanoi-route-stops.json": 3243
+    "hanoi-route-stops.json": 2706
   }
 }

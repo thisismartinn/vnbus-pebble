@@ -40,6 +40,115 @@ const HANOI_ONLY_CANDIDATES = new Set([
   '09BCT',
 ]);
 
+// Routes whose VinBus stations represent distinct rail/ferry/airport/private hubs
+const STANDALONE_VB_ROUTES = new Set(['Metro 2A', 'Metro 3', 'MRT1', 'SWB1', 'TIA', 'TGC1']);
+
+function stripVbIdsFromCode(code) {
+  return String(code || '').replace(/(?:^|\|)VB:\d+(?:,\d+)*$/, '').trim();
+}
+
+function appendVbIdToCode(code, vbId) {
+  const num = Number(vbId);
+  if (!Number.isFinite(num) || num <= 0) return String(code || '');
+  const str = String(code || '');
+  const m = str.match(/(?:^|\|)VB:(\d+(?:,\d+)*)$/);
+  const existing = m ? m[1].split(',').map(Number).filter((n) => Number.isFinite(n) && n > 0) : [];
+  if (!existing.includes(num)) existing.push(num);
+  existing.sort((a, b) => a - b);
+  const base = m ? str.slice(0, m.index) : str;
+  return base ? `${base}|VB:${existing.join(',')}` : `VB:${existing.join(',')}`;
+}
+
+function isOppositeStopName(name) {
+  return /^\s*(?:↔|Đối\s+[dđ]iện|ĐD\b)/i.test(String(name || ''));
+}
+
+function routeFamily(rno) {
+  return String(rno || '').trim().toUpperCase().replace(/(CT|TC)$/, '');
+}
+
+const TOKEN_STOP_NOISE = new Set([
+  'so', 'nha', 'canh', 'gan', 'truoc', 'sau', 'qua', 'pho', 'duong',
+  'doi', 'dien', 'tai', 'ben', 'xe', 'buyt', 'tram', 'diem', 'di', 've',
+]);
+
+function normalizeStopTokens(name) {
+  let s = cleanText(name);
+  const sep = s.indexOf(' · ');
+  if (sep !== -1) s = s.slice(0, sep);
+  s = s.replace(/^\s*(?:↔|Đối\s+[dđ]iện|ĐD\b)\s*/i, '');
+  s = s.replace(/[đĐ]/g, 'd').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const raw = s.split(/[^a-z0-9]+/).filter((t) => t && t.length >= 2 && !TOKEN_STOP_NOISE.has(t));
+  return new Set(raw);
+}
+
+function nameSimilarity(a, b) {
+  const ta = normalizeStopTokens(a);
+  const tb = normalizeStopTokens(b);
+  if (ta.size === 0 || tb.size === 0) return 0;
+  let inter = 0;
+  for (const t of ta) {
+    if (tb.has(t)) inter++;
+  }
+  if (inter === 0) return 0;
+  const minSize = Math.min(ta.size, tb.size);
+  if (minSize >= 2 && inter === minSize) return 1.0;
+  const union = ta.size + tb.size - inter;
+  return inter / union;
+}
+
+function matchRegularStop(st, rno, dirBit, regularStopsList, mergedRouteDirsMap) {
+  if (STANDALONE_VB_ROUTES.has(rno)) return null;
+  const lat = Number(st.lat);
+  const lng = Number(st.lng);
+  const vbName = cleanStopLabel(st.stationName);
+  const vbOpp = isOppositeStopName(vbName);
+  const rFam = routeFamily(rno);
+
+  const candidates = [];
+  for (const rs of regularStopsList) {
+    const d = haversineMetres(lat, lng, rs.lat, rs.lng);
+    if (d > 40.0) continue;
+
+    // Never merge outbound & inbound directions of the same route onto one physical stop
+    const seenDirs = mergedRouteDirsMap.get(`${rs.id}|${rno}`);
+    if (seenDirs && seenDirs.size > 0 && !seenDirs.has(dirBit)) continue;
+
+    // If regular stop is single-direction and >12m away with opposite dirBit, keep separate sides
+    const initDir = rs.initialDirMask ?? rs.dirMask ?? 3;
+    if (d > 12.0 && (initDir === 1 || initDir === 2) && initDir !== dirBit) continue;
+
+    const rsOpp = isOppositeStopName(rs.rawName || rs.name);
+    let famOverlap = false;
+    for (const rr of rs.routes) {
+      if (routeFamily(rr) === rFam) {
+        famOverlap = true;
+        break;
+      }
+    }
+    const sim = Math.max(nameSimilarity(vbName, rs.name), nameSimilarity(vbName, rs.rawName || rs.name));
+
+    let tier = -1;
+    if (d <= 12.0) {
+      tier = 0;
+    } else if (vbOpp === rsOpp && (famOverlap || sim >= 0.6)) {
+      tier = 1;
+    }
+    if (tier === -1) continue;
+
+    candidates.push({ rs, tier, famOverlap, highSim: sim >= 0.6, d });
+  }
+
+  if (candidates.length === 0) return null;
+  candidates.sort((a, b) => {
+    if (a.tier !== b.tier) return a.tier - b.tier;
+    if (a.famOverlap !== b.famOverlap) return a.famOverlap ? -1 : 1;
+    if (a.highSim !== b.highSim) return a.highSim ? -1 : 1;
+    return a.d - b.d;
+  });
+  return candidates[0].rs;
+}
+
 function parseArgs(argv) {
   const out = { city: 'hcm', dataDir: 'data', outDir: 'data', delay: 200 };
   for (let i = 0; i < argv.length; i++) {
@@ -236,6 +345,9 @@ async function runHcmc({ dataDir, outDir, delay }) {
   const stopsMap = new Map();
   for (const row of stopsRaw) {
     const [id, name, lat, lng, routesCsv, code, dirMask, addr, street] = row;
+    const cleanCode = stripVbIdsFromCode(cleanText(code));
+    if (Number(id) >= 100000 || cleanCode === 'VB-INT') continue;
+    const initDir = Number(dirMask) || 3;
     stopsMap.set(id, {
       id,
       name: cleanText(name),
@@ -243,8 +355,10 @@ async function runHcmc({ dataDir, outDir, delay }) {
       lat: Number(lat),
       lng: Number(lng),
       routes: new Set(String(routesCsv || '').split(',').map((x) => x.trim()).filter(Boolean)),
-      code: cleanText(code),
-      dirMask: Number(dirMask) || 3,
+      code: cleanCode,
+      dirMask: initDir,
+      initialDirMask: initDir,
+      vbDirBits: new Set(),
       addr: cleanText(addr),
       street: cleanText(street),
     });
@@ -290,6 +404,9 @@ async function runHcmc({ dataDir, outDir, delay }) {
   // Fetch route/detail for the 5 missing routes + 3 VGP internal routes
   const ebmsStopsList = [...stopsMap.values()].filter((s) => s.id < 100000 && s.code !== 'VB-INT');
   const newStopIds = new Set();
+  const mergedVbIds = new Set();
+  const mergedRouteDirsMap = new Map();
+  const vbMergedTargetMap = new Map();
   const addedRouteNos = [];
 
   for (const vr of vbByCanonNo.values()) {
@@ -322,30 +439,60 @@ async function runHcmc({ dataDir, outDir, delay }) {
 
       const sid = Number(st.stationId);
       const dirBit = singleDir ? 1 : (vbDir === 1 ? 1 : 2);
+      const recordDir = (stopObj) => {
+        if (!stopObj.vbDirBits) stopObj.vbDirBits = new Set();
+        stopObj.vbDirBits.add(dirBit);
+        const key = `${stopObj.id}|${canonNo}`;
+        if (!mergedRouteDirsMap.has(key)) mergedRouteDirsMap.set(key, new Set());
+        mergedRouteDirsMap.get(key).add(dirBit);
+      };
+
+      // Case 0: VinBus station already merged into a regular EBMS stop (e.g. terminal loop)
+      if (sid >= 100000 && vbMergedTargetMap.has(sid)) {
+        const prevTarget = vbMergedTargetMap.get(sid);
+        prevTarget.routes.add(canonNo);
+        prevTarget.dirMask |= dirBit;
+        recordDir(prevTarget);
+        return prevTarget.id;
+      }
 
       // Case 1: exact StopId already present in stopsMap
       if (stopsMap.has(sid)) {
         const existing = stopsMap.get(sid);
         existing.routes.add(canonNo);
         existing.dirMask |= dirBit;
+        recordDir(existing);
         return existing.id;
       }
 
-      // Case 2: city/EBMS-served routes match nearest EBMS stop within 25 m
+      // Case 2: city/EBMS-served routes match nearest same-side EBMS stop safely (<=40m)
       if (allowCityDedupe) {
-        let best = null;
-        let bestDist = Infinity;
-        for (const es of ebmsStopsList) {
-          const d = haversineMetres(lat, lng, es.lat, es.lng);
-          if (d < bestDist) {
-            bestDist = d;
-            best = es;
+        if (sid >= 100000) {
+          const matched = matchRegularStop(st, canonNo, dirBit, ebmsStopsList, mergedRouteDirsMap);
+          if (matched) {
+            matched.routes.add(canonNo);
+            matched.code = appendVbIdToCode(matched.code, sid);
+            recordDir(matched);
+            mergedVbIds.add(sid);
+            vbMergedTargetMap.set(sid, matched);
+            return matched.id;
           }
-        }
-        if (best && bestDist <= 25.0) {
-          best.routes.add(canonNo);
-          best.dirMask |= dirBit;
-          return best.id;
+        } else {
+          let best = null;
+          let bestDist = Infinity;
+          for (const es of ebmsStopsList) {
+            const d = haversineMetres(lat, lng, es.lat, es.lng);
+            if (d < bestDist) {
+              bestDist = d;
+              best = es;
+            }
+          }
+          if (best && bestDist <= 25.0) {
+            best.routes.add(canonNo);
+            best.dirMask |= dirBit;
+            recordDir(best);
+            return best.id;
+          }
         }
       }
 
@@ -356,6 +503,7 @@ async function runHcmc({ dataDir, outDir, delay }) {
         const ex = stopsMap.get(sid);
         ex.routes.add(canonNo);
         ex.dirMask |= dirBit;
+        recordDir(ex);
         return ex.id;
       }
       stopsMap.set(sid, {
@@ -367,6 +515,8 @@ async function runHcmc({ dataDir, outDir, delay }) {
         routes: new Set([canonNo]),
         code: 'VB-INT',
         dirMask: dirBit,
+        initialDirMask: dirBit,
+        vbDirBits: new Set([dirBit]),
         addr,
         street,
       });
@@ -402,6 +552,13 @@ async function runHcmc({ dataDir, outDir, delay }) {
 
   // Disambiguate any new VinBus stops within 250 m
   disambiguateNewStops(stopsMap, newStopIds);
+
+  // Refine generic dirMask=3 stops when VinBus unambiguously confirms a single side
+  for (const s of stopsMap.values()) {
+    if (s.id < 100000 && s.initialDirMask === 3 && s.vbDirBits && s.vbDirBits.size === 1) {
+      s.dirMask = [...s.vbDirBits][0];
+    }
+  }
 
   // Sort & serialize outputs
   const stopsOut = [...stopsMap.values()]
@@ -480,6 +637,7 @@ async function runHcmc({ dataDir, outDir, delay }) {
       matchedRoutes,
       addedRoutes: [...new Set(addedRouteNos)].sort(),
       addedStops: vbIntCount,
+      mergedVbStops: mergedVbIds.size,
       internalStopIdFloor: 100000,
       internalStopCode: 'VB-INT',
       endpoints: {
@@ -505,7 +663,7 @@ async function runHcmc({ dataDir, outDir, delay }) {
 
   console.log(
     `HCMC VinBus integration complete -> ${outDir}/\n` +
-      `  Stops:       ${stopsOut.length} (+${vbIntCount} VB-INT stops)\n` +
+      `  Stops:       ${stopsOut.length} (+${vbIntCount} VB-INT stops, merged ${mergedVbIds.size} duplicates into EBMS stops)\n` +
       `  Routes:      ${routesOut.length} (${totalVariants} variants, matched=${matchedRoutes}, added=${metaOut.vinbus.addedRoutes.join(',')})\n` +
       `  Links:       ${totalLinks}`,
   );
@@ -518,6 +676,9 @@ async function runHanoi({ dataDir, outDir, delay }) {
   const timbusRouteNos = new Set();
   for (const row of stopsRaw) {
     const [id, name, lat, lng, routesCsv, code = '', dirMask = 3, addr = '', street = ''] = row;
+    const cleanCode = stripVbIdsFromCode(cleanText(code));
+    if (Number(id) >= 100000 || cleanCode === 'VB-INT') continue;
+    const initDir = Number(dirMask) || 3;
     const routesSet = new Set(String(routesCsv || '').split(',').map((x) => x.trim()).filter(Boolean));
     for (const rno of routesSet) timbusRouteNos.add(rno);
     stopsMap.set(id, {
@@ -527,8 +688,10 @@ async function runHanoi({ dataDir, outDir, delay }) {
       lat: Number(lat),
       lng: Number(lng),
       routes: routesSet,
-      code: cleanText(code),
-      dirMask: Number(dirMask) || 3,
+      code: cleanCode,
+      dirMask: initDir,
+      initialDirMask: initDir,
+      vbDirBits: new Set(),
       addr: cleanText(addr),
       street: cleanText(street),
     });
@@ -592,6 +755,9 @@ async function runHanoi({ dataDir, outDir, delay }) {
 
   const timbusStopsList = [...stopsMap.values()];
   const newStopIds = new Set();
+  const mergedVbIds = new Set();
+  const mergedRouteDirsMap = new Map();
+  const vbMergedTargetMap = new Map();
   const routeStopsOut = {};
   const addedRoutes = [];
 
@@ -611,11 +777,27 @@ async function runHanoi({ dataDir, outDir, delay }) {
       if (!isValidCoord(lat, lng, 'hn')) return null;
       const sid = Number(st.stationId);
       const dirBit = singleDir ? 1 : (vbDir === 1 ? 1 : 2);
+      const recordDir = (stopObj) => {
+        if (!stopObj.vbDirBits) stopObj.vbDirBits = new Set();
+        stopObj.vbDirBits.add(dirBit);
+        const key = `${stopObj.id}|${rno}`;
+        if (!mergedRouteDirsMap.has(key)) mergedRouteDirsMap.set(key, new Set());
+        mergedRouteDirsMap.get(key).add(dirBit);
+      };
+
+      if (sid >= 100000 && vbMergedTargetMap.has(sid)) {
+        const prevTarget = vbMergedTargetMap.get(sid);
+        prevTarget.routes.add(rno);
+        prevTarget.dirMask |= dirBit;
+        recordDir(prevTarget);
+        return prevTarget.id;
+      }
 
       if (stopsMap.has(sid)) {
         const ex = stopsMap.get(sid);
         ex.routes.add(rno);
         ex.dirMask |= dirBit;
+        recordDir(ex);
         return ex.id;
       }
 
@@ -632,7 +814,18 @@ async function runHanoi({ dataDir, outDir, delay }) {
         if (best && bestDist <= 25.0) {
           best.routes.add(rno);
           best.dirMask |= dirBit;
+          recordDir(best);
           return best.id;
+        }
+      } else {
+        const matched = matchRegularStop(st, rno, dirBit, timbusStopsList, mergedRouteDirsMap);
+        if (matched) {
+          matched.routes.add(rno);
+          matched.code = appendVbIdToCode(matched.code, sid);
+          recordDir(matched);
+          mergedVbIds.add(sid);
+          vbMergedTargetMap.set(sid, matched);
+          return matched.id;
         }
       }
 
@@ -642,6 +835,7 @@ async function runHanoi({ dataDir, outDir, delay }) {
         const ex = stopsMap.get(sid);
         ex.routes.add(rno);
         ex.dirMask |= dirBit;
+        recordDir(ex);
         return ex.id;
       }
       stopsMap.set(sid, {
@@ -653,6 +847,8 @@ async function runHanoi({ dataDir, outDir, delay }) {
         routes: new Set([rno]),
         code: sid >= 100000 ? 'VB-INT' : 'VB-CITY',
         dirMask: dirBit,
+        initialDirMask: dirBit,
+        vbDirBits: new Set([dirBit]),
         addr,
         street,
       });
@@ -670,6 +866,13 @@ async function runHanoi({ dataDir, outDir, delay }) {
   }
 
   disambiguateNewStops(stopsMap, newStopIds);
+
+  // Refine generic dirMask=3 stops when VinBus unambiguously confirms a single side
+  for (const s of stopsMap.values()) {
+    if (s.id < 100000 && s.initialDirMask === 3 && s.vbDirBits && s.vbDirBits.size === 1) {
+      s.dirMask = [...s.vbDirBits][0];
+    }
+  }
 
   const stopsOut = [...stopsMap.values()]
     .sort((a, b) => a.id - b.id)
@@ -713,6 +916,7 @@ async function runHanoi({ dataDir, outDir, delay }) {
       region: 'hn',
       addedRoutes: [...new Set(addedRoutes)].sort(),
       addedStops: newStopIds.size,
+      mergedVbStops: mergedVbIds.size,
     },
     sha256: {
       'hanoi-stops.json': stopsInfo.sha256,
@@ -729,7 +933,7 @@ async function runHanoi({ dataDir, outDir, delay }) {
 
   console.log(
     `Hanoi VinBus integration complete -> ${outDir}/\n` +
-      `  Stops:  ${stopsOut.length} (+${newStopIds.size} new stops)\n` +
+      `  Stops:  ${stopsOut.length} (+${newStopIds.size} new stops, merged ${mergedVbIds.size} duplicates into TimBus stops)\n` +
       `  Routes: ${routesOut.length} (added=${metaOut.vinbus.addedRoutes.join(',')})`,
   );
 }
