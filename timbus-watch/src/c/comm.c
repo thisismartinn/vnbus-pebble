@@ -88,9 +88,10 @@ void hb_comm_request_timeline_unpin(const char *route) {
 static void handle_status(int status) {
   if (status == HB_STATUS_OFFLINE) {
     g_app.offline_failed = true;
-    if (s_waiting_checking || g_app.stops_loading) {
+    if (s_waiting_checking || g_app.stops_loading || g_app.tracker_loading) {
       s_waiting_checking = false;
       g_app.stops_loading = false;
+      g_app.tracker_loading = false;
       hb_checking_window_close();
       hb_error_window_push(HB_ERR_OFFLINE, false);
     }

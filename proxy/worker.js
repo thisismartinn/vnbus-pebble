@@ -20,7 +20,7 @@
 
 const TIMBUS_BASE = 'http://timbus.vn/Engine/Business';
 const CATALOG_URL = 'https://raw.githubusercontent.com/thisismartinn/vnbus-pebble/build/data/hanoi-stops.json';
-const CACHE_VER = 'v5.2';
+const CACHE_VER = 'v5.3';
 
 // Required by timbus.vn (without Referer + X-Requested-With it returns st:false, dt:1)
 const TIMBUS_HEADERS = {
@@ -371,6 +371,15 @@ export default {
         if (cached) return cached;
 
         const payload = await fetchEta(stationId);
+        // TimBus returns {success:true, st:false, dt:null} when 0 live buses are approaching a stop
+        if (payload && payload.success === true && payload.st === false && payload.dt === null) {
+          const emptyResp = new Response(
+            JSON.stringify({ success: true, st: true, dt: [], msg: 'No live buses' }),
+            { headers: corsHeaders('public, max-age=10') }
+          );
+          ctx.waitUntil(cache.put(cacheKey, emptyResp.clone()));
+          return emptyResp;
+        }
         if (!payload || payload.st !== true || !Array.isArray(payload.dt)) {
           return new Response(JSON.stringify({ error: 'Upstream ETA rejected', upstream: payload }), {
             status: 502,
@@ -384,7 +393,7 @@ export default {
         return resp;
       }
 
-      return new Response(JSON.stringify({ service: 'hanoibus-proxy', ok: true, version: 5 }), {
+      return new Response(JSON.stringify({ service: 'hanoibus-proxy', ok: true, version: '5.3' }), {
         headers: corsHeaders('no-store')
       });
     } catch (err) {

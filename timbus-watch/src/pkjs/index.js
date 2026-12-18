@@ -417,6 +417,10 @@ function fetchStopEtasLive(stationId, cb) {
     return;
   }
   httpGetJson(cfg.proxyUrl + '/eta?stationId=' + encodeURIComponent(stationId), function (err, data) {
+    if (!err && data && data.success === true && data.st === false && data.dt === null) {
+      cb(null, []);
+      return;
+    }
     if (err || !data || data.st !== true || !Array.isArray(data.dt)) {
       cb(err || new Error('Bad ETA payload'));
       return;

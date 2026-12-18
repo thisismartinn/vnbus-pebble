@@ -276,27 +276,55 @@ void hb_draw_flag_icon(GContext *ctx, GPoint center, GColor color, bool mini) {
   #undef PY
 }
 
-// Floppy/Save icon for Saved result window & Saved header badge (uniform thick vector edges)
+// Official pebble-dev/iconography 25px_Floppy_disk_generic.svg (chamfered top-right corner, shutter, label)
 void hb_draw_save_icon(GContext *ctx, GPoint center, GColor color, bool mini) {
-  if (mini) {
-    if (hb_is_large()) {
-      draw_thick_rect(ctx, GRect(center.x - 6, center.y - 6, 13, 13), 2, color);
-      graphics_context_set_fill_color(ctx, color);
-      graphics_fill_rect(ctx, GRect(center.x - 3, center.y - 6, 7, 5), 0, GCornerNone);
-    } else {
-      draw_thick_rect(ctx, GRect(center.x - 4, center.y - 4, 9, 9), 1, color);
-      graphics_context_set_fill_color(ctx, color);
-      graphics_fill_rect(ctx, GRect(center.x - 2, center.y - 4, 5, 3), 0, GCornerNone);
+  int16_t sz = mini ? (hb_is_large() ? 16 : 12) : (hb_is_large() ? 58 : 42);
+  int16_t sw = mini ? (hb_is_large() ? 2 : 1) : (hb_is_large() ? 4 : 3);
+  int16_t ox = center.x - sz / 2;
+  int16_t oy = center.y - sz / 2;
+  #define FX(v) (ox + ((v) * sz) / 25)
+  #define FY(v) (oy + ((v) * sz) / 25)
+
+  // Outer chamfered floppy body: (4,22) -> (4,3) -> (19,3) -> (22,6) -> (22,22)
+  GPoint body[5] = {
+    GPoint(FX(4),  FY(22)),
+    GPoint(FX(4),  FY(3)),
+    GPoint(FX(19), FY(3)),
+    GPoint(FX(22), FY(6)),
+    GPoint(FX(22), FY(22))
+  };
+  GPathInfo bi = { .num_points = 5, .points = body };
+  GPath *pb = gpath_create(&bi);
+  if (pb) {
+    if (!mini) {
+      graphics_context_set_fill_color(ctx, GColorWhite);
+      gpath_draw_filled(ctx, pb);
     }
-    return;
+    graphics_context_set_stroke_color(ctx, color);
+    graphics_context_set_stroke_width(ctx, sw);
+    gpath_draw_outline(ctx, pb);
+    gpath_destroy(pb);
   }
-  int16_t s = hb_is_large() ? 52 : 36;
-  int16_t sw = hb_is_large() ? 4 : 3;
-  int16_t x = center.x - s / 2;
-  int16_t y = center.y - s / 2;
-  draw_thick_rect(ctx, GRect(x, y, s, s), sw, color);
-  draw_thick_rect(ctx, GRect(x + s / 5, y, s - (s * 2) / 5, s / 3), sw, color);
-  draw_thick_rect(ctx, GRect(x + s / 5, y + (s * 2) / 3, s - (s * 2) / 5, s / 3), sw, color);
+
+  // Top metal shutter: (8,3) -> (8,8) -> (17,8) -> (17,3)
+  graphics_context_set_stroke_color(ctx, color);
+  graphics_context_set_stroke_width(ctx, sw);
+  if (mini) {
+    graphics_context_set_fill_color(ctx, color);
+    graphics_fill_rect(ctx, GRect(FX(8), FY(3), FX(17) - FX(8), FY(9) - FY(3)), 0, GCornerNone);
+  } else {
+    graphics_draw_line(ctx, GPoint(FX(8),  FY(3)), GPoint(FX(8),  FY(8)));
+    graphics_draw_line(ctx, GPoint(FX(8),  FY(8)), GPoint(FX(17), FY(8)));
+    graphics_draw_line(ctx, GPoint(FX(17), FY(8)), GPoint(FX(17), FY(3)));
+  }
+
+  // Bottom paper label: (7,21) -> (7,13) -> (19,13) -> (19,21)
+  graphics_draw_line(ctx, GPoint(FX(7),  FY(21)), GPoint(FX(7),  FY(13)));
+  graphics_draw_line(ctx, GPoint(FX(7),  FY(13)), GPoint(FX(19), FY(13)));
+  graphics_draw_line(ctx, GPoint(FX(19), FY(13)), GPoint(FX(19), FY(21)));
+
+  #undef FX
+  #undef FY
 }
 
 // Small route badge: circular for <=3 chars, sharp 90-deg rectangle for 4+ chars (08BCT)
