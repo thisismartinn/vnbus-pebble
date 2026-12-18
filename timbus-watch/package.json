@@ -1,6 +1,6 @@
 {
   "name": "hanoibus-pebble",
-  "author": "MakeAwesomeHappen",
+  "author": "Martin",
   "version": "1.0.0",
   "keywords": [
     "pebble-app"
@@ -82,6 +82,16 @@
         {
           "type": "font",
           "name": "FONT_MONTSERRAT_34_BLACK",
+          "file": "fonts/montserrat_black.ttf",
+          "characterRegex": "[0-9A-Z]",
+          "targetPlatforms": [
+            "emery",
+            "gabbro"
+          ]
+        },
+        {
+          "type": "font",
+          "name": "FONT_MONTSERRAT_24_BLACK",
           "file": "fonts/montserrat_black.ttf",
           "characterRegex": "[0-9A-Z]",
           "targetPlatforms": [

@@ -86,6 +86,7 @@ typedef struct {
   GFont f_28;
   GFont f_28_bold;
   GFont f_badge;
+  GFont f_badge_med;
 
   // Connection & GPS state
   bool js_ready;
@@ -184,6 +185,7 @@ void hb_saved_window_push(bool animated);
 void hb_saved_window_reload(void);
 void hb_find_window_push(bool animated);
 void hb_find_window_on_stops_ready(void);
+void hb_find_window_redraw(void);
 void hb_checking_window_push(const char *route, uint8_t dir_mask);
 void hb_checking_window_close(void);
 void hb_error_window_push(HbErrorKind kind, bool replace_top);

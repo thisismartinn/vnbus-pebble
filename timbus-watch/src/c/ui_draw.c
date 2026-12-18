@@ -76,11 +76,11 @@ void hb_draw_mini_bus(GContext *ctx, GPoint o, GColor color) {
   graphics_fill_rect(ctx, GRect(o.x + 7, o.y + 11, 2, 1), 0, GCornerNone);
 }
 
-// Sharp 90-degree front-view bus icon for error / nobus screens (36x40)
+// Sharp 90-degree front-view bus icon for error / nobus screens
 void hb_draw_hero_bus(GContext *ctx, GPoint center, GColor fg, GColor bg, bool alert_badge) {
-  int16_t w = hb_is_large() ? 42 : 34;
-  int16_t h = hb_is_large() ? 42 : 34;
-  int16_t t = hb_is_large() ? 4 : 3;
+  int16_t w = hb_is_large() ? 58 : 38;
+  int16_t h = hb_is_large() ? 56 : 36;
+  int16_t t = hb_is_large() ? 5 : 3;
   int16_t x = center.x - w / 2;
   int16_t y = center.y - h / 2;
 
@@ -91,29 +91,30 @@ void hb_draw_hero_bus(GContext *ctx, GPoint center, GColor fg, GColor bg, bool a
 
   // Split windows
   int16_t win_w = (w - 5 * t) / 2;
-  int16_t win_h = (h * 30) / 100;
+  int16_t win_h = (h * 32) / 100;
   graphics_context_set_fill_color(ctx, fg);
   graphics_fill_rect(ctx, GRect(x + 2 * t, y + 2 * t, win_w, win_h), 0, GCornerNone);
   graphics_fill_rect(ctx, GRect(x + 3 * t + win_w, y + 2 * t, win_w, win_h), 0, GCornerNone);
 
   // Lower bumper bar + headlights
-  int16_t grill_y = y + (h * 62) / 100;
+  int16_t grill_y = y + (h * 64) / 100;
   graphics_fill_rect(ctx, GRect(x + 2 * t, grill_y, w - 4 * t, t), 0, GCornerNone);
-  graphics_fill_rect(ctx, GRect(x + 2 * t, grill_y + t + 2, t, t), 0, GCornerNone);
-  graphics_fill_rect(ctx, GRect(x + w - 3 * t, grill_y + t + 2, t, t), 0, GCornerNone);
+  graphics_fill_rect(ctx, GRect(x + 2 * t, grill_y + t + 3, t, t), 0, GCornerNone);
+  graphics_fill_rect(ctx, GRect(x + w - 3 * t, grill_y + t + 3, t, t), 0, GCornerNone);
 
   // Wheels
-  graphics_fill_rect(ctx, GRect(x + t, y + h, t * 2, t + 1), 0, GCornerNone);
-  graphics_fill_rect(ctx, GRect(x + w - 3 * t, y + h, t * 2, t + 1), 0, GCornerNone);
+  graphics_fill_rect(ctx, GRect(x + t, y + h, t * 2, t + 2), 0, GCornerNone);
+  graphics_fill_rect(ctx, GRect(x + w - 3 * t, y + h, t * 2, t + 2), 0, GCornerNone);
 
   if (alert_badge) {
-    int16_t bw = hb_is_large() ? 16 : 14;
+    int16_t bw = hb_is_large() ? 22 : 15;
     int16_t bx = x + w - bw / 2 - 2;
-    int16_t by = y - 4;
+    int16_t by = y - 5;
     graphics_context_set_fill_color(ctx, fg);
     graphics_fill_rect(ctx, GRect(bx, by, bw, bw), 0, GCornerNone);
     graphics_context_set_text_color(ctx, bg);
-    graphics_draw_text(ctx, "!", g_app.f_14_bold, GRect(bx, by - 2, bw, bw),
+    GFont af = hb_is_large() ? g_app.f_18_bold : g_app.f_14_bold;
+    graphics_draw_text(ctx, "!", af, GRect(bx, by - (hb_is_large() ? 2 : 2), bw, bw + 4),
                        GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
   }
 }
@@ -121,7 +122,7 @@ void hb_draw_hero_bus(GContext *ctx, GPoint center, GColor fg, GColor bg, bool a
 // Magnifying glass icon for start/find & Saved routes "Find nearby..."
 void hb_draw_search_icon(GContext *ctx, GPoint center, int16_t radius, GColor color) {
   graphics_context_set_stroke_color(ctx, color);
-  graphics_context_set_stroke_width(ctx, radius >= 10 ? 3 : 2);
+  graphics_context_set_stroke_width(ctx, radius >= 16 ? 4 : (radius >= 10 ? 3 : 2));
   graphics_draw_circle(ctx, center, radius);
   // Subtle inner horizontal bar matching HanoiBus.fig search lens
   if (radius >= 8) {
@@ -129,7 +130,7 @@ void hb_draw_search_icon(GContext *ctx, GPoint center, int16_t radius, GColor co
                        GPoint(center.x + radius / 2, center.y));
   }
   int16_t offset = (radius * 7) / 10;
-  int16_t handle = radius >= 10 ? 8 : 4;
+  int16_t handle = radius >= 16 ? 13 : (radius >= 10 ? 9 : 4);
   graphics_draw_line(ctx, GPoint(center.x + offset, center.y + offset),
                      GPoint(center.x + offset + handle, center.y + offset + handle));
 }
@@ -137,16 +138,19 @@ void hb_draw_search_icon(GContext *ctx, GPoint center, int16_t radius, GColor co
 // Branching-routes icon for start/saved/checking
 void hb_draw_checking_icon(GContext *ctx, GPoint center, GColor color) {
   graphics_context_set_stroke_color(ctx, color);
-  graphics_context_set_stroke_width(ctx, 2);
-  // Left node
-  GRect left = GRect(center.x - 16, center.y - 4, 8, 8);
-  GRect top  = GRect(center.x + 8, center.y - 14, 8, 8);
-  GRect bot  = GRect(center.x + 8, center.y + 6, 8, 8);
+  int16_t sw = hb_is_large() ? 3 : 2;
+  int16_t ns = hb_is_large() ? 13 : 9;
+  int16_t dx = hb_is_large() ? 22 : 16;
+  int16_t dy = hb_is_large() ? 16 : 11;
+  graphics_context_set_stroke_width(ctx, sw);
+  GRect left = GRect(center.x - dx, center.y - ns / 2, ns, ns);
+  GRect top  = GRect(center.x + dx - ns, center.y - dy - ns / 2, ns, ns);
+  GRect bot  = GRect(center.x + dx - ns, center.y + dy - ns / 2, ns, ns);
   graphics_draw_rect(ctx, left);
   graphics_draw_rect(ctx, top);
   graphics_draw_rect(ctx, bot);
-  graphics_draw_line(ctx, GPoint(center.x - 8, center.y), GPoint(center.x + 8, center.y - 10));
-  graphics_draw_line(ctx, GPoint(center.x - 8, center.y), GPoint(center.x + 8, center.y + 10));
+  graphics_draw_line(ctx, GPoint(left.origin.x + ns, center.y), GPoint(top.origin.x, center.y - dy));
+  graphics_draw_line(ctx, GPoint(left.origin.x + ns, center.y), GPoint(bot.origin.x, center.y + dy));
 }
 
 // Flag icon for Pinned result window & Pinned header badge
@@ -154,17 +158,27 @@ void hb_draw_flag_icon(GContext *ctx, GPoint center, GColor color, bool mini) {
   graphics_context_set_stroke_color(ctx, color);
   graphics_context_set_fill_color(ctx, color);
   if (mini) {
-    graphics_context_set_stroke_width(ctx, 1);
-    graphics_draw_line(ctx, GPoint(center.x - 4, center.y - 4), GPoint(center.x - 4, center.y + 5));
-    graphics_fill_rect(ctx, GRect(center.x - 3, center.y - 4, 7, 5), 0, GCornerNone);
+    if (hb_is_large()) {
+      graphics_context_set_stroke_width(ctx, 2);
+      graphics_draw_line(ctx, GPoint(center.x - 5, center.y - 7), GPoint(center.x - 5, center.y + 7));
+      graphics_fill_rect(ctx, GRect(center.x - 4, center.y - 7, 11, 8), 0, GCornerNone);
+    } else {
+      graphics_context_set_stroke_width(ctx, 1);
+      graphics_draw_line(ctx, GPoint(center.x - 4, center.y - 5), GPoint(center.x - 4, center.y + 5));
+      graphics_fill_rect(ctx, GRect(center.x - 3, center.y - 5, 8, 6), 0, GCornerNone);
+    }
     return;
   }
-  graphics_context_set_stroke_width(ctx, 3);
-  int16_t px = center.x - 10;
-  graphics_draw_line(ctx, GPoint(px, center.y - 16), GPoint(px, center.y + 16));
-  graphics_draw_rect(ctx, GRect(px, center.y - 15, 22, 14));
-  graphics_draw_line(ctx, GPoint(px + 22, center.y - 15), GPoint(px + 15, center.y - 8));
-  graphics_draw_line(ctx, GPoint(px + 15, center.y - 8), GPoint(px + 22, center.y - 1));
+  int16_t sw = hb_is_large() ? 4 : 3;
+  int16_t half_h = hb_is_large() ? 26 : 18;
+  int16_t fw = hb_is_large() ? 34 : 24;
+  int16_t fh = hb_is_large() ? 22 : 15;
+  graphics_context_set_stroke_width(ctx, sw);
+  int16_t px = center.x - fw / 2 + 2;
+  graphics_draw_line(ctx, GPoint(px, center.y - half_h), GPoint(px, center.y + half_h));
+  graphics_draw_rect(ctx, GRect(px, center.y - half_h, fw, fh));
+  graphics_draw_line(ctx, GPoint(px + fw, center.y - half_h), GPoint(px + fw - 9, center.y - half_h + fh / 2));
+  graphics_draw_line(ctx, GPoint(px + fw - 9, center.y - half_h + fh / 2), GPoint(px + fw, center.y - half_h + fh));
 }
 
 // Floppy/Save icon for Saved result window & Saved header badge
@@ -172,17 +186,25 @@ void hb_draw_save_icon(GContext *ctx, GPoint center, GColor color, bool mini) {
   graphics_context_set_stroke_color(ctx, color);
   graphics_context_set_fill_color(ctx, color);
   if (mini) {
-    graphics_draw_rect(ctx, GRect(center.x - 4, center.y - 4, 9, 9));
-    graphics_fill_rect(ctx, GRect(center.x - 2, center.y - 4, 5, 3), 0, GCornerNone);
+    if (hb_is_large()) {
+      graphics_context_set_stroke_width(ctx, 2);
+      graphics_draw_rect(ctx, GRect(center.x - 6, center.y - 6, 13, 13));
+      graphics_fill_rect(ctx, GRect(center.x - 3, center.y - 6, 7, 5), 0, GCornerNone);
+    } else {
+      graphics_context_set_stroke_width(ctx, 1);
+      graphics_draw_rect(ctx, GRect(center.x - 4, center.y - 4, 9, 9));
+      graphics_fill_rect(ctx, GRect(center.x - 2, center.y - 4, 5, 3), 0, GCornerNone);
+    }
     return;
   }
-  int16_t s = hb_is_large() ? 36 : 30;
+  int16_t s = hb_is_large() ? 52 : 34;
+  int16_t sw = hb_is_large() ? 4 : 3;
   int16_t x = center.x - s / 2;
   int16_t y = center.y - s / 2;
-  graphics_context_set_stroke_width(ctx, 3);
+  graphics_context_set_stroke_width(ctx, sw);
   graphics_draw_rect(ctx, GRect(x, y, s, s));
-  graphics_draw_rect(ctx, GRect(x + 6, y, s - 12, 10));
-  graphics_draw_rect(ctx, GRect(x + 6, y + s - 12, s - 12, 12));
+  graphics_draw_rect(ctx, GRect(x + s / 5, y, s - (s * 2) / 5, s / 3));
+  graphics_draw_rect(ctx, GRect(x + s / 5, y + (s * 2) / 3, s - (s * 2) / 5, s / 3));
 }
 
 // Small route badge: circular for <=3 chars, sharp 90-deg rectangle for 4+ chars (08BCT)
@@ -238,9 +260,9 @@ void hb_draw_route_badge_hero(GContext *ctx, GPoint center, int16_t radius,
                        GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
   } else {
     graphics_fill_circle(ctx, center, radius);
-    GFont f = (len <= 2) ? g_app.f_badge : (hb_is_large() ? g_app.f_24_bold : g_app.f_18_bold);
-    int16_t th = (len <= 2) ? (hb_is_large() ? 38 : 32) : (hb_is_large() ? 28 : 22);
-    int16_t ty = center.y - th / 2 - (len <= 2 ? 3 : 2);
+    GFont f = (len <= 2) ? g_app.f_badge : g_app.f_badge_med;
+    int16_t th = (len <= 2) ? (hb_is_large() ? 38 : 32) : (hb_is_large() ? 28 : 26);
+    int16_t ty = center.y - th / 2 - (len <= 2 ? 3 : (hb_is_large() ? 2 : 3));
     graphics_draw_text(ctx, route, f,
                        GRect(center.x - radius, ty, radius * 2, th),
                        GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);

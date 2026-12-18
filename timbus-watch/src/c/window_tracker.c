@@ -151,7 +151,7 @@ static void res_draw(Layer *layer, GContext *ctx) {
   graphics_fill_rect(ctx, b, 0, GCornerNone);
 
   int16_t cx = b.size.w / 2;
-  int16_t iy = (b.size.h * 34) / 100;
+  int16_t iy = (b.size.h * 33) / 100;
   if (s_res_is_save) {
     hb_draw_save_icon(ctx, GPoint(cx, iy), hb_accent_color(), false);
   } else {
@@ -159,14 +159,15 @@ static void res_draw(Layer *layer, GContext *ctx) {
   }
 
   graphics_context_set_text_color(ctx, GColorBlack);
-  int16_t ty = (b.size.h * 50) / 100;
-  graphics_draw_text(ctx, s_res_title, g_app.f_24_bold,
-                     GRect(10, ty, b.size.w - 20, 30),
+  int16_t ty = (b.size.h * 52) / 100;
+  GFont tf = hb_is_large() ? g_app.f_28_bold : g_app.f_24_bold;
+  graphics_draw_text(ctx, s_res_title, tf,
+                     GRect(10, ty, b.size.w - 20, 34),
                      GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
   if (s_res_sub[0]) {
-    GFont sf = hb_is_large() ? g_app.f_18 : g_app.f_14;
+    GFont sf = hb_is_large() ? g_app.f_24 : g_app.f_14;
     graphics_draw_text(ctx, s_res_sub, sf,
-                       GRect(12, ty + 32, b.size.w - 24, 46),
+                       GRect(12, ty + (hb_is_large() ? 36 : 30), b.size.w - 24, 58),
                        GTextOverflowModeWordWrap, GTextAlignmentCenter, NULL);
   }
 }
@@ -343,11 +344,11 @@ static void tracker_draw(Layer *layer, GContext *ctx) {
   if (is_pinned) {
     GSize lsz = graphics_text_layout_get_content_size(lbl, lbl_f, GRect(0, 0, 108, 28),
                                                       GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft);
-    hb_draw_flag_icon(ctx, GPoint(hi + 12 + lsz.w, bar_h + (hb_is_large() ? 16 : 13)), hero_fg, true);
+    hb_draw_flag_icon(ctx, GPoint(hi + (hb_is_large() ? 18 : 13) + lsz.w, bar_h + (hb_is_large() ? 16 : 13)), hero_fg, true);
   } else if (is_saved) {
     GSize lsz = graphics_text_layout_get_content_size(lbl, lbl_f, GRect(0, 0, 108, 28),
                                                       GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft);
-    hb_draw_save_icon(ctx, GPoint(hi + 12 + lsz.w, bar_h + (hb_is_large() ? 16 : 13)), hero_fg, true);
+    hb_draw_save_icon(ctx, GPoint(hi + (hb_is_large() ? 18 : 13) + lsz.w, bar_h + (hb_is_large() ? 16 : 13)), hero_fg, true);
   }
   graphics_draw_text(ctx, clk, clk_f,
                      GRect(b.size.w - hi - 66, bar_h + (hb_is_large() ? 5 : 4), 60, 22),
@@ -506,8 +507,8 @@ static void tracker_draw(Layer *layer, GContext *ctx) {
     GFont ndf = hb_is_large() ? g_app.f_18 : g_app.f_14;
     GFont nef = hb_is_large() ? g_app.f_24_bold : g_app.f_14_bold;
     int16_t tx = ri + 11 + bw;
-    int16_t eta_w = hb_is_large() ? 48 : 34;
-    int16_t dw = b.size.w - tx - ri - eta_w - 6;
+    int16_t eta_w = hb_is_large() ? 42 : 34;
+    int16_t dw = b.size.w - tx - ri - eta_w - 4;
     if (dw > 16) {
       graphics_draw_text(ctx, d_line, ndf,
                          GRect(tx, y + (row_h - (hb_is_large() ? 22 : 16)) / 2 - 1, dw, 24),

@@ -78,21 +78,25 @@ void hb_comm_request_timeline_pin(const char *route, const char *stop_name, int1
 static void handle_status(int status) {
   if (status == HB_STATUS_OFFLINE) {
     g_app.offline_failed = true;
-    if (s_waiting_checking) {
+    if (s_waiting_checking || g_app.stops_loading) {
       s_waiting_checking = false;
+      g_app.stops_loading = false;
       hb_checking_window_close();
       hb_error_window_push(HB_ERR_OFFLINE, false);
     }
   } else if (status == HB_STATUS_NO_GPS) {
     s_waiting_checking = false;
+    g_app.stops_loading = false;
     hb_checking_window_close();
     hb_error_window_push(HB_ERR_LOCATION_OFF, false);
   } else if (status == HB_STATUS_NOT_HANOI) {
     s_waiting_checking = false;
+    g_app.stops_loading = false;
     hb_checking_window_close();
     hb_error_window_push(HB_ERR_NOT_AVAILABLE, false);
   } else if (status == HB_STATUS_NO_BUS) {
     s_waiting_checking = false;
+    g_app.stops_loading = false;
     hb_checking_window_close();
     hb_error_window_push(HB_ERR_NO_BUS, false);
   }
@@ -125,6 +129,9 @@ static void inbox_received_cb(DictionaryIterator *iter, void *ctx) {
   if (t_loc) {
     const char *loc = t_loc->value->cstring;
     if (loc[0]) hb_strcopy(g_app.gps_loc, sizeof(g_app.gps_loc), loc);
+  }
+  if (t_acc || t_loc) {
+    hb_find_window_redraw();
   }
 
   Tuple *t_status = dict_find(iter, MESSAGE_KEY_Status);

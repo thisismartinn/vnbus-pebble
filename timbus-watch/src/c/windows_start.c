@@ -65,7 +65,7 @@ static int16_t saved_cell_height_cb(MenuLayer *ml, MenuIndex *idx, void *ctx) {
 static void saved_draw_row_cb(GContext *ctx, const Layer *cell_layer, MenuIndex *idx, void *ctx_ptr) {
   (void)ctx_ptr;
   GRect b = layer_get_bounds(cell_layer);
-  bool sel = menu_cell_layer_is_highlighted(cell_layer);
+  bool sel = (idx->row == s_saved_sel_row);
   GColor bg = sel ? hb_accent_color() : GColorWhite;
   GColor fg = sel ? GColorWhite : GColorBlack;
 
@@ -323,8 +323,8 @@ static void find_loading_draw(Layer *layer, GContext *ctx) {
   graphics_fill_rect(ctx, b, 0, GCornerNone);
 
   int16_t cx = b.size.w / 2;
-  int16_t icon_y = (b.size.h * 27) / 100 + s_find_bob_dy;
-  hb_draw_search_icon(ctx, GPoint(cx - 2, icon_y), hb_is_large() ? 14 : 11, hb_accent_color());
+  int16_t icon_y = (b.size.h * 26) / 100 + s_find_bob_dy;
+  hb_draw_search_icon(ctx, GPoint(cx - 3, icon_y), hb_is_large() ? 20 : 12, hb_accent_color());
 
   graphics_context_set_text_color(ctx, GColorBlack);
   int16_t tx_y = (b.size.h * 43) / 100;
@@ -336,12 +336,14 @@ static void find_loading_draw(Layer *layer, GContext *ctx) {
   static char sub[64];
   if (g_app.gps_loc[0] && g_app.gps_acc_m > 0) {
     snprintf(sub, sizeof(sub), "%s\n(GPS \xC2\xB1%d m)", g_app.gps_loc, g_app.gps_acc_m);
+  } else if (g_app.gps_acc_m > 0) {
+    snprintf(sub, sizeof(sub), "GPS \xC2\xB1%d m", g_app.gps_acc_m);
   } else {
     snprintf(sub, sizeof(sub), "Waiting for GPS...");
   }
-  GFont sf = hb_is_large() ? g_app.f_18 : g_app.f_14;
+  GFont sf = hb_is_large() ? g_app.f_24 : g_app.f_14;
   graphics_draw_text(ctx, sub, sf,
-                     GRect(12, tx_y + (hb_is_large() ? 64 : 52), b.size.w - 24, 46),
+                     GRect(12, tx_y + (hb_is_large() ? 64 : 52), b.size.w - 24, 56),
                      GTextOverflowModeWordWrap, GTextAlignmentCenter, NULL);
 }
 
@@ -397,7 +399,7 @@ static void stops_draw_row_cb(GContext *ctx, const Layer *cell_layer, MenuIndex 
   if (idx->row >= g_app.stop_count) return;
   HbStop *s = &g_app.stops[idx->row];
   GRect b = layer_get_bounds(cell_layer);
-  bool sel = menu_cell_layer_is_highlighted(cell_layer);
+  bool sel = (idx->row == s_stops_sel_row);
 
   GColor bg = sel ? hb_accent_color() : GColorWhite;
   GColor fg = sel ? GColorWhite : GColorBlack;
@@ -494,6 +496,7 @@ static void stops_sel_changed_cb(MenuLayer *ml, MenuIndex new_idx, MenuIndex old
 static void find_win_load(Window *w) {
   Layer *root = window_get_root_layer(w);
   GRect b = layer_get_bounds(root);
+  s_stops_sel_row = 0;
 
   s_stops_menu = menu_layer_create(b);
   menu_layer_set_normal_colors(s_stops_menu, GColorWhite, GColorBlack);
@@ -558,9 +561,16 @@ void hb_find_window_push(bool animated) {
 void hb_find_window_on_stops_ready(void) {
   if (!s_find_win || !s_stops_menu || !s_find_loading_layer) return;
   find_stop_anim();
+  s_stops_sel_row = 0;
   layer_set_hidden(s_find_loading_layer, true);
   layer_set_hidden(menu_layer_get_layer(s_stops_menu), false);
   menu_layer_reload_data(s_stops_menu);
+}
+
+void hb_find_window_redraw(void) {
+  if (s_find_loading_layer && !layer_get_hidden(s_find_loading_layer)) {
+    layer_mark_dirty(s_find_loading_layer);
+  }
 }
 
 // =============================================================================
@@ -581,12 +591,13 @@ static void checking_draw(Layer *layer, GContext *ctx) {
 
   graphics_context_set_text_color(ctx, GColorBlack);
   int16_t ty = (b.size.h * 46) / 100;
-  graphics_draw_text(ctx, "Checking...", g_app.f_24_bold,
-                     GRect(12, ty, b.size.w - 24, 30),
+  GFont tf = hb_is_large() ? g_app.f_28_bold : g_app.f_24_bold;
+  graphics_draw_text(ctx, "Checking...", tf,
+                     GRect(12, ty, b.size.w - 24, 34),
                      GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
-  GFont sf = hb_is_large() ? g_app.f_18 : g_app.f_14;
+  GFont sf = hb_is_large() ? g_app.f_24 : g_app.f_14;
   graphics_draw_text(ctx, "Checking which stop\nis closest to location", sf,
-                     GRect(14, ty + 32, b.size.w - 28, 46),
+                     GRect(14, ty + (hb_is_large() ? 36 : 30), b.size.w - 28, 58),
                      GTextOverflowModeWordWrap, GTextAlignmentCenter, NULL);
 }
 
@@ -645,7 +656,7 @@ static void err_draw(Layer *layer, GContext *ctx) {
   graphics_fill_rect(ctx, b, 0, GCornerNone);
 
   int16_t cx = b.size.w / 2;
-  hb_draw_hero_bus(ctx, GPoint(cx, (b.size.h * 30) / 100), hb_accent_color(), GColorWhite, true);
+  hb_draw_hero_bus(ctx, GPoint(cx, (b.size.h * 29) / 100), hb_accent_color(), GColorWhite, true);
 
   const char *title = "Offline";
   const char *sub   = "Check Bluetooth\nand the Pebble app";
@@ -662,12 +673,13 @@ static void err_draw(Layer *layer, GContext *ctx) {
 
   graphics_context_set_text_color(ctx, GColorBlack);
   int16_t ty = (b.size.h * 49) / 100;
-  graphics_draw_text(ctx, title, g_app.f_24_bold,
-                     GRect(10, ty, b.size.w - 20, 30),
+  GFont tf = hb_is_large() ? g_app.f_28_bold : g_app.f_24_bold;
+  graphics_draw_text(ctx, title, tf,
+                     GRect(10, ty, b.size.w - 20, 34),
                      GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
-  GFont sf = hb_is_large() ? g_app.f_18 : g_app.f_14;
+  GFont sf = hb_is_large() ? g_app.f_24 : g_app.f_14;
   graphics_draw_text(ctx, sub, sf,
-                     GRect(14, ty + 32, b.size.w - 28, 46),
+                     GRect(14, ty + (hb_is_large() ? 36 : 30), b.size.w - 28, 58),
                      GTextOverflowModeWordWrap, GTextAlignmentCenter, NULL);
 }
 

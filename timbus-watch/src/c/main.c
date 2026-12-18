@@ -45,14 +45,19 @@ static void load_fonts(void) {
   g_app.f_28      = fonts_get_system_font(FONT_KEY_GOTHIC_28);
   g_app.f_28_bold = fonts_get_system_font(FONT_KEY_GOTHIC_28_BOLD);
 #if defined(PBL_PLATFORM_EMERY) || defined(PBL_PLATFORM_GABBRO)
-  g_app.f_badge   = fonts_load_custom_font(resource_get_handle(RESOURCE_ID_FONT_MONTSERRAT_34_BLACK));
+  g_app.f_badge     = fonts_load_custom_font(resource_get_handle(RESOURCE_ID_FONT_MONTSERRAT_34_BLACK));
+  g_app.f_badge_med = fonts_load_custom_font(resource_get_handle(RESOURCE_ID_FONT_MONTSERRAT_24_BLACK));
 #else
-  g_app.f_badge   = fonts_load_custom_font(resource_get_handle(RESOURCE_ID_FONT_MONTSERRAT_28_BLACK));
+  g_app.f_badge     = fonts_load_custom_font(resource_get_handle(RESOURCE_ID_FONT_MONTSERRAT_28_BLACK));
+  g_app.f_badge_med = g_app.f_24_bold;
 #endif
 }
 
 static void unload_fonts(void) {
   fonts_unload_custom_font(g_app.f_badge);
+#if defined(PBL_PLATFORM_EMERY) || defined(PBL_PLATFORM_GABBRO)
+  fonts_unload_custom_font(g_app.f_badge_med);
+#endif
 }
 
 static void init(void) {
