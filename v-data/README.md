@@ -1,19 +1,22 @@
-# v-data — VinBus Hanoi live data: learnings, guide, client & proxy
+# v-data — VinBus Hanoi & HCMC live data: learnings, guide, client & proxy
 
-Everything learned on 18 Dec 2026 while exploring how the HanoiBus Pebble app
-(`vnbus-pebble`, on branch `hn-bus`) can track buses from the public VinBus map at
-<https://maps.vinbus.vn/hn>. It contains the working client, a terminal tracker, an HTTPS
-proxy for PKJS, a real captured sample, and this write-up.
+Everything learned on 18 Dec 2026 while exploring how HanoiBus & HCMCBus (`vnbus-pebble`)
+can track buses from the public VinBus map at <https://maps.vinbus.vn/hn> and
+<https://maps.vinbus.vn/hcm>. It contains the working dual-city client, a terminal tracker,
+an HTTPS proxy for PKJS, real captured samples for both cities, and this write-up.
 
-It is **standalone from the existing HanoiBus app/proxy**: `app/` + `proxy/worker.js` serve
-TimBus only (stops without TimBus live data — E01–E11, Metro, OCT/OCP, route 49, CNG — show
-`No live GPS` in the app today); everything in `v-data/` is the new VinBus source, not yet
-wired into the watch.
+On `hn-bus`, `v-data/` fills the TimBus `No live GPS` gap (`E01–E11`, Metro 2A/3, `OCT`/`OCP`,
+route `49`, CNG `142–163`). On `hcmc-bus`, VinBus (`regionCode=hcm`) also bypasses the
+Cloudflare WAF blocking `apicms.ebms.vn` outside Vietnam, adds missing electric/airport/river
+routes (`TIA`, `TGC1`, `GIH1`, `164`, `62-6`), and accepts HCMC EBMS `StopId`s directly with
+`isInternalStation=0`.
 
-**Status: verified live.** Stop `160705` (Đối diện cổng Parabol ĐH Bách Khoa – 64 Giải Phóng)
-returned 11 routes at the stop cluster, 7 live vehicles on 3 routes (4× route 32, 2× 21A,
-1× 21B), data age 0–10 s, at ~22:20 ICT. TimBus's website API returned `st:false` at the
-same hour.
+**Status: verified live for both Hanoi (`hn`) and Ho Chi Minh City (`hcm`).**
+- **Hanoi:** Stop `160705` (Đối diện cổng Parabol ĐH Bách Khoa – 64 Giải Phóng) and TimBus
+  `StationID=157` returned 11 routes and live vehicles with `isInternalStation=0/1`.
+- **HCMC:** EBMS `StopId=7274` (Sân khấu Sen Hồng, Q1) returned 26 route groups and 20 live
+  vehicles; VinBus internal stop `139929` (Vinhomes Grand Park) returned live `D4`/`180`;
+  `139836` (`TIA` TSN T3) returned live scheduled departures (`scheduled[]`).
 
 > **Use it like a person, not a scraper.** This is unofficial interoperability with the same
 > unauthenticated API the public map uses. The "encryption" is not access control — the key
@@ -25,13 +28,14 @@ same hour.
 
 | File | What |
 |---|---|
-| `README.md` | This document: all findings, endpoint reference, guides, caveats, probe log |
-| `client.mjs` | Zero-dependency `Vinbus` client: decrypt, API calls, normalised arrivals (Web APIs only → Node 18+, Workers, browsers) |
-| `track.mjs` | Terminal tracker: nearest stops, live arrivals, `--watch`, `--json` |
-| `worker.mjs` | Cloudflare Worker handler: `/health`, `/near`, `/arrivals`, `/routes`, TTL cache, optional `PROXY_TOKEN` |
+| `README.md` | This document: all findings, endpoint reference (HN + HCMC), guides, caveats, probe log |
+| `client.mjs` | Zero-dependency `Vinbus` client: decrypt, auto `detectRegion(lat, lng)`, NFC cleaning, scheduled departures, `toWatchEtaPayload()` |
+| `track.mjs` | Terminal tracker: nearest stops (auto-detects `hn`/`hcm`), live arrivals, `--watch`, `--json` |
+| `worker.mjs` | Cloudflare Worker handler: `/health`, `/near`, `/nearby`, `/arrivals`, `/eta`, `/routes`, TTL cache, optional `PROXY_TOKEN` |
 | `local-server.mjs` | Runs `worker.mjs` on `localhost:8787` for testing / LAN |
 | `wrangler.toml` | Worker deploy config |
-| `sample-live.json` | Real capture: stop detail, 5 nearest stops, raw route-group excerpt (32, 25), normalised arrivals |
+| `sample-live.json` | Real Hanoi capture (`stationId=160705`, `regionCode=hn`) |
+| `sample-live-hcm.json` | Real HCMC capture (`7274` EBMS city ID, `139929` VGP internal, `139836` TSN `TIA`) |
 
 No build step and no npm install — Node 18+ only.
 
@@ -42,20 +46,21 @@ No build step and no npm install — Node 18+ only.
 ```bash
 # from the repo root (vnbus-pebble/)
 
-# Nearest stops to a GPS fix (duplicates merged, real haversine distances)
-node v-data/track.mjs --lat 21.0049 --lng 105.8412
+# Nearest stops to a GPS fix (region auto-detected: hn or hcm)
+node v-data/track.mjs --lat 21.0049 --lng 105.8412             # Hanoi (Bách Khoa)
+node v-data/track.mjs --lat 10.7671 --lng 106.6948             # HCMC (Quận 1)
 
 # Live arrivals for one stop (one poll)
-node v-data/track.mjs --station 160705
+node v-data/track.mjs --station 160705                         # Hanoi internal cluster
+node v-data/track.mjs --station 157 --region hn                # Hanoi TimBus StationID directly
+node v-data/track.mjs --station 7274 --region hcm              # HCMC EBMS StopId directly
+node v-data/track.mjs --station 139929 --region hcm --watch    # HCMC VinBus internal stop
 
-# Nearest stop #2 from that GPS fix, live arrivals
-node v-data/track.mjs --lat 21.0049 --lng 105.8412 --pick 2
-
-# Keep tracking (polls every 20 s, clears screen when TTY, Ctrl-C to stop)
-node v-data/track.mjs --station 160705 --watch
+# Nearest stop #2 from a GPS fix, live arrivals
+node v-data/track.mjs --lat 10.7671 --lng 106.6948 --pick 2
 
 # Machine-readable (normalised shape for the watch)
-node v-data/track.mjs --station 160705 --json
+node v-data/track.mjs --station 7274 --region hcm --json
 
 # Proxy for PKJS / phone / LAN
 node v-data/local-server.mjs                 # http://localhost:8787
@@ -64,12 +69,13 @@ cd v-data && npx wrangler deploy             # optional: Cloudflare Workers
 
 CLI options: `--lat`, `--lng`, `--station <id>`, `--pick <n>` (1-based), `--watch`,
 `--interval <sec>` (default 20), `--r <metres>` (default 600), `--internal 0|1` (auto-detected
-from station detail when omitted), `--region <code>` (default `hn`), `--json`, `--help`.
+from station detail or `id >= 100000` when omitted), `--region hn|hcm` (auto-detected from
+`--lat`/`--lng`, default `hn`), `--json`, `--help`.
 
 Sample output:
 
 ```
-160705 · Đối diện cổng Parabol ĐH Bách Khoa - 64 Giải Phóng · Đối diện cổng Parabol ĐH Bách Khoa - 62 Giải Phóng
+160705 (hn) · Đối diện cổng Parabol ĐH Bách Khoa - 64 Giải Phóng · Đối diện cổng Parabol ĐH Bách Khoa - 62 Giải Phóng
 22:23:07 · 3 live route(s), 8 idle · fetched 2026-12-18T15:23:07.324Z
 
   #  ROUTE  NEXT     AFTER    DIST    SPEED   PLATE       AGE   DIR  TERMINUS
@@ -214,51 +220,50 @@ unless noted; all responses are encrypted (hex string) unless marked plain.
 
 ### 3.2 Deriving direction labels (`▲` / `▼` + terminus)
 
-`direction: 0` is outbound (▲), `1` is inbound (▼). The terminus for each direction comes
-from `/client/route/detail`:
+Across both Hanoi and HCMC, VinBus labels the two ends of `routeName` (`A - B`) consistently:
+- `direction: 1` is **Outbound** (`outDest`, heading toward 2nd terminus `B`, e.g. Hanoi `32` → `Nhổn`, HCMC `01` → `BX Chợ Lớn`, HCMC `152` → `SB TSN`)
+- `direction: 0` is **Inbound** (`inDest`, heading toward 1st terminus `A`, e.g. Hanoi `32` → `BX Giáp Bát`, HCMC `01` → `Ga Ba Son`, HCMC `152` → `KDC Trung Sơn`)
+
+*(Note: in `v-data` raw JSON, `arrow` keeps `'up'` for `direction === 0` and `'down'` for `direction === 1` for backwards compatibility, while `outDest` / `inDest` and `toWatchEtaPayload()` map `dir: 1` Outbound / `dir: 2` Inbound consistently with HanoiBus and HCMCBus.)*
+
+The terminus for each direction comes from `/client/route/detail`:
 
 1. Group `stations[]` by `stationDirection`.
 2. Take the station with the **highest `stationOrder`** in each direction.
-3. Strip the `(A) ` / `(B) ` prefix, e.g. route 32:
-   - direction 0 → `(A) BX Giáp Bát` (route runs Nhổn → Giáp Bát)
-   - direction 1 → `(B) Nhổn` (route runs Giáp Bát → Nhổn)
+3. Strip `(A) ` / `(B) ` prefixes and stray trailing periods.
 
 Fallback if `route/detail` fails: split `routeName` on ` - ` — direction 0 takes the first
-part, direction 1 the last part (direction 0 heads to the stop named first). The result is
-cached 24 h per route in `client.mjs`.
+part (`A`), direction 1 the last part (`B`). Cached 24 h per route in `client.mjs`.
+
+**Direct city `StationID` / `StopId` equivalence:** Both Hanoi TimBus IDs (e.g. `157`, `171`, `452`)
+and HCMC EBMS `StopId`s (e.g. `26`, `506`, `7274`, `7790`) work directly on VinBus
+`estimate_bus_to_station` with `isInternalStation=0`. VinBus-only internal IDs (`>= 100000`,
+such as HCMC `TIA` `139836` or VGP `139929`) require `isInternalStation=1`.
 
 ### 3.3 Schedules (fallback only)
 
 `/client/route/timeline` gives scheduled departure times per weekday as seconds after
 midnight (`18000` = 05:00). `route/detail` also embeds `timeTableIn`/`timeTableOut` and
-`operationTime` (e.g. E01 `05:00-21:00`, Metro 2A `05:30 - 22:00`). These are useful for the
-watch's "first bus tomorrow" End screen and as a clearly-labelled *scheduled* fallback when
-live data is stale — never mix them silently with live ETAs.
+`operationTime` (e.g. E01 `05:00-21:00`, Metro 2A `05:30 - 22:00`). Some shuttle routes such
+as HCMC `TIA` also return upcoming scheduled departures (`type: 1`, `"Lịch xuất bến"`,
+numeric `time >= 0`). `client.mjs` collects those separately into `scheduled[]` so they
+never mix into live `buses[]`.
 
 ---
 
-## 4. Coverage (Hanoi, `regionCode=hn`, 18 Dec 2026)
+## 4. Coverage (`hn` & `hcm`, 18 Dec 2026)
 
-`/client/route/list?regionCode=hn` returned **176 routes**:
-
-- `routeType: 1` (bus): 173 routes
+### Hanoi (`regionCode=hn`) — 176 routes
+- `routeType: 1` (bus): 173 routes (33 flagged `isInternalRoute: true`)
 - `routeType: 3` (metro): 2 — **Metro 2A** Cát Linh – Hà Đông, **Metro 3** Nhổn – Ga Hà Nội
 - `routeType: 6`: 1 — **NIA** Tuyến Nội Khu Sân Bay T1–T2
+- VinBus electric & special: **E01–E11**, `E06TC`/`E07TC`/`E11TC`, **OCT1/OCT2**, **OCP1/OCP2**, **NIA**, **SMC1**, **43**, **49**, **BRT01**, CNG **142–163**, plus city routes **01–163**.
 
-Named groups present:
-
-- VinBus electric: **E01–E11** plus `E06TC`, `E07TC`, `E11TC`
-- **OCT1, OCT2, OCP1, OCP2, NIA, SMC1**
-- **49**, **43**, **BRT01**
-- **142, 143, 144, 146, 146CT, 157, 158, 159, 160, 161, 162, 163** (CNG + variants)
-- City routes **01–163** with many `TC`/`CT` variants (e.g. `03A`, `03B`, `08BCT`, `20A`,
-  `35B`, `101B`, `128`-range, `146CT`, …) — see `routes` in `/client/route/list` or the proxy's `/routes`.
-
-33 routes are flagged `isInternalRoute: true` (the electric, metro-adjacent, OCT/OCP/NIA/SMC1
-and selected city routes).
-
-Live ETA behaviour was verified at one stop cluster on 18 Dec evening. Daytime coverage of
-every route (especially E01–E11, metro lines) has **not** been probed yet.
+### Ho Chi Minh City (`regionCode=hcm`) — 178 routes
+- **17 internal routes** (`isInternalRoute: true`), including VinBus electric **D4**, **179**, **180**, **TGC1** (The Global City), **TIA** (TSN T1–T2–T3 shuttle), **GIH1** (Suối Tiên – GIHUB), plus **32, 33, 38, 45, 53, 64, 93, 127, 140, 148, 150**.
+- **Metro & Waterbus:** **MRT01** (`routeId=384`, `routeType=2`, matches EBMS `MRT1`) and **Water Bus 01** (`routeId=10951`, `routeType=101`, matches EBMS `SWB1`).
+- **5 routes missing from the static EBMS dump:** **`62-6`**, **`164`**, **`GIH1`**, **`TGC1`**, **`TIA`** (plus internal Vinhomes Grand Park stops on **`179`**, **`180`**, **`D4`**). *(Test stub `10010` "Hỗ trợ kĩ thuật" is excluded during DB integration.)*
+- Live ETA verified for both EBMS city stops (`7274` with `isInternalStation=0`: 20 live vehicles across 26 route groups) and VinBus internal stops (`139929` VGP, `139836` TSN `TIA`).
 
 ---
 
@@ -354,20 +359,22 @@ cd v-data && npx wrangler secret put PROXY_TOKEN
 
 | Route | Query | Returns |
 |---|---|---|
-| `GET /health` | — | `{ ok, service, time }` |
-| `GET /near` | `lat`, `lng`, `r=600`, `region=hn` | `{ lat, lng, radius, region, fetchedAt, stops[] }` (deduped, `distanceM`, `mergedStationIds`, `arrRouteNo`) |
+| `GET /health` | — | `{ ok, service, regions: ["hn", "hcm"], time }` |
+| `GET /near` | `lat`, `lng`, `r=600`, `region` (auto-detected) | `{ lat, lng, radius, region, fetchedAt, stops[] }` (deduped, `distanceM`, `mergedStationIds`, `cityStationId`, `arrRouteNo`) |
+| `GET /nearby` | `lat`, `lng`, `dis=600`, `route=`, `region` (auto-detected) | `{ count, region, source: "vinbus", stops[] }` (`id`, `name`, `lat`, `lng`, `dist`, `dir`, `isInternal`, `cityStationId`, `routes`) |
 | `GET /arrivals` | `stationId`, `internal=0\|1` (auto if omitted), `ttl=15`, `region=hn` | `{ ...normalised arrivals, isInternalStation }` |
+| `GET /eta` | `stationId`, `internal=0\|1` (auto if omitted), `ttl=15`, `region=hn` | `{ success, st, source: "vinbus", region, etas[], dt[], routes[] }` (watch/PKJS format) |
 | `GET /routes` | `region=hn` | `{ region, routes }` |
 
+- Auto-region detection: omitting `region` on `/near` or `/nearby` uses `detectRegion(lat, lng)` (`hn` for Hanoi, `hcm` for Greater HCMC + Côn Đảo).
 - CORS is `*`; only `GET` (+ `OPTIONS`) allowed. If `PROXY_TOKEN` is set, pass
   `?token=…` or `X-Proxy-Token: …`.
-- Caching (in-isolate TTL map, also sent as `Cache-Control`): `/arrivals` 15 s per
+- Caching (in-isolate TTL map, also sent as `Cache-Control`): `/arrivals` & `/eta` 15 s per
   stop+internal flag (upstream hit at most once per 15 s; the website uses 20 s polls),
-  `/near` 60 s per rounded 4-decimal coordinate + radius, `/routes` and terminus details
-  1 h–24 h in `client.mjs`.
-- Verified locally: two immediate `/arrivals?stationId=160705` calls returned the identical
-  `fetchedAt`; missing `stationId` → 400; `/near` returned 3 deduped stops within 300 m;
-  `/routes` returned 176 routes.
+  `/near` & `/nearby` 60 s per rounded 4-decimal coordinate + radius, `/routes` and terminus
+  details 1 h–24 h in `client.mjs`.
+- Verified locally: `/near` and `/nearby` auto-detected both `hn` and `hcm`; `/eta` returned
+  watch-ready `etas[]` & `dt[]` for Hanoi `157`/`160705` and HCMC `7274`/`139929`.
 
 ---
 
@@ -461,6 +468,7 @@ Suggested integration path (not implemented here):
 | 22:17 | `GET /client/route/timeline?routeId=32&...&weekday=0/1/7/8` | 0,1 OK; 7,8 → 400 |
 | 22:18–22:22 | stop 634, 160705, 110600, 160192 | 634: 3 routes idle; 160705 & 110600: identical 11-route cluster; 160192 (other side): 6 routes with opposite directions |
 | 22:20–22:23 | CLI + local Worker (`/health`, `/near`, `/arrivals`, `/routes`) | all verified; `/arrivals` cache returns identical `fetchedAt` on repeat |
+| 22:40–22:48 | HCMC live probe (`regionCode=hcm`) | 178 routes (17 internal); EBMS `StopId=7274` (`isInternalStation=0`) returned 26 route groups / 20 live vehicles; VGP `139929` (`D4`/`180` live); TSN `139836` (`TIA` `scheduled[]`); integrated via `scripts/integrate-vinbus.mjs` |
 
 Comparison at ~22:20: TimBus website API `act=partremained` returned
 `{"success":true,"st":false,"dt":1,"msg":"Construct"}`; VinBus returned live vehicles.

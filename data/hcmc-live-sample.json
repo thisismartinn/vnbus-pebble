@@ -1,0 +1,152 @@
+{
+  "_note": "HCMC EBMS live payload & HCMCBus offline/emulator demo dataset. Prediction schema: GET https://apicms.ebms.vn/prediction/predictbystopid/{stopId}. Stop 26 = KTX Trần Hưng Đạo (135 Trần Hưng Đạo, Quận 1).",
+  "ebms_predictbystopid_stop_26": [
+    {
+      "arrs": [
+        {
+          "d": 99.61877549499047,
+          "dts": "2026-11-12T09:15:10+07:00",
+          "s": 11.0,
+          "sts": 0,
+          "t": 19,
+          "v": "50F03035"
+        },
+        {
+          "d": 800.9797679666697,
+          "dts": "2026-11-12T09:15:02+07:00",
+          "s": 0.0,
+          "sts": 0,
+          "t": 154,
+          "v": "50H73998"
+        }
+      ],
+      "r": 128,
+      "rN": "Bến Thành - Chợ Long Phước",
+      "rNo": "88",
+      "s": 26,
+      "sN": "KTX Trần Hưng Đạo",
+      "v": 1,
+      "vN": "Chợ Long Phước"
+    },
+    {
+      "arrs": [
+        {
+          "d": 1420.5,
+          "dts": "2026-11-12T09:15:08+07:00",
+          "s": 24.0,
+          "sts": 0,
+          "t": 310,
+          "v": "51B20418"
+        }
+      ],
+      "r": 37,
+      "rN": "Khu dân cư Trung Sơn - Bến Thành - Sân bay Tân Sơn Nhất",
+      "rNo": "152",
+      "s": 26,
+      "sN": "KTX Trần Hưng Đạo",
+      "v": 73,
+      "vN": "Sân bay Tân Sơn Nhất"
+    },
+    {
+      "arrs": [
+        {
+          "d": 2180.0,
+          "dts": "2026-11-12T09:15:05+07:00",
+          "s": 18.0,
+          "sts": 0,
+          "t": 460,
+          "v": "50H19203"
+        }
+      ],
+      "r": 1,
+      "rN": "Ga Ba Son - Bến xe buýt Chợ Lớn",
+      "rNo": "01",
+      "s": 26,
+      "sN": "KTX Trần Hưng Đạo",
+      "v": 2,
+      "vN": "Ga Ba Son"
+    }
+  ],
+  "ebms_stop_sample": {
+    "StopId": 26,
+    "Code": "Q1 137",
+    "Name": "KTX Trần Hưng Đạo",
+    "StopType": "Nhà chờ",
+    "Zone": "Quận 1",
+    "Ward": "Phường Cầu Ông Lãnh",
+    "AddressNo": "135",
+    "Street": "Trần Hưng Đạo",
+    "SupportDisability": null,
+    "Status": "Đang khai thác",
+    "Lng": 106.694824,
+    "Lat": 10.767064,
+    "Search": "KTHD 135 THD",
+    "Routes": "01, 139, 152, 45, 53, 56, 75, 86, 88"
+  },
+  "demo_stops": [
+    {
+      "id": 26,
+      "name": "KTX Trần Hưng Đạo · 135",
+      "dist": 45,
+      "dir": 0,
+      "lat": 10.767064,
+      "lng": 106.694824,
+      "nextRoute": "88",
+      "nextMin": 3,
+      "routes": ["01", "139", "152", "45", "53", "56", "75", "86", "88"]
+    },
+    {
+      "id": 8206,
+      "name": "Ga Bến Thành · 2-4",
+      "dist": 383,
+      "dir": 0,
+      "lat": 10.770021,
+      "lng": 106.696622,
+      "nextRoute": "155",
+      "nextMin": 6,
+      "routes": ["155", "156D", "156V"]
+    },
+    {
+      "id": 30,
+      "name": "ĐTC Hàm Nghi · 1",
+      "dist": 746,
+      "dir": 0,
+      "lat": 10.771001,
+      "lng": 106.700356,
+      "nextRoute": "152",
+      "nextMin": 4,
+      "routes": ["109", "152", "52", "93"]
+    },
+    {
+      "id": 506,
+      "name": "ĐH Bách Khoa",
+      "dist": 4102,
+      "dir": 0,
+      "lat": 10.772603,
+      "lng": 106.657698,
+      "nextRoute": "08",
+      "nextMin": 5,
+      "routes": ["08", "50", "59", "63-1", "94"]
+    }
+  ],
+  "demo_etas": {
+    "26": [
+      { "route": "88",  "dest": "Chợ Long Phước", "sec": 154, "dir": 1, "outDest": "Chợ Long Phước", "inDest": "Bến Thành" },
+      { "route": "152", "dest": "SB TSN",         "sec": 310, "dir": 1, "outDest": "SB TSN",         "inDest": "KDC Trung Sơn" },
+      { "route": "01",  "dest": "Ga Ba Son",      "sec": 460, "dir": 2, "outDest": "BX Chợ Lớn",     "inDest": "Ga Ba Son" },
+      { "route": "45",  "dest": "BX Miền Đông",   "sec": 680, "dir": 1, "outDest": "BX Miền Đông",   "inDest": "ĐH Kinh tế" }
+    ],
+    "8206": [
+      { "route": "155",  "dest": "Ga Nhà hát TP", "sec": 360, "dir": 1, "outDest": "Ga Nhà hát TP", "inDest": "" },
+      { "route": "156D", "dest": "BV Mắt TP.HCM", "sec": 540, "dir": 1, "outDest": "BV Mắt TP.HCM", "inDest": "" }
+    ],
+    "30": [
+      { "route": "152", "dest": "SB TSN", "sec": 240, "dir": 1, "outDest": "SB TSN", "inDest": "KDC Trung Sơn" },
+      { "route": "109", "dest": "SB TSN", "sec": 480, "dir": 1, "outDest": "SB TSN", "inDest": "BX Sài Gòn" }
+    ],
+    "506": [
+      { "route": "08", "dest": "ĐH Quốc gia", "sec": 300, "dir": 1, "outDest": "ĐH Quốc gia", "inDest": "BX Quận 8" },
+      { "route": "50", "dest": "ĐH Quốc gia", "sec": 600, "dir": 1, "outDest": "ĐH Quốc gia", "inDest": "ĐH Bách khoa" }
+    ]
+  }
+}
