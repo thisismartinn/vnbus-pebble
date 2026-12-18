@@ -58,6 +58,16 @@ Then either:
 
 Demo mode can also be toggled in **HanoiBus Settings** for offline/emulator testing.
 
+## VinBus Live Data (explored, not yet wired)
+
+TimBus has no live data for several Hanoi operators (`E01–E11`, Metro 2A & 3, `OCT/OCP`, route `49`, CNG `142–163`). VinBus's public map API does cover all 176 Hanoi routes and returns every approaching vehicle per route. Learnings, endpoint reference, a working client, terminal tracker, proxy and a real capture live in [`v-data/`](v-data/README.md):
+
+```bash
+node v-data/track.mjs --lat 21.0049 --lng 105.8412      # nearest stops
+node v-data/track.mjs --station 160705 --watch          # live arrivals every 20 s
+node v-data/local-server.mjs                            # proxy on :8787
+```
+
 ## CI, Draft Releases & Pebble Appstore Publishing
 
 - **Automated Builds & Draft Releases ([`.github/workflows/build.yml`](.github/workflows/build.yml)):** Every push to `hn-bus` (or `v*` tag) installs `pebble-tool` + the latest Pebble SDK, builds `hanoibus.pbw` across all 7 platforms, uploads it as a build artifact, and creates a **Draft GitHub Release**.
@@ -70,6 +80,7 @@ Demo mode can also be toggled in **HanoiBus Settings** for offline/emulator test
 | [`app/`](app/) | Pebble watchapp: modular C (`hanoibus.h`, `main.c`, `storage.c`, `ui_draw.c`, `comm.c`, `windows_start.c`, `window_tracker.c`), PKJS (`src/pkjs/index.js`), launcher & `publishedMedia` `BUS_PIN` icons |
 | [`proxy/`](proxy/) | Serverless Cloudflare Worker HTTPS→HTTP proxy for `timbus.vn` (`worker.js` `v5.4`, `wrangler.toml`) |
 | [`data/`](data/) | Full 4,440-stop Hanoi TimBus catalog (`hanoi-stops.json`) and live payload reference |
+| [`v-data/`](v-data/README.md) | VinBus live-data learnings & guide, Node client/CLI tracker, Cloudflare Worker proxy, real capture (`sample-live.json`) |
 | [`store/`](store/) | Pebble Appstore icons (`icon-48.png`, `icon-80.png`, `icon-144.png`), `banner-720x320.png`, and per-platform emulator screenshots (`screenshots/<platform>_*.png`) |
 | [`scripts/`](scripts/) | Repeatable QEMU emulator screenshot generator (`capture-store-screenshots.py`) |
 | [`.github/workflows/`](.github/workflows/) | `build.yml` (CI + Draft Releases) and `publish.yml` (Pebble Appstore publish via `pebble publish`) |

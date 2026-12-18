@@ -12,3 +12,8 @@ app/.waf-*
 __pycache__/
 *.py[cod]
 .pytest_cache/
+
+# Node / Wrangler (v-data proxy)
+node_modules/
+.wrangler/
+v-data/.wrangler/
