@@ -614,64 +614,77 @@ function handleFindStops() {
 
         // Fetch real live next-bus ETAs for ALL nearby stops in 2 parallel waves
         // (never substitute static alphabetical route[0] as an upcoming bus).
+        // Soft-demote confirmed "No live GPS" stops below live stops before initial
+        // render so the watch opens directly on the closest live stop with zero mid-scroll jumping.
+        var nearestLabel = (top[0].dist <= 300) ? top[0].name : '';
         var listSent = false;
-        var wave1End = Math.min(5, top.length);
+        var wave1Stops = top.slice(0, Math.min(5, top.length));
+        var wave2Stops = top.slice(wave1Stops.length);
         var wave1Done = 0;
-        var sendInitialTimer = setTimeout(function () {
-          if (seq !== nearbySearchSeq || listSent) return;
-          listSent = true;
-          var locLabel = (top[0].dist <= 300) ? top[0].name : '';
-          sendStopsToWatch(top, locLabel, acc);
-        }, 1400);
 
-        function applyPreview(idx, err, etas) {
+        function sortBucket(s) {
+          if (s.nextMin >= 0) return 0;   // Live GPS bus approaching
+          if (s.nextMin === -1) return 1; // Still fetching (Wave 2 / slow)
+          return 2;                       // Confirmed No live GPS -> bottom
+        }
+
+        function flushInitialList() {
+          if (seq !== nearbySearchSeq || listSent) return;
+          clearTimeout(sendInitialTimer);
+          listSent = true;
+          top.sort(function (a, b) {
+            var ba = sortBucket(a);
+            var bb = sortBucket(b);
+            if (ba !== bb) return ba - bb;
+            return a.dist - b.dist;
+          });
+          lastNearbyStops = top;
+          sendStopsToWatch(top, nearestLabel, acc);
+        }
+
+        var sendInitialTimer = setTimeout(flushInitialList, 1500);
+
+        function applyPreview(stopObj, err, etas) {
           if (seq !== nearbySearchSeq) return;
           if (!err && Array.isArray(etas)) {
             if (etas.length > 0) {
-              top[idx].nextRoute = etas[0].route;
-              top[idx].nextMin = (etas[0].sec <= 30) ? 0 : Math.max(1, Math.round(etas[0].sec / 60));
-              top[idx].dir = (etas[0].dir === 2) ? 1 : 0;
+              stopObj.nextRoute = etas[0].route;
+              stopObj.nextMin = (etas[0].sec <= 30) ? 0 : Math.max(1, Math.round(etas[0].sec / 60));
+              stopObj.dir = (etas[0].dir === 2) ? 1 : 0;
             } else {
-              top[idx].nextRoute = '';
-              top[idx].nextMin = -2; // Live check succeeded: 0 live buses
+              stopObj.nextRoute = '';
+              stopObj.nextMin = -2; // Live check succeeded: 0 live buses
             }
           }
-          if (idx === 0 && !listSent) {
-            clearTimeout(sendInitialTimer);
-            listSent = true;
-            var locLabel = (top[0].dist <= 300) ? top[0].name : '';
-            sendStopsToWatch(top, locLabel, acc);
-          } else if (listSent && top[idx].nextMin !== -1) {
-            sendStopPreviewPatch(idx, top[idx]);
+          if (listSent && stopObj.nextMin !== -1) {
+            var curIdx = top.indexOf(stopObj);
+            if (curIdx !== -1) {
+              sendStopPreviewPatch(curIdx, stopObj);
+            }
           }
         }
 
         function startWave2() {
-          for (var j = wave1End; j < top.length; j++) {
-            (function (idx) {
-              fetchStopEtasLive(top[idx].id, function (e, etas) {
-                applyPreview(idx, e, etas);
+          for (var j = 0; j < wave2Stops.length; j++) {
+            (function (stopObj) {
+              fetchStopEtasLive(stopObj.id, function (e, etas) {
+                applyPreview(stopObj, e, etas);
               });
-            })(j);
+            })(wave2Stops[j]);
           }
         }
 
-        for (var k = 0; k < wave1End; k++) {
-          (function (idx) {
-            fetchStopEtasLive(top[idx].id, function (e, etas) {
-              applyPreview(idx, e, etas);
+        for (var k = 0; k < wave1Stops.length; k++) {
+          (function (stopObj) {
+            fetchStopEtasLive(stopObj.id, function (e, etas) {
+              applyPreview(stopObj, e, etas);
               wave1Done++;
-              if (wave1Done === wave1End && seq === nearbySearchSeq) {
-                if (!listSent) {
-                  clearTimeout(sendInitialTimer);
-                  listSent = true;
-                  var locLabel = (top[0].dist <= 300) ? top[0].name : '';
-                  sendStopsToWatch(top, locLabel, acc);
-                }
+              if (wave1Done === wave1Stops.length && seq === nearbySearchSeq) {
+                flushInitialList();
                 startWave2();
               }
             });
-          })(k);
+          })(wave1Stops[k]);
         }
       }
 
