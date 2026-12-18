@@ -102,14 +102,14 @@ def main() -> int:
         errors.append(f"counts.routeStopLinks mismatch: {counts.get('routeStopLinks')} != {total_links}")
 
     # 3. Minimum completeness floors
-    if len(stops) < 5500:
-        errors.append(f"Stops below floor (5500): {len(stops)}")
-    if len(routes) < 170:
-        errors.append(f"Routes below floor (170): {len(routes)}")
-    if total_variants < 320:
-        errors.append(f"Variants below floor (320): {total_variants}")
-    if total_links < 13000:
-        errors.append(f"Route-stop links below floor (13000): {total_links}")
+    if len(stops) < 5950:
+        errors.append(f"Stops below floor (5950): {len(stops)}")
+    if len(routes) < 186:
+        errors.append(f"Routes below floor (186): {len(routes)}")
+    if total_variants < 345:
+        errors.append(f"Variants below floor (345): {total_variants}")
+    if total_links < 14000:
+        errors.append(f"Route-stop links below floor (14000): {total_links}")
 
     # 4. Schema validation for every stop tuple
     mainland = meta["bounds"]["mainland"]
@@ -224,19 +224,59 @@ def main() -> int:
         if 74 not in v_map or v_map[74]["out"] or v_map[74]["short"] != "Khu dân cư Trung Sơn":
             errors.append(f"Route 152 var 74 mismatch: {v_map.get(74)!r}")
 
-    # 9. Haversine nearest-stop checks across 8 real HCMC + expanded-city coordinates
+    # 8b. VinBus integration checks
+    if "10010" in route_by_no:
+        errors.append("Test stub route '10010' must be excluded from hcmc-routes.json")
+    for vrno in ("62-6", "164", "GIH1", "TGC1", "TIA"):
+        vr = route_by_no.get(vrno)
+        if not vr:
+            errors.append(f"Missing VinBus integrated route: {vrno!r}")
+        elif not vr.get("vars") or not any(f"{vr['id']}:{v['id']}" in route_stops for v in vr["vars"]):
+            errors.append(f"VinBus route {vrno!r} missing variant stop sequence")
+
+    for tia_id in (139836, 139837, 139838):
+        st = stop_by_id.get(tia_id)
+        if not st:
+            errors.append(f"Missing TIA airport shuttle stop {tia_id}")
+        else:
+            if st[5] != "VB-INT" or st[0] < 100000:
+                errors.append(f"TIA stop {tia_id} expected code VB-INT and id>=100000, got {st!r}")
+            if st[1].endswith(".") or "TIA" not in st[4]:
+                errors.append(f"TIA stop {tia_id} malformed name/routes: {st!r}")
+
+    for vb_check in ("D4", "180", "179", "MRT1", "SWB1"):
+        r_obj = route_by_no.get(vb_check)
+        if not r_obj or not isinstance(r_obj.get("vbId"), int):
+            errors.append(f"Route {vb_check!r} missing vbId annotation: {r_obj!r}")
+    if route_by_no.get("MRT1", {}).get("vbNo") != "MRT01":
+        errors.append(f"MRT1 missing vbNo='MRT01': {route_by_no.get('MRT1')!r}")
+    if route_by_no.get("SWB1", {}).get("vbNo") != "Water Bus 01":
+        errors.append(f"SWB1 missing vbNo='Water Bus 01': {route_by_no.get('SWB1')!r}")
+
+    vb_meta = meta.get("vinbus", {})
+    if (
+        vb_meta.get("region") != "hcm"
+        or vb_meta.get("livePrimary") is not True
+        or sorted(vb_meta.get("addedRoutes", [])) != ["164", "62-6", "GIH1", "TGC1", "TIA"]
+        or vb_meta.get("addedStops", 0) < 70
+    ):
+        errors.append(f"Invalid vinbus metadata in hcmc-meta.json: {vb_meta!r}")
+
+    # 9. Haversine nearest-stop checks across 10 real HCMC + expanded-city coordinates
     probes = [
-        ("Chợ Bến Thành", 10.7725, 106.6980),
-        ("KTX Trần Hưng Đạo", 10.7671, 106.6948),
-        ("ĐH Bách Khoa", 10.7721, 106.6579),
-        ("BX Chợ Lớn", 10.7514, 106.6512),
-        ("Sân bay Tân Sơn Nhất", 10.8150, 106.6635),
-        ("Suối Tiên", 10.8659, 106.8027),
-        ("Thủ Dầu Một", 10.9804, 106.6519),
-        ("Côn Đảo", 8.6862, 106.6087),
+        ("Chợ Bến Thành", 10.7725, 106.6980, 300.0),
+        ("KTX Trần Hưng Đạo", 10.7671, 106.6948, 300.0),
+        ("ĐH Bách Khoa", 10.7721, 106.6579, 300.0),
+        ("BX Chợ Lớn", 10.7514, 106.6512, 300.0),
+        ("Sân bay Tân Sơn Nhất", 10.8150, 106.6635, 300.0),
+        ("Suối Tiên", 10.8659, 106.8027, 300.0),
+        ("Thủ Dầu Một", 10.9804, 106.6519, 300.0),
+        ("Côn Đảo", 8.6862, 106.6087, 300.0),
+        ("TSN Terminal T3", 10.8111, 106.6533, 50.0),
+        ("The Global City", 10.7984, 106.7728, 50.0),
     ]
     probe_results: list[str] = []
-    for label, plat, plng in probes:
+    for label, plat, plng, max_dist_m in probes:
         best_dist = float("inf")
         best_stop = None
         for s in stops:
@@ -244,8 +284,8 @@ def main() -> int:
             if d < best_dist:
                 best_dist = d
                 best_stop = s
-        if best_dist > 300.0 or best_stop is None:
-            errors.append(f"Probe '{label}' ({plat}, {plng}) found no stop within 300m (nearest={best_dist:.1f}m)")
+        if best_dist > max_dist_m or best_stop is None:
+            errors.append(f"Probe '{label}' ({plat}, {plng}) found no stop within {max_dist_m:.0f}m (nearest={best_dist:.1f}m)")
         else:
             probe_results.append(f"  {label:22s} -> {best_dist:5.1f}m  [{best_stop[0]}] {best_stop[1]} ({best_stop[4]})")
 

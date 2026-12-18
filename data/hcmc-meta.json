@@ -5,7 +5,7 @@
   "source": "https://apicms.ebms.vn",
   "sourcePortal": "https://buyttphcm.com.vn/Route",
   "upstreamSnapshotAt": "2026-11-12T05:25:53Z",
-  "generatedAt": "2026-12-18T10:50:29Z",
+  "generatedAt": "2026-12-18T15:51:30Z",
   "stopsTupleSchema": [
     "id",
     "name",
@@ -18,13 +18,13 @@
     "street"
   ],
   "counts": {
-    "stops": 5920,
+    "stops": 5997,
     "rawStopsDropped": 492,
-    "routes": 181,
-    "variants": 338,
-    "routeStopLinks": 14089,
-    "disambiguatedStops": 3488,
-    "mainlandStops": 5882,
+    "routes": 186,
+    "variants": 347,
+    "routeStopLinks": 14230,
+    "disambiguatedStops": 3501,
+    "mainlandStops": 5959,
     "conDaoStops": 38,
     "zonesCount": 29
   },
@@ -32,7 +32,7 @@
     "mainland": {
       "minLat": 10.3,
       "maxLat": 11.6,
-      "minLng": 106.0,
+      "minLng": 106,
       "maxLng": 107.65
     },
     "conDao": {
@@ -66,13 +66,35 @@
     "predictNextStops": "https://apicms.ebms.vn/prediction/{routeId}/{varId}/{stopId}/predictnextstops/{limit}"
   },
   "sha256": {
-    "hcmc-stops.json": "e3977cc0c931cc7331e5af1926cd9438b02b3468e5caedea34016ff993e4cd63",
-    "hcmc-routes.json": "c985da30f624772007fdb6751f8d290774942b975f72bb1175ccf0b4951cc2a8",
-    "hcmc-route-stops.json": "0b7f070d4690d4ed654ecef97982c5109797936a7a5a173e7c58575e2fbd0954"
+    "hcmc-stops.json": "13bba52d517c830f97adafaa410525193468824ab51736d4ce99e163df8f3bd8",
+    "hcmc-routes.json": "bfacb6c943f4b3f91bc68305f179d7328f4fc192fe1bcf1014566b1bd734c381",
+    "hcmc-route-stops.json": "3a64c4152618b140e08d762e4d4bb709b569153790304d64dbcaa37fac39382a"
   },
   "bytes": {
-    "hcmc-stops.json": 672377,
-    "hcmc-routes.json": 95045,
-    "hcmc-route-stops.json": 69133
+    "hcmc-stops.json": 680083,
+    "hcmc-routes.json": 102776,
+    "hcmc-route-stops.json": 69971
+  },
+  "vinbus": {
+    "apiBase": "https://vbservice-api.vinbus.vn",
+    "region": "hcm",
+    "livePrimary": true,
+    "matchedRoutes": 169,
+    "addedRoutes": [
+      "164",
+      "62-6",
+      "GIH1",
+      "TGC1",
+      "TIA"
+    ],
+    "addedStops": 77,
+    "internalStopIdFloor": 100000,
+    "internalStopCode": "VB-INT",
+    "endpoints": {
+      "listRoutes": "https://vbservice-api.vinbus.vn/client/route/list?regionCode=hcm",
+      "routeDetail": "https://vbservice-api.vinbus.vn/client/route/detail?routeId={routeId}&regionCode=hcm",
+      "stationsNear": "https://vbservice-api.vinbus.vn/client/station/near?lat={lat}&lng={lng}&r={radius}&regionCode=hcm",
+      "estimateByStation": "https://vbservice-api.vinbus.vn/client/station/estimate_bus_to_station?regionCode=hcm&stationId={stopId}&group=1&isInternalStation={0|1}"
+    }
   }
 }

@@ -1,25 +1,27 @@
 /**
- * HCMCBus — Cloudflare Worker adapter for buyttphcm.com.vn / apicms.ebms.vn (v1.0)
+ * HCMCBus — Cloudflare Worker adapter (v2.0: VinBus Live Primary + EBMS Fallback)
  *
- * Drop-in companion to proxy/worker.js (HanoiBus) preserving the exact same
- * /nearby, /stops, and /eta endpoint contract for PebbleKit JS.
+ * Preserves the exact /nearby, /stops, /routes, and /eta endpoint contract for
+ * PebbleKit JS while upgrading live ETAs to VinBus (vbservice-api.vinbus.vn,
+ * zero Cloudflare 403 blocking globally) with automatic EBMS fallback.
  *
- * Architecture:
- *   - Static stop catalog (5,920 verified HCMC stops) & route/variant metadata
- *     loaded from GitHub raw on the hcmc-bus branch and cached 24h in Cloudflare
- *     edge cache + Worker RAM, answering /nearby in < 5ms.
- *   - Live bus ETAs (/eta?stationId=...): calls EBMS predictbystopid over HTTPS
- *     and normalizes multi-vehicle `arrs[]` into both native `etas[]` and
- *     HanoiBus-compatible `dt[]` (10s edge cache).
- *   - Note: apicms.ebms.vn uses Cloudflare WAF which may return 403 to certain
- *     datacenter/non-VN edge POPs; on 403 the worker returns code "CF_WAF_403"
- *     with `directUrl` so PKJS on a phone in Vietnam can query EBMS directly.
+ * Endpoints:
+ *   GET /                                     -> health check (version: 2.0)
+ *   GET /nearby?lat=...&lng=...&dis=1500      -> nearby stops across 5,997 HCMC stops (EBMS + VB-INT)
+ *   GET /stops                                -> full 5,997-stop catalog (12h edge cache)
+ *   GET /routes                               -> full 186-route catalog with VinBus IDs (12h edge cache)
+ *   GET /eta?stationId=7274[&source=auto|vinbus|ebms][&internal=0|1]
+ *                                             -> live ETAs (VinBus primary 15s cache, EBMS fallback)
  */
 
 const EBMS_BASE = 'https://apicms.ebms.vn';
+const VINBUS_BASE = 'https://vbservice-api.vinbus.vn';
+const VINBUS_ORIGIN = 'https://maps.vinbus.vn';
+const VINBUS_WEB_KEY = 'ViNbus2o21#K3(y)th3BUSNiElectric';
+
 const STOPS_URL = 'https://raw.githubusercontent.com/thisismartinn/vnbus-pebble/hcmc-bus/data/hcmc-stops.json';
 const ROUTES_URL = 'https://raw.githubusercontent.com/thisismartinn/vnbus-pebble/hcmc-bus/data/hcmc-routes.json';
-const CACHE_VER = 'hcmc-v1.0';
+const CACHE_VER = 'hcmc-v2.0';
 
 const EBMS_HEADERS = {
   Accept: 'application/json, text/plain, */*',
@@ -31,10 +33,26 @@ const EBMS_HEADERS = {
   'Cache-Control': 'no-cache'
 };
 
+const VINBUS_HEADERS = {
+  Accept: '*/*',
+  Origin: VINBUS_ORIGIN,
+  Referer: `${VINBUS_ORIGIN}/`
+};
+
+const VINBUS_ROUTE_ALIASES = {
+  MRT01: 'MRT1',
+  'WATER BUS 01': 'SWB1'
+};
+
 const HCMC_MAINLAND_BOUNDS = { minLat: 10.30, maxLat: 11.60, minLng: 106.00, maxLng: 107.65 };
 const HCMC_CONDAO_BOUNDS = { minLat: 8.60, maxLat: 8.80, minLng: 106.50, maxLng: 106.75 };
 
+const utf8Encoder = new TextEncoder();
+const utf8Decoder = new TextDecoder();
+let vbKeyPromise = null;
+
 let memCatalog = null;
+let memCatalogById = null;
 let memCatalogTs = 0;
 let memRouteIndex = null;
 let memRoutesRaw = null;
@@ -181,7 +199,7 @@ const STOP_ABBREV_RULES = [
 
 export function shortenStopName(name, maxBytes = 42) {
   if (!name) return '';
-  let s = String(name).replace(/\s+/g, ' ').trim();
+  let s = String(name).normalize('NFC').replace(/\s+/g, ' ').trim();
 
   // Preserve trailing " · <disambiguator>" so same-name pairs never collide after trimming
   let suffix = '';
@@ -242,7 +260,7 @@ export function shortenStopName(name, maxBytes = 42) {
 
 export function shortenDestName(dest, maxBytes = 30) {
   if (!dest) return '';
-  let s = String(dest).replace(/\s+/g, ' ').trim();
+  let s = String(dest).normalize('NFC').replace(/\s+/g, ' ').trim();
   s = s.replace(/\s*\([^)]*\)/g, '');
   for (let i = 0; i < STOP_ABBREV_RULES.length; i++) {
     s = s.replace(STOP_ABBREV_RULES[i][0], STOP_ABBREV_RULES[i][1]);
@@ -259,6 +277,7 @@ export function unpackCompactStops(raw) {
   return raw.map((row) => {
     const [id, name, lat, lng, fleet, code, dirMask, addr, street] = row;
     const dm = typeof dirMask === 'number' ? dirMask : 3;
+    const cd = code || '';
     return {
       id,
       name: shortenStopName(name),
@@ -266,7 +285,8 @@ export function unpackCompactStops(raw) {
       lat: Number(lat),
       lng: Number(lng),
       routes: fleet ? String(fleet).split(',').map((x) => x.trim()).filter(Boolean) : [],
-      code: code || '',
+      code: cd,
+      isInternal: cd === 'VB-INT' || Number(id) >= 100000,
       dirMask: dm,
       dir: dm === 2 ? 1 : 0,
       addr: addr || '',
@@ -277,8 +297,9 @@ export function unpackCompactStops(raw) {
 
 export function buildRouteIndex(routes) {
   const byId = Object.create(null);
+  const byVbId = Object.create(null);
   const byNo = Object.create(null);
-  if (!Array.isArray(routes)) return { byId, byNo };
+  if (!Array.isArray(routes)) return { byId, byVbId, byNo };
 
   for (let i = 0; i < routes.length; i++) {
     const r = routes[i];
@@ -295,6 +316,8 @@ export function buildRouteIndex(routes) {
     }
     const entry = {
       id: r.id,
+      vbId: typeof r.vbId === 'number' ? r.vbId : null,
+      vbNo: r.vbNo ? String(r.vbNo).trim() : '',
       no: String(r.no || '').trim(),
       name: r.name || '',
       outDest: shortenDestName(r.outDest || ''),
@@ -302,11 +325,17 @@ export function buildRouteIndex(routes) {
       vars: varsMap
     };
     byId[r.id] = entry;
+    if (entry.vbId !== null) {
+      byVbId[entry.vbId] = entry;
+    }
     if (entry.no) {
       byNo[entry.no.toUpperCase()] = entry;
     }
+    if (entry.vbNo) {
+      byNo[entry.vbNo.toUpperCase()] = entry;
+    }
   }
-  return { byId, byNo };
+  return { byId, byVbId, byNo };
 }
 
 export function filterNearbyFromList(list, lat, lng, dis, route) {
@@ -325,6 +354,7 @@ export function filterNearbyFromList(list, lat, lng, dis, route) {
         dist,
         dir: s.dir || 0,
         code: s.code || '',
+        isInternal: Boolean(s.isInternal),
         routes: s.routes
       });
     }
@@ -406,9 +436,158 @@ export function normalizeEbmsPredictions(rawPreds, routeIndex) {
   return { etas, dt };
 }
 
+export async function decryptVinbusHex(hex) {
+  if (typeof hex !== 'string' || hex.length < 34 || hex.length % 2 !== 0) {
+    throw new Error('Invalid VinBus hex payload');
+  }
+  const bytes = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < bytes.length; i++) {
+    bytes[i] = parseInt(hex.substr(i * 2, 2), 16);
+  }
+  const iv = bytes.subarray(0, 16);
+  const ciphertext = bytes.subarray(16);
+  if (!vbKeyPromise) {
+    vbKeyPromise = crypto.subtle.importKey(
+      'raw',
+      utf8Encoder.encode(VINBUS_WEB_KEY),
+      { name: 'AES-CBC' },
+      false,
+      ['decrypt']
+    );
+  }
+  const key = await vbKeyPromise;
+  const plain = await crypto.subtle.decrypt({ name: 'AES-CBC', iv }, key, ciphertext);
+  const text = utf8Decoder.decode(plain);
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
+}
+
+export function normalizeVinbusGrouped(grouped, routeIndex) {
+  const etas = [];
+  const routes = [];
+  if (!Array.isArray(grouped)) {
+    return { etas: [], dt: [], routes: [] };
+  }
+
+  for (let i = 0; i < grouped.length; i++) {
+    const g = grouped[i];
+    if (!g) continue;
+    const rawRouteId = Number(g.routeId);
+    const rawNo = String(g.routeNo || '').trim();
+    const rawKey = rawNo.toUpperCase();
+
+    const aliasNo = VINBUS_ROUTE_ALIASES[rawKey];
+    const rMeta =
+      (routeIndex && routeIndex.byVbId && routeIndex.byVbId[rawRouteId]) ||
+      (routeIndex && routeIndex.byId && routeIndex.byId[rawRouteId]) ||
+      (routeIndex && routeIndex.byNo && rawKey && routeIndex.byNo[rawKey]) ||
+      (routeIndex && routeIndex.byNo && aliasNo && routeIndex.byNo[aliasNo.toUpperCase()]) ||
+      null;
+
+    const routeNo = (rMeta && rMeta.no) || aliasNo || rawNo;
+    if (!routeNo) continue;
+
+    const nameParts = String(g.routeName || '').normalize('NFC').split(/\s+-\s+/);
+    const fallbackIn = nameParts.length >= 2 ? shortenDestName(nameParts[0]) : '';
+    const fallbackOut = nameParts.length >= 2 ? shortenDestName(nameParts[nameParts.length - 1]) : '';
+
+    const outDest = rMeta ? rMeta.outDest : fallbackOut;
+    const inDest = rMeta ? rMeta.inDest : fallbackIn;
+
+    const gDir = Number(g.direction ?? 0);
+    const dir = gDir === 1 || !inDest ? 1 : 2;
+    const dest = dir === 2 && inDest ? inDest : outDest || fallbackOut || fallbackIn;
+
+    const items = Array.isArray(g.list) ? g.list : [];
+    const liveVehicles = [];
+    const scheduled = [];
+
+    for (let j = 0; j < items.length; j++) {
+      const b = items[j];
+      if (!b) continue;
+      const sec = Math.round(Number(b.time));
+      if (!Number.isFinite(sec) || sec < 0) continue;
+
+      if (b.type === 0) {
+        const bDir = (b.direction ?? gDir) === 1 || !inDest ? 1 : 2;
+        const bDest = bDir === 2 && inDest ? inDest : outDest || fallbackOut || fallbackIn;
+        liveVehicles.push({
+          route: routeNo,
+          routeId: rMeta ? rMeta.id : rawRouteId,
+          dir: bDir,
+          dest: bDest,
+          outDest,
+          inDest,
+          sec,
+          dist: Math.round(Number(b.distance) || 0),
+          speed: Math.round(Number(b.speed) || 0),
+          plate: String(b.vehicleNumber || b.busId || '').trim(),
+          lastUpdateTime: b.lastUpdateTime || null
+        });
+      } else if (b.type === 1) {
+        scheduled.push({
+          sec,
+          min: Math.max(0, Math.round(sec / 60)),
+          departureTime: String(b.status || '').trim(),
+          info: String(b.info || '').trim()
+        });
+      }
+    }
+
+    liveVehicles.sort((a, b) => a.sec - b.sec);
+    scheduled.sort((a, b) => a.sec - b.sec);
+
+    for (let j = 0; j < liveVehicles.length; j++) {
+      liveVehicles[j].afterSeconds =
+        j + 1 < liveVehicles.length ? liveVehicles[j + 1].sec : null;
+      etas.push(liveVehicles[j]);
+    }
+
+    routes.push({
+      route: routeNo,
+      routeId: rMeta ? rMeta.id : rawRouteId,
+      dir,
+      dest,
+      outDest,
+      inDest,
+      live: liveVehicles.length > 0,
+      statusCode: g.statusCode ?? null,
+      message: g.message ? String(g.message).trim() : null,
+      scheduled
+    });
+  }
+
+  etas.sort((a, b) => a.sec - b.sec);
+
+  const dt = etas.map((e) => ({
+    Fleet: e.route,
+    FleetCode: `${e.route} (${e.dir === 2 ? 'Về' : 'Đi'} ${e.dest})`,
+    TimeRemained: e.sec,
+    PartRemained: e.dist,
+    Speed: e.speed,
+    BienKiemSoat: e.plate,
+    dir: e.dir,
+    outDest: e.outDest,
+    inDest: e.inDest
+  }));
+
+  return { etas, dt, routes };
+}
+
+function indexCatalogById(stops) {
+  const m = new Map();
+  for (let i = 0; i < stops.length; i++) {
+    m.set(stops[i].id, stops[i]);
+  }
+  return m;
+}
+
 async function loadCatalog(cache, ctx, origin) {
   if (memCatalog && memCatalog.length > 1000 && Date.now() - memCatalogTs < CATALOG_TTL_MS) {
-    return { stops: memCatalog, source: 'hcmc-catalog-mem' };
+    return { stops: memCatalog, byId: memCatalogById, source: 'hcmc-catalog-mem' };
   }
 
   const cacheKey = new Request(`${origin}/_hcmc_catalog_${CACHE_VER}`, { method: 'GET' });
@@ -418,15 +597,16 @@ async function loadCatalog(cache, ctx, origin) {
       const raw = await cached.json();
       if (Array.isArray(raw) && raw.length > 1000) {
         memCatalog = unpackCompactStops(raw);
+        memCatalogById = indexCatalogById(memCatalog);
         memCatalogTs = Date.now();
-        return { stops: memCatalog, source: 'hcmc-catalog-edge' };
+        return { stops: memCatalog, byId: memCatalogById, source: 'hcmc-catalog-edge' };
       }
     } catch {}
   }
 
   try {
     const res = await fetch(STOPS_URL, {
-      headers: { Accept: 'application/json', 'User-Agent': 'HCMCBus-Worker/1.0' },
+      headers: { Accept: 'application/json', 'User-Agent': 'HCMCBus-Worker/2.0' },
       signal: AbortSignal.timeout(8000)
     });
     if (res.ok) {
@@ -434,16 +614,17 @@ async function loadCatalog(cache, ctx, origin) {
       const raw = JSON.parse(text);
       if (Array.isArray(raw) && raw.length > 1000) {
         memCatalog = unpackCompactStops(raw);
+        memCatalogById = indexCatalogById(memCatalog);
         memCatalogTs = Date.now();
         ctx.waitUntil(
           cache.put(cacheKey, new Response(text, { headers: corsHeaders('public, max-age=86400') }))
         );
-        return { stops: memCatalog, source: 'hcmc-catalog' };
+        return { stops: memCatalog, byId: memCatalogById, source: 'hcmc-catalog' };
       }
     }
   } catch {}
 
-  return { stops: [], source: 'empty' };
+  return { stops: [], byId: null, source: 'empty' };
 }
 
 async function loadRoutes(cache, ctx, origin) {
@@ -467,7 +648,7 @@ async function loadRoutes(cache, ctx, origin) {
 
   try {
     const res = await fetch(ROUTES_URL, {
-      headers: { Accept: 'application/json', 'User-Agent': 'HCMCBus-Worker/1.0' },
+      headers: { Accept: 'application/json', 'User-Agent': 'HCMCBus-Worker/2.0' },
       signal: AbortSignal.timeout(8000)
     });
     if (res.ok) {
@@ -485,7 +666,34 @@ async function loadRoutes(cache, ctx, origin) {
     }
   } catch {}
 
-  return { routes: [], index: { byId: {}, byNo: {} }, source: 'empty' };
+  return { routes: [], index: { byId: {}, byVbId: {}, byNo: {} }, source: 'empty' };
+}
+
+async function fetchVinbusArrivals(stationId, isInternalStation) {
+  const q = new URLSearchParams({
+    regionCode: 'hcm',
+    stationId: String(stationId),
+    group: '1',
+    isInternalStation: isInternalStation ? '1' : '0'
+  });
+  const targetUrl = `${VINBUS_BASE}/client/station/estimate_bus_to_station?${q}`;
+  const res = await fetch(targetUrl, {
+    method: 'GET',
+    headers: VINBUS_HEADERS,
+    signal: AbortSignal.timeout(8000)
+  });
+  const text = await res.text();
+  let payload;
+  try {
+    const parsed = JSON.parse(text);
+    payload = typeof parsed === 'string' ? await decryptVinbusHex(parsed) : parsed;
+  } catch {
+    return { ok: false, error: 'Invalid VinBus response', status: res.status };
+  }
+  if (!res.ok) {
+    return { ok: false, error: `VinBus HTTP ${res.status}`, status: res.status, payload };
+  }
+  return { ok: true, data: Array.isArray(payload) ? payload : [] };
 }
 
 async function fetchEbmsPredictions(stationId) {
@@ -597,16 +805,101 @@ export default {
           });
         }
 
-        const cacheKey = new Request(`${url.origin}/eta?v=${CACHE_VER}&stationId=${stationId}`, {
-          method: 'GET'
-        });
+        const sourceParam = (url.searchParams.get('source') || 'auto').toLowerCase();
+        const internalParam = url.searchParams.get('internal');
+        const sidNum = Number(stationId);
+
+        const [routeData, catalogData] = await Promise.all([
+          loadRoutes(cache, ctx, url.origin),
+          internalParam === null ? loadCatalog(cache, ctx, url.origin) : Promise.resolve({ byId: null })
+        ]);
+
+        let isInternal = false;
+        if (internalParam !== null) {
+          isInternal = internalParam === '1' || internalParam === 'true';
+        } else {
+          const catStop = catalogData.byId ? catalogData.byId.get(sidNum) : null;
+          isInternal = catStop ? Boolean(catStop.isInternal) : sidNum >= 100000;
+        }
+
+        const cacheKey = new Request(
+          `${url.origin}/eta?v=${CACHE_VER}&stationId=${stationId}&source=${encodeURIComponent(sourceParam)}&internal=${isInternal ? 1 : 0}`,
+          { method: 'GET' }
+        );
         const cached = await cache.match(cacheKey);
         if (cached) return cached;
 
-        const [upstream, routeData] = await Promise.all([
-          fetchEbmsPredictions(stationId),
-          loadRoutes(cache, ctx, url.origin)
-        ]);
+        let vinbusEmptyOk = false;
+
+        // 1. VinBus primary (unless caller explicitly requested EBMS)
+        if (sourceParam !== 'ebms') {
+          try {
+            const vb = await fetchVinbusArrivals(stationId, isInternal);
+            if (vb.ok && vb.data.length > 0) {
+              const { etas, dt, routes } = normalizeVinbusGrouped(vb.data, routeData.index);
+              const body = {
+                success: true,
+                st: true,
+                source: 'vinbus',
+                isInternalStation: isInternal,
+                etas,
+                dt,
+                routes,
+                ...(etas.length === 0 ? { msg: 'No live buses' } : {})
+              };
+              const resp = new Response(JSON.stringify(body), {
+                headers: corsHeaders('public, max-age=15')
+              });
+              ctx.waitUntil(cache.put(cacheKey, resp.clone()));
+              return resp;
+            }
+            if (vb.ok && vb.data.length === 0) {
+              vinbusEmptyOk = true;
+            }
+          } catch {}
+
+          if (sourceParam === 'vinbus' || isInternal) {
+            return new Response(
+              JSON.stringify({
+                success: true,
+                st: true,
+                source: 'vinbus',
+                isInternalStation: isInternal,
+                etas: [],
+                dt: [],
+                routes: [],
+                msg: 'No live buses'
+              }),
+              { headers: corsHeaders('public, max-age=15') }
+            );
+          }
+        }
+
+        // 2. EBMS fallback (or explicit source=ebms)
+        let upstream;
+        try {
+          upstream = await fetchEbmsPredictions(stationId);
+        } catch (err) {
+          upstream = { error: String(err) };
+        }
+
+        if (!upstream.ok && vinbusEmptyOk) {
+          const body = {
+            success: true,
+            st: true,
+            source: 'vinbus',
+            isInternalStation: isInternal,
+            etas: [],
+            dt: [],
+            routes: [],
+            msg: 'No live buses'
+          };
+          const resp = new Response(JSON.stringify(body), {
+            headers: corsHeaders('public, max-age=15')
+          });
+          ctx.waitUntil(cache.put(cacheKey, resp.clone()));
+          return resp;
+        }
 
         if (upstream.blocked) {
           return new Response(
@@ -630,6 +923,8 @@ export default {
         const body = {
           success: true,
           st: true,
+          source: 'ebms',
+          isInternalStation: false,
           etas,
           dt,
           ...(etas.length === 0 ? { msg: 'No live buses' } : {})
@@ -645,8 +940,8 @@ export default {
         JSON.stringify({
           service: 'hcmcbus-proxy',
           ok: true,
-          version: '1.0',
-          upstream: 'apicms.ebms.vn'
+          version: '2.0',
+          upstreams: ['vbservice-api.vinbus.vn', 'apicms.ebms.vn']
         }),
         { headers: corsHeaders('no-store') }
       );
