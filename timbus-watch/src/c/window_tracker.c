@@ -364,47 +364,93 @@ static void tracker_draw(Layer *layer, GContext *ctx) {
       snprintf(dest_txt, sizeof(dest_txt), "to %s", g_app.etas[0].dest);
     }
 
-    if (compact) {
-      // Compact 1-line hero (busstops/multi-route) — crisp air gap below Upcoming!
-      int16_t row_cy = bar_h + (hb_is_large() ? 42 : 34);
-      int16_t ci = hb_round_inset(row_cy, b);
+    int16_t p = s_collapse_pct; // 0 = full hero, 100 = compact multi-route
+    int16_t rad_full = hb_is_large() ? 31 : 24;
+    int16_t rad_cmp  = hb_is_large() ? 14 : 11;
+    int16_t cy_full  = bar_h + (full_div_y - bar_h) / 2 + 10;
+    int16_t cy_cmp   = bar_h + (hb_is_large() ? 42 : 34);
+    int16_t cx_full  = hb_round_inset(cy_full, b) + rad_full + 6;
+    int16_t cx_cmp   = hb_round_inset(cy_cmp, b) + rad_cmp + 6;
+
+    // Smoothly interpolate badge radius & center during Upcoming <-> Multi-route animation
+    int16_t cur_rad = rad_full - (int16_t)(((int32_t)(rad_full - rad_cmp) * p) / 100);
+    int16_t cur_cx  = cx_full  + (int16_t)(((int32_t)(cx_cmp - cx_full) * p) / 100);
+    int16_t cur_cy  = cy_full  + (int16_t)(((int32_t)(cy_cmp - cy_full) * p) / 100);
+
+    if (p == 100) {
+      // Settled Compact 1-line hero (busstops/multi-route)
+      int16_t ci = hb_round_inset(cy_cmp, b);
       int16_t bw = 0;
-      hb_draw_route_badge_small(ctx, ci + 6, row_cy, h_route, GColorBlack, GColorWhite, &bw);
+      hb_draw_route_badge_small(ctx, ci + 6, cy_cmp, h_route, GColorBlack, GColorWhite, &bw);
       GFont ef = hb_is_large() ? g_app.f_24_bold : g_app.f_18_bold;
-      GFont df = hb_is_large() ? g_app.f_18 : g_app.f_14;
+      // On Emery (Time 2) & Gabbro (Round 2), destination matches "in 10m" height/baseline (GOTHIC_24)
+      GFont df = hb_is_large() ? g_app.f_24 : g_app.f_14;
       int16_t ex = ci + 11 + bw;
-      GSize esz = graphics_text_layout_get_content_size(eta_txt, ef, GRect(0, 0, 80, 28),
+      GSize esz = graphics_text_layout_get_content_size(eta_txt, ef, GRect(0, 0, 96, 28),
                                                         GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft);
       graphics_context_set_text_color(ctx, GColorBlack);
       graphics_draw_text(ctx, eta_txt, ef,
-                         GRect(ex, row_cy - (hb_is_large() ? 16 : 12), esz.w + 4, 28),
+                         GRect(ex, cy_cmp - (hb_is_large() ? 16 : 12), esz.w + 4, 28),
                          GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
-      int16_t dx = ex + esz.w + 4;
+      int16_t dx = ex + esz.w + (hb_is_large() ? 5 : 4);
       int16_t dw = b.size.w - dx - ci - 4;
       if (dw > 16) {
         graphics_draw_text(ctx, dest_txt, df,
-                           GRect(dx, row_cy - (hb_is_large() ? 11 : 8), dw, 22),
+                           GRect(dx, cy_cmp - (hb_is_large() ? 16 : 8), dw, 28),
                            GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
       }
-    } else {
-      // Full Hero (track1, track2, arrived, pinned, saved, save-miss)
-      int16_t rad = hb_is_large() ? 31 : 24;
-      int16_t cy = bar_h + (div_y - bar_h) / 2 + (hb_is_large() ? 10 : 10);
-      int16_t cx = hb_round_inset(cy, b) + rad + 6;
-      hb_draw_route_badge_hero(ctx, GPoint(cx, cy), rad, h_route, badge_bg, badge_fg);
+    } else if (p == 0) {
+      // Settled Full Hero (track1, track2, arrived, pinned, saved, save-miss)
+      hb_draw_route_badge_hero(ctx, GPoint(cx_full, cy_full), rad_full, h_route, badge_bg, badge_fg);
 
-      int16_t tx = cx + rad + (hb_is_large() ? 10 : 8);
-      int16_t tw = b.size.w - tx - hb_round_inset(cy, b) - 4;
+      int16_t tx = cx_full + rad_full + (hb_is_large() ? 10 : 8);
+      int16_t tw = b.size.w - tx - hb_round_inset(cy_full, b) - 4;
       graphics_context_set_text_color(ctx, hero_fg);
       bool arrived = (!is_miss && g_app.etas[0].sec_left <= 30);
       GFont ef = hb_is_large() ? g_app.f_28_bold : g_app.f_24_bold;
-      int16_t ey = arrived ? (cy - (hb_is_large() ? 18 : 15)) : (cy - (hb_is_large() ? 27 : 22));
+      int16_t ey = arrived ? (cy_full - (hb_is_large() ? 18 : 15)) : (cy_full - (hb_is_large() ? 27 : 22));
       graphics_draw_text(ctx, eta_txt, ef, GRect(tx, ey, tw, 34),
                          GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
       if (!arrived) {
         GFont df = hb_is_large() ? g_app.f_24 : g_app.f_14;
         graphics_draw_text(ctx, dest_txt, df,
-                           GRect(tx, cy + (hb_is_large() ? 2 : 5), tw, 28),
+                           GRect(tx, cy_full + (hb_is_large() ? 2 : 5), tw, 28),
+                           GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
+      }
+    } else {
+      // Mid-transition morph frame (smoothly shrinks badge and glides ETA + destination into place)
+      if (compact) {
+        int16_t bw = 0;
+        hb_draw_route_badge_small(ctx, cur_cx - cur_rad, cur_cy, h_route, badge_bg, badge_fg, &bw);
+      } else {
+        hb_draw_route_badge_hero(ctx, GPoint(cur_cx, cur_cy), cur_rad, h_route, badge_bg, badge_fg);
+      }
+
+      GFont ef = compact ? (hb_is_large() ? g_app.f_24_bold : g_app.f_18_bold)
+                         : (hb_is_large() ? g_app.f_28_bold : g_app.f_24_bold);
+      GFont df = hb_is_large() ? g_app.f_24 : g_app.f_14;
+
+      int16_t tx_full = cx_full + rad_full + (hb_is_large() ? 10 : 8);
+      int16_t tx_cmp  = cx_cmp + rad_cmp + 5;
+      int16_t ex = tx_full + (int16_t)(((int32_t)(tx_cmp - tx_full) * p) / 100);
+      int16_t ey_full = cy_full - (hb_is_large() ? 27 : 22);
+      int16_t ey_cmp  = cy_cmp  - (hb_is_large() ? 16 : 12);
+      int16_t ey = ey_full + (int16_t)(((int32_t)(ey_cmp - ey_full) * p) / 100);
+
+      GSize esz = graphics_text_layout_get_content_size(eta_txt, ef, GRect(0, 0, 96, 34),
+                                                        GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft);
+      int16_t dx_cmp = tx_cmp + esz.w + (hb_is_large() ? 5 : 4);
+      int16_t dy_full = cy_full + (hb_is_large() ? 2 : 5);
+      int16_t dy_cmp  = cy_cmp  - (hb_is_large() ? 16 : 8);
+      int16_t dx = tx_full + (int16_t)(((int32_t)(dx_cmp - tx_full) * p) / 100);
+      int16_t dy = dy_full + (int16_t)(((int32_t)(dy_cmp - dy_full) * p) / 100);
+
+      graphics_context_set_text_color(ctx, hero_fg);
+      graphics_draw_text(ctx, eta_txt, ef, GRect(ex, ey, b.size.w - ex - 4, 34),
+                         GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
+      int16_t dw = b.size.w - dx - hb_round_inset(cur_cy, b) - 4;
+      if (dw > 16) {
+        graphics_draw_text(ctx, dest_txt, df, GRect(dx, dy, dw, 28),
                            GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
       }
     }

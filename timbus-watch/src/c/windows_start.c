@@ -441,13 +441,23 @@ static void stops_draw_row_cb(GContext *ctx, const Layer *cell_layer, MenuIndex 
     GFont eta_f = hb_is_large() ? g_app.f_18_bold : g_app.f_14_bold;
     static char dist_buf[16];
     snprintf(dist_buf, sizeof(dist_buf), "%d m", s->dist_m);
+    GSize dsz = graphics_text_layout_get_content_size(
+        dist_buf, sub_f, GRect(0, 0, 64, 22),
+        GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft);
+    int16_t dx = inset + 15;
     graphics_draw_text(ctx, dist_buf, sub_f,
-                       GRect(inset + 15, sub_y - (hb_is_large() ? 11 : 8), 52, 22),
+                       GRect(dx, sub_y - (hb_is_large() ? 11 : 8), dsz.w + 4, 22),
                        GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
 
     if (s->next_route[0]) {
+      // Crisp separator dot between "60 m" and "(32) in 5m"
+      int16_t dot_sz = hb_is_large() ? 3 : 2;
+      int16_t dot_x = dx + dsz.w + (hb_is_large() ? 7 : 5);
+      graphics_context_set_fill_color(ctx, GColorWhite);
+      graphics_fill_rect(ctx, GRect(dot_x, sub_y - dot_sz / 2, dot_sz, dot_sz), 0, GCornerNone);
+
       int16_t bw = 0;
-      int16_t bx = inset + (hb_is_large() ? 62 : 52);
+      int16_t bx = dot_x + dot_sz + (hb_is_large() ? 7 : 5);
       hb_draw_route_badge_small(ctx, bx, sub_y, s->next_route, GColorWhite, hb_accent_color(), &bw);
       if (s->next_min >= 0) {
         static char eta_buf[16];
