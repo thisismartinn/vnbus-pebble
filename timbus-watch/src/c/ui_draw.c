@@ -56,6 +56,32 @@ void hb_draw_both_arrows(GContext *ctx, GPoint origin, GColor color) {
   hb_draw_arrow(ctx, GPoint(origin.x, origin.y + 10), 8, true, color);
 }
 
+// Crisp vector "↔" (Đối diện / opposite side) glyph — guaranteed zero missing-glyph boxes on all fonts
+void hb_draw_opposite_icon(GContext *ctx, int16_t x, int16_t cy, int16_t w, GColor color) {
+  graphics_context_set_fill_color(ctx, color);
+  int16_t head = (w >= 13) ? 4 : 3;
+  // Horizontal shaft (2px thick)
+  graphics_fill_rect(ctx, GRect(x + head - 1, cy - 1, w - 2 * head + 2, 2), 0, GCornerNone);
+  // Left arrowhead
+  GPoint lp[3] = {
+    GPoint(x, cy),
+    GPoint(x + head, cy - head),
+    GPoint(x + head, cy + head)
+  };
+  GPathInfo li = { .num_points = 3, .points = lp };
+  GPath *p1 = gpath_create(&li);
+  if (p1) { gpath_draw_filled(ctx, p1); gpath_destroy(p1); }
+  // Right arrowhead
+  GPoint rp[3] = {
+    GPoint(x + w - 1, cy),
+    GPoint(x + w - 1 - head, cy - head),
+    GPoint(x + w - 1 - head, cy + head)
+  };
+  GPathInfo ri = { .num_points = 3, .points = rp };
+  GPath *p2 = gpath_create(&ri);
+  if (p2) { gpath_draw_filled(ctx, p2); gpath_destroy(p2); }
+}
+
 // Exact 10x12 pixel-sharp bus icon traced from HanoiBus asterix/light track1
 void hb_draw_mini_bus(GContext *ctx, GPoint o, GColor color) {
   graphics_context_set_fill_color(ctx, color);

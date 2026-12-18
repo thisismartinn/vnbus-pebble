@@ -169,6 +169,18 @@ static inline void hb_strcopy(char *dst, size_t dst_sz, const char *src) {
   dst[i] = '\0';
 }
 
+// Detects UTF-8 "↔ " prefix (\xE2\x86\x94) so watch draws a crisp vector ↔ icon (never a missing-glyph box)
+static inline bool hb_strip_opposite_prefix(const char *s, const char **out_rest) {
+  if (s && (uint8_t)s[0] == 0xE2 && (uint8_t)s[1] == 0x86 && (uint8_t)s[2] == 0x94) {
+    const char *r = s + 3;
+    while (*r == ' ') r++;
+    if (out_rest) *out_rest = r;
+    return true;
+  }
+  if (out_rest) *out_rest = s ? s : "";
+  return false;
+}
+
 // storage.c
 void hb_storage_load(void);
 void hb_storage_save(void);
@@ -182,6 +194,7 @@ void hb_saved_remove_all(const char *route);
 int16_t hb_round_inset(int16_t y, GRect bounds);
 void hb_draw_arrow(GContext *ctx, GPoint origin, int16_t size, bool down, GColor color);
 void hb_draw_both_arrows(GContext *ctx, GPoint origin, GColor color);
+void hb_draw_opposite_icon(GContext *ctx, int16_t x, int16_t cy, int16_t w, GColor color);
 void hb_draw_mini_bus(GContext *ctx, GPoint origin, GColor color);
 void hb_draw_hero_bus(GContext *ctx, GPoint center, GColor fg, GColor bg, bool alert_badge);
 void hb_draw_search_icon(GContext *ctx, GPoint center, int16_t radius, GColor color);

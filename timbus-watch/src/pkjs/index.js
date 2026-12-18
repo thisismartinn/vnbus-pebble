@@ -164,6 +164,7 @@ function shortenStopName(name) {
     .replace(/^Hè\s+(?:trước|qua|cạnh)\s+/i, '')
     .replace(/^Điểm\s+đón\s+trả\s+khách\s+/i, '')
     .replace(/^Nhà\s+chờ\s+xe\s+buýt\s+/i, '')
+    .replace(/^Nhà\s+chờ\s+(?=đối\s+diện\b)/i, '')
     .replace(/^Số\s+nhà\s+/i, '')
     .replace(/^(?:Trước|Qua|Cách|Sau|Gần)\s+\d+\s*m\s+/i, '')
     .replace(/^Cách\s+/i, '')
@@ -214,7 +215,8 @@ function shortenStopName(name) {
     [/Tỉnh\s+lộ/gi, 'TL'],
     [/Đại\s+lộ/gi, 'ĐL'],
     [/Thị\s+trấn/gi, 'TT.'],
-    [/Đối\s+diện/gi, 'ĐD'],
+    [/Đối\s+diện/gi, '↔'],
+    [/^ĐD\s+/i, '↔ '],
     [/Cửa\s+hàng/gi, 'CH'],
     [/Của\s+hàng/gi, 'CH']
   ];
@@ -234,7 +236,7 @@ function shortenStopName(name) {
   }
 
   // 4. Split " - " when long (preserving "Ngã 3/4 A - B" intersections)
-  if (s.length > 22 && s.indexOf(' - ') !== -1 && !/^(?:ĐD\s+)?Ngã\s+[34tưba]/i.test(s)) {
+  if (s.length > 22 && s.indexOf(' - ') !== -1 && !/^(?:↔\s+|ĐD\s+)?Ngã\s+[34tưba]/i.test(s)) {
     var parts = s.split(' - ');
     var head = parts[0].trim();
     var tail = parts[parts.length - 1].trim();
@@ -264,7 +266,7 @@ function shortenStopName(name) {
         }
       }
       if (numbered) {
-        s = (/^ĐD\s/i.test(cleaned[0]) && !/^ĐD\s/i.test(numbered)) ? ('ĐD ' + numbered) : numbered;
+        s = (/^↔\s/.test(cleaned[0]) && !/^↔\s/.test(numbered)) ? ('↔ ' + numbered) : numbered;
       } else if (cleaned[0].length >= 6) {
         s = cleaned[0];
       }

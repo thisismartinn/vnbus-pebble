@@ -20,7 +20,7 @@
 
 const TIMBUS_BASE = 'http://timbus.vn/Engine/Business';
 const CATALOG_URL = 'https://raw.githubusercontent.com/thisismartinn/vnbus-pebble/build/data/hanoi-stops.json';
-const CACHE_VER = 'v5.1';
+const CACHE_VER = 'v5.2';
 
 // Required by timbus.vn (without Referer + X-Requested-With it returns st:false, dt:1)
 const TIMBUS_HEADERS = {
@@ -69,6 +69,7 @@ function shortenStopName(name) {
     .replace(/^Hè\s+(?:trước|qua|cạnh)\s+/i, '')
     .replace(/^Điểm\s+đón\s+trả\s+khách\s+/i, '')
     .replace(/^Nhà\s+chờ\s+xe\s+buýt\s+/i, '')
+    .replace(/^Nhà\s+chờ\s+(?=đối\s+diện\b)/i, '')
     .replace(/^Số\s+nhà\s+/i, '')
     .replace(/^(?:Trước|Qua|Cách|Sau|Gần)\s+\d+\s*m\s+/i, '')
     .replace(/^Cách\s+/i, '')
@@ -118,7 +119,8 @@ function shortenStopName(name) {
     [/Tỉnh\s+lộ/gi, 'TL'],
     [/Đại\s+lộ/gi, 'ĐL'],
     [/Thị\s+trấn/gi, 'TT.'],
-    [/Đối\s+diện/gi, 'ĐD'],
+    [/Đối\s+diện/gi, '↔'],
+    [/^ĐD\s+/i, '↔ '],
     [/Cửa\s+hàng/gi, 'CH'],
     [/Của\s+hàng/gi, 'CH']
   ];
@@ -134,7 +136,7 @@ function shortenStopName(name) {
       .trim();
   }
 
-  if (s.length > 22 && s.indexOf(' - ') !== -1 && !/^(?:ĐD\s+)?Ngã\s+[34tưba]/i.test(s)) {
+  if (s.length > 22 && s.indexOf(' - ') !== -1 && !/^(?:↔\s+|ĐD\s+)?Ngã\s+[34tưba]/i.test(s)) {
     const parts = s.split(' - ').map((p) => p.trim()).filter(Boolean);
     if (parts.length >= 2) {
       const head = parts[0];
@@ -148,7 +150,7 @@ function shortenStopName(name) {
     if (parts.length >= 2) {
       const numbered = parts.find((p) => /^\d+[A-Z]?\s+\S/i.test(p) && p.length <= 24);
       if (numbered) {
-        s = (/^ĐD\s/i.test(parts[0]) && !/^ĐD\s/i.test(numbered)) ? ('ĐD ' + numbered) : numbered;
+        s = (/^↔\s/.test(parts[0]) && !/^↔\s/.test(numbered)) ? ('↔ ' + numbered) : numbered;
       } else if (parts[0].length >= 6) {
         s = parts[0];
       }

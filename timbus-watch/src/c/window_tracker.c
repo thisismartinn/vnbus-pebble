@@ -276,6 +276,10 @@ static void setup_title_marquee(void) {
   GFont tf_big   = hb_is_large() ? g_app.f_24_bold : g_app.f_18_bold;
   GFont tf_small = hb_is_large() ? g_app.f_18_bold : g_app.f_14_bold;
 
+  const char *disp = g_app.active_stop_name;
+  bool is_opp = hb_strip_opposite_prefix(g_app.active_stop_name, &disp);
+  int16_t opp_adv = is_opp ? (hb_is_large() ? 17 : 14) : 0;
+
   int16_t clip_x, clip_y, clip_w, clip_h;
 
 #if defined(PBL_ROUND)
@@ -288,20 +292,20 @@ static void setup_title_marquee(void) {
   if (max_tw < 48) max_tw = 48;
 
   GSize sz = graphics_text_layout_get_content_size(
-      g_app.active_stop_name, tf_big, GRect(0, 0, 500, 32),
+      disp, tf_big, GRect(0, 0, 500, 32),
       GTextOverflowModeFill, GTextAlignmentLeft);
-  if (sz.w <= max_tw) {
+  if (opp_adv + sz.w <= max_tw) {
     s_title_font = tf_big;
-    s_title_tw = sz.w;
+    s_title_tw = opp_adv + sz.w;
     clip_y = ty_big;
     clip_h = hb_is_large() ? 28 : 22;
     s_title_arrow_y = ty_big + (hb_is_large() ? 10 : 7);
   } else {
     s_title_font = tf_small;
     sz = graphics_text_layout_get_content_size(
-        g_app.active_stop_name, tf_small, GRect(0, 0, 500, 28),
+        disp, tf_small, GRect(0, 0, 500, 28),
         GTextOverflowModeFill, GTextAlignmentLeft);
-    s_title_tw = sz.w;
+    s_title_tw = opp_adv + sz.w;
     clip_y = ty_small;
     clip_h = hb_is_large() ? 23 : 19;
     s_title_arrow_y = ty_small + (hb_is_large() ? 7 : 5);
@@ -326,19 +330,19 @@ static void setup_title_marquee(void) {
   clip_x = 18;
 
   GSize sz = graphics_text_layout_get_content_size(
-      g_app.active_stop_name, tf_big, GRect(0, 0, 500, 32),
+      disp, tf_big, GRect(0, 0, 500, 32),
       GTextOverflowModeFill, GTextAlignmentLeft);
-  if (sz.w <= max_tw) {
+  if (opp_adv + sz.w <= max_tw) {
     s_title_font = tf_big;
-    s_title_tw = sz.w;
+    s_title_tw = opp_adv + sz.w;
     clip_y = 0;
     clip_h = bar_h;
   } else {
     s_title_font = tf_small;
     sz = graphics_text_layout_get_content_size(
-        g_app.active_stop_name, tf_small, GRect(0, 0, 500, 28),
+        disp, tf_small, GRect(0, 0, 500, 28),
         GTextOverflowModeFill, GTextAlignmentLeft);
-    s_title_tw = sz.w;
+    s_title_tw = opp_adv + sz.w;
     clip_y = hb_is_large() ? 3 : 2;
     clip_h = bar_h - clip_y;
     if (s_title_tw > max_tw) {
@@ -361,10 +365,20 @@ static void title_clip_draw(Layer *layer, GContext *ctx) {
   graphics_fill_rect(ctx, b, 0, GCornerNone);
   if (!g_app.active_stop_name[0] || !s_title_font) return;
 
+  const char *disp = g_app.active_stop_name;
+  bool is_opp = hb_strip_opposite_prefix(g_app.active_stop_name, &disp);
+  int16_t opp_w = is_opp ? (hb_is_large() ? 13 : 10) : 0;
+  int16_t opp_adv = is_opp ? (opp_w + 4) : 0;
+
+  if (is_opp) {
+    int16_t cy = (s_title_font == g_app.f_24_bold) ? 15 : ((s_title_font == g_app.f_18_bold) ? 11 : 9);
+    hb_draw_opposite_icon(ctx, -s_marquee_offset, cy, opp_w, GColorWhite);
+  }
+
   graphics_context_set_text_color(ctx, GColorWhite);
   int16_t draw_w = (s_title_tw > b.size.w ? s_title_tw : b.size.w) + 8;
-  graphics_draw_text(ctx, g_app.active_stop_name, s_title_font,
-                     GRect(-s_marquee_offset, 0, draw_w, b.size.h + 4),
+  graphics_draw_text(ctx, disp, s_title_font,
+                     GRect(-s_marquee_offset + opp_adv, 0, draw_w, b.size.h + 4),
                      GTextOverflowModeFill, GTextAlignmentLeft, NULL);
 }
 
