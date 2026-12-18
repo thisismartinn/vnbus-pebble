@@ -126,6 +126,8 @@ static void saved_draw_row_cb(GContext *ctx, const Layer *cell_layer, MenuIndex 
   }
 }
 
+static bool s_saved_empty_transition = false;
+
 static void saved_am_action_cb(ActionMenu *am, const ActionMenuItem *item, void *ctx) {
   (void)am; (void)ctx;
   uintptr_t action = (uintptr_t)action_menu_item_get_action_data(item);
@@ -137,8 +139,7 @@ static void saved_am_action_cb(ActionMenu *am, const ActionMenuItem *item, void 
     hb_saved_remove_all(s_am_route);
   }
   if (!hb_saved_has_any()) {
-    // No saved routes left -> jump cleanly into /find
-    hb_find_window_push(true);
+    s_saved_empty_transition = true;
   }
 }
 
@@ -149,6 +150,12 @@ static void saved_am_closed_cb(ActionMenu *am, const ActionMenuItem *performed, 
     s_saved_am_root = NULL;
   }
   s_saved_am = NULL;
+  if (s_saved_empty_transition && !hb_saved_has_any()) {
+    // No saved routes left -> push /find and remove SavedRoutesWindow so BACK exits cleanly
+    s_saved_empty_transition = false;
+    hb_find_window_push(true);
+    hb_saved_window_remove();
+  }
 }
 
 static void open_saved_route_menu(const HbSavedRoute *sr) {
@@ -222,6 +229,15 @@ static void saved_sel_changed_cb(MenuLayer *ml, MenuIndex new_idx, MenuIndex old
   s_saved_reloading = false;
 }
 
+static void saved_win_appear(Window *w) {
+  (void)w;
+  if (!hb_saved_has_any() && !s_saved_am && !s_saved_empty_transition) {
+    // User removed the last saved route from Tracker and pressed Back -> replace with /find
+    hb_find_window_push(false);
+    hb_saved_window_remove();
+  }
+}
+
 static void saved_win_load(Window *w) {
   Layer *root = window_get_root_layer(w);
   GRect b = layer_get_bounds(root);
@@ -268,6 +284,7 @@ void hb_saved_window_push(bool animated) {
     window_set_background_color(s_saved_win, GColorWhite);
     window_set_window_handlers(s_saved_win, (WindowHandlers) {
       .load = saved_win_load,
+      .appear = saved_win_appear,
       .unload = saved_win_unload
     });
   }
@@ -276,9 +293,21 @@ void hb_saved_window_push(bool animated) {
   }
 }
 
+void hb_saved_window_remove(void) {
+  if (s_saved_win && window_stack_contains_window(s_saved_win)) {
+    window_stack_remove(s_saved_win, false);
+  }
+}
+
 void hb_saved_window_reload(void) {
   if (s_saved_menu) {
+    if (s_saved_sel_row > g_app.saved_count) {
+      s_saved_sel_row = g_app.saved_count;
+    }
+    s_saved_reloading = true;
     menu_layer_reload_data(s_saved_menu);
+    menu_layer_set_selected_index(s_saved_menu, MenuIndex(0, s_saved_sel_row), MenuRowAlignCenter, false);
+    s_saved_reloading = false;
   }
 }
 
@@ -291,8 +320,9 @@ void hb_saved_window_reload(void) {
 static Window *s_find_win;
 static Layer *s_find_loading_layer;
 static MenuLayer *s_stops_menu;
-static Animation *s_find_anim;
 static int16_t s_find_bob_dy;
+#ifndef PBL_PLATFORM_APLITE
+static Animation *s_find_anim;
 
 static void find_anim_update(Animation *anim, const AnimationProgress progress) {
   (void)anim;
@@ -324,6 +354,10 @@ static void find_start_anim(void) {
   animation_set_implementation(s_find_anim, &s_find_anim_impl);
   animation_schedule(s_find_anim);
 }
+#else
+static void find_stop_anim(void) {}
+static void find_start_anim(void) {}
+#endif
 
 static void find_loading_draw(Layer *layer, GContext *ctx) {
   GRect b = layer_get_bounds(layer);
@@ -341,7 +375,7 @@ static void find_loading_draw(Layer *layer, GContext *ctx) {
                      GRect(10, tx_y, b.size.w - 20, hb_is_large() ? 66 : 56),
                      GTextOverflowModeWordWrap, GTextAlignmentCenter, NULL);
 
-  static char sub[64];
+  char sub[64];
   if (g_app.gps_loc[0] && g_app.gps_acc_m > 0) {
     const char *loc_rest = g_app.gps_loc;
     bool is_opp = hb_strip_opposite_prefix(g_app.gps_loc, &loc_rest);
@@ -375,7 +409,7 @@ static void stops_draw_header_cb(GContext *ctx, const Layer *cell_layer, uint16_
   graphics_fill_rect(ctx, b, 0, GCornerNone);
   graphics_context_set_text_color(ctx, GColorBlack);
 
-  static char cnt_buf[16];
+  char cnt_buf[16];
   snprintf(cnt_buf, sizeof(cnt_buf), "%d stops", g_app.stop_count);
   GFont hf = hb_is_large() ? g_app.f_24_bold : g_app.f_18_bold;
   GFont cf = hb_is_large() ? g_app.f_18 : g_app.f_14;
@@ -499,11 +533,11 @@ static void stops_draw_row_cb(GContext *ctx, const Layer *cell_layer, MenuIndex 
                      GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
 
   if (sel) {
-    // Sub-row: "60 m · (32) in 5m"
+    // Sub-row: "60 m · (32) in 5m", "60 m · (107) Now", "60 m · No live GPS", or "60 m · ..."
     int16_t sub_y = hb_is_large() ? 51 : 37;
     GFont sub_f = hb_is_large() ? g_app.f_18 : g_app.f_14;
     GFont eta_f = hb_is_large() ? g_app.f_18_bold : g_app.f_14_bold;
-    static char dist_buf[16];
+    char dist_buf[16];
     snprintf(dist_buf, sizeof(dist_buf), "%d m", s->dist_m);
     GSize dsz = graphics_text_layout_get_content_size(
         dist_buf, sub_f, GRect(0, 0, 64, 22),
@@ -513,25 +547,37 @@ static void stops_draw_row_cb(GContext *ctx, const Layer *cell_layer, MenuIndex 
                        GRect(dx, sub_y - (hb_is_large() ? 11 : 8), dsz.w + 4, 22),
                        GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
 
-    if (s->next_route[0]) {
+    int16_t dot_sz = hb_is_large() ? 3 : 2;
+    int16_t dot_x = dx + dsz.w + (hb_is_large() ? 7 : 5);
+    int16_t bx = dot_x + dot_sz + (hb_is_large() ? 7 : 5);
+
+    if (s->next_route[0] && s->next_min >= 0) {
       // Crisp separator dot between "60 m" and "(32) in 5m"
-      int16_t dot_sz = hb_is_large() ? 3 : 2;
-      int16_t dot_x = dx + dsz.w + (hb_is_large() ? 7 : 5);
       graphics_context_set_fill_color(ctx, GColorWhite);
       graphics_fill_rect(ctx, GRect(dot_x, sub_y - dot_sz / 2, dot_sz, dot_sz), 0, GCornerNone);
 
       int16_t bw = 0;
-      int16_t bx = dot_x + dot_sz + (hb_is_large() ? 7 : 5);
       hb_draw_route_badge_small(ctx, bx, sub_y, s->next_route, GColorWhite, hb_accent_color(), &bw);
-      if (s->next_min >= 0) {
-        static char eta_buf[16];
+      char eta_buf[16];
+      if (s->next_min == 0) {
+        snprintf(eta_buf, sizeof(eta_buf), "Now");
+      } else {
         snprintf(eta_buf, sizeof(eta_buf), "in %dm", s->next_min);
-        graphics_context_set_text_color(ctx, GColorWhite);
-        graphics_draw_text(ctx, eta_buf, eta_f,
-                           GRect(bx + bw + 5, sub_y - (hb_is_large() ? 11 : 8),
-                                 b.size.w - (bx + bw + 5) - inset, 22),
-                           GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
       }
+      graphics_context_set_text_color(ctx, GColorWhite);
+      graphics_draw_text(ctx, eta_buf, eta_f,
+                         GRect(bx + bw + 5, sub_y - (hb_is_large() ? 11 : 8),
+                               b.size.w - (bx + bw + 5) - inset, 22),
+                         GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
+    } else if (s->next_min == -2 || s->next_min == -1) {
+      graphics_context_set_fill_color(ctx, GColorWhite);
+      graphics_fill_rect(ctx, GRect(dot_x, sub_y - dot_sz / 2, dot_sz, dot_sz), 0, GCornerNone);
+      graphics_context_set_text_color(ctx, GColorWhite);
+      const char *hint = (s->next_min == -2) ? "No live GPS" : "...";
+      graphics_draw_text(ctx, hint, sub_f,
+                         GRect(bx, sub_y - (hb_is_large() ? 11 : 8),
+                               b.size.w - bx - inset, 22),
+                         GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
     }
   }
 }
@@ -622,6 +668,10 @@ void hb_find_window_push(bool animated) {
   hb_comm_request_find_stops();
 }
 
+bool hb_find_window_is_open(void) {
+  return s_find_win && window_stack_contains_window(s_find_win);
+}
+
 void hb_find_window_on_stops_ready(void) {
   if (!s_find_win || !s_stops_menu || !s_find_loading_layer) return;
   find_stop_anim();
@@ -629,6 +679,12 @@ void hb_find_window_on_stops_ready(void) {
   layer_set_hidden(s_find_loading_layer, true);
   layer_set_hidden(menu_layer_get_layer(s_stops_menu), false);
   menu_layer_reload_data(s_stops_menu);
+}
+
+void hb_find_window_refresh_stops(void) {
+  if (s_stops_menu && !layer_get_hidden(menu_layer_get_layer(s_stops_menu))) {
+    layer_mark_dirty(menu_layer_get_layer(s_stops_menu));
+  }
 }
 
 void hb_find_window_redraw(void) {
@@ -704,7 +760,7 @@ void hb_checking_window_close(void) {
 }
 
 // =============================================================================
-// 4. ErrorWindow (error/offline, error/not-available, error/nogps, nobus)
+// 4. ErrorWindow (error/offline, error/not-available, error/nogps, nobus, nolive)
 //    Press SELECT -> native Pebble ActionMenu with "Retry" (busstops/action-menu/retry).
 // =============================================================================
 
@@ -720,30 +776,46 @@ static void err_draw(Layer *layer, GContext *ctx) {
   graphics_fill_rect(ctx, b, 0, GCornerNone);
 
   int16_t cx = b.size.w / 2;
-  hb_draw_hero_bus(ctx, GPoint(cx, (b.size.h * 29) / 100), hb_accent_color(), GColorWhite, true);
+  hb_draw_hero_bus(ctx, GPoint(cx, (b.size.h * 28) / 100), hb_accent_color(), GColorWhite, true);
 
   const char *title = "Offline";
   const char *sub   = "Check Bluetooth\nand the Pebble app";
+  char dyn_sub[64];
+  const char *routes = g_app.active_stop_routes[0] ? g_app.active_stop_routes : g_app.active_filter_route;
+
   if (s_err_kind == HB_ERR_NOT_AVAILABLE) {
     title = "Not available";
     sub   = "HanoiBus covers\nHanoi only";
   } else if (s_err_kind == HB_ERR_LOCATION_OFF) {
     title = "Location off";
     sub   = "Enable GPS\nin the Pebble app";
+  } else if (s_err_kind == HB_ERR_NO_LIVE_GPS) {
+    title = "No live GPS";
+    if (routes && routes[0]) {
+      snprintf(dyn_sub, sizeof(dyn_sub), "Routes: %s\nNo live tracking", routes);
+      sub = dyn_sub;
+    } else {
+      sub = "No live tracking\nat this stop";
+    }
   } else if (s_err_kind == HB_ERR_NO_BUS) {
     title = "No bus for now";
-    sub   = "Bus starts at 5AM";
+    if (routes && routes[0]) {
+      snprintf(dyn_sub, sizeof(dyn_sub), "Routes: %s\nBus starts at 5AM", routes);
+      sub = dyn_sub;
+    } else {
+      sub = "Bus starts at 5AM";
+    }
   }
 
   graphics_context_set_text_color(ctx, GColorBlack);
-  int16_t ty = (b.size.h * 49) / 100;
+  int16_t ty = (b.size.h * 47) / 100;
   GFont tf = hb_is_large() ? g_app.f_28_bold : g_app.f_24_bold;
   graphics_draw_text(ctx, title, tf,
                      GRect(10, ty, b.size.w - 20, 34),
                      GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
-  GFont sf = hb_is_large() ? g_app.f_24 : g_app.f_14;
+  GFont sf = hb_is_large() ? g_app.f_18 : g_app.f_14;
   graphics_draw_text(ctx, sub, sf,
-                     GRect(14, ty + (hb_is_large() ? 36 : 30), b.size.w - 28, 58),
+                     GRect(14, ty + (hb_is_large() ? 36 : 30), b.size.w - 28, 66),
                      GTextOverflowModeWordWrap, GTextAlignmentCenter, NULL);
 }
 
@@ -758,9 +830,14 @@ static void err_retry_cb(ActionMenu *am, const ActionMenuItem *item, void *ctx) 
     return;
   }
   if (g_app.active_stop_id > 0) {
-    g_app.offline_failed = false;
-    g_app.last_eta_sync = time(NULL);
-    hb_comm_request_stop_eta(g_app.active_stop_id, true);
+    if (s_err_kind == HB_ERR_NO_LIVE_GPS || s_err_kind == HB_ERR_NO_BUS) {
+      hb_tracker_window_push(g_app.active_stop_id, g_app.active_stop_name,
+                             g_app.active_stop_dir, g_app.active_filter_route);
+    } else {
+      g_app.offline_failed = false;
+      g_app.last_eta_sync = time(NULL);
+      hb_comm_request_stop_eta(g_app.active_stop_id, true);
+    }
   } else {
     hb_comm_request_find_stops();
   }

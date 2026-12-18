@@ -152,25 +152,36 @@ static void inbox_received_cb(DictionaryIterator *iter, void *ctx) {
     return;
   }
 
-  // Incoming nearby stop list item
+  // Incoming nearby stop list item OR in-place live preview patch (omits StopCount)
   Tuple *t_stop_idx = dict_find(iter, MESSAGE_KEY_StopIdx);
   if (t_stop_idx) {
     int idx = (int)t_stop_idx->value->int32;
     Tuple *t_cnt = dict_find(iter, MESSAGE_KEY_StopCount);
-    if (t_cnt) {
-      int c = (int)t_cnt->value->int32;
-      if (c > HB_MAX_STOPS) c = HB_MAX_STOPS;
-      if (idx == 0) g_app.stop_count = (uint8_t)c;
+    Tuple *t_id = dict_find(iter, MESSAGE_KEY_StopId);
+    Tuple *t_dir = dict_find(iter, MESSAGE_KEY_StopDir);
+    Tuple *t_nr = dict_find(iter, MESSAGE_KEY_StopNextRoute);
+    Tuple *t_nm = dict_find(iter, MESSAGE_KEY_StopNextMin);
+
+    if (!t_cnt) {
+      // In-place live preview patch for an existing stop row
+      if (idx >= 0 && idx < g_app.stop_count && t_id && g_app.stops[idx].id == t_id->value->int32) {
+        HbStop *s = &g_app.stops[idx];
+        if (t_dir) s->dir = (uint8_t)t_dir->value->int32;
+        if (t_nr) hb_strcopy(s->next_route, sizeof(s->next_route), t_nr->value->cstring);
+        if (t_nm) s->next_min = (int16_t)t_nm->value->int32;
+        hb_find_window_refresh_stops();
+      }
+      return;
     }
+
+    int c = (int)t_cnt->value->int32;
+    if (c > HB_MAX_STOPS) c = HB_MAX_STOPS;
+    if (idx == 0) g_app.stop_count = (uint8_t)c;
     if (idx >= 0 && idx < HB_MAX_STOPS) {
       HbStop *s = &g_app.stops[idx];
       memset(s, 0, sizeof(*s));
-      Tuple *t_id = dict_find(iter, MESSAGE_KEY_StopId);
       Tuple *t_name = dict_find(iter, MESSAGE_KEY_StopName);
       Tuple *t_dist = dict_find(iter, MESSAGE_KEY_StopDist);
-      Tuple *t_dir = dict_find(iter, MESSAGE_KEY_StopDir);
-      Tuple *t_nr = dict_find(iter, MESSAGE_KEY_StopNextRoute);
-      Tuple *t_nm = dict_find(iter, MESSAGE_KEY_StopNextMin);
 
       if (t_id) s->id = t_id->value->int32;
       if (t_name) hb_strcopy(s->name, sizeof(s->name), t_name->value->cstring);
@@ -195,6 +206,7 @@ static void inbox_received_cb(DictionaryIterator *iter, void *ctx) {
     Tuple *t_sname = dict_find(iter, MESSAGE_KEY_EtaStopName);
     Tuple *t_sdir = dict_find(iter, MESSAGE_KEY_EtaStopDir);
     Tuple *t_poll = dict_find(iter, MESSAGE_KEY_PollSec);
+    Tuple *t_sroutes = dict_find(iter, MESSAGE_KEY_StopRoutes);
 
     if (t_sid) g_app.active_stop_id = t_sid->value->int32;
     if (t_sname) {
@@ -203,10 +215,15 @@ static void inbox_received_cb(DictionaryIterator *iter, void *ctx) {
     }
     if (t_sdir) g_app.active_stop_dir = (uint8_t)t_sdir->value->int32;
     if (t_poll && t_poll->value->int32 >= 10) g_app.poll_sec = (int16_t)t_poll->value->int32;
+    if (t_sroutes) {
+      hb_strcopy(g_app.active_stop_routes, sizeof(g_app.active_stop_routes), t_sroutes->value->cstring);
+    }
 
     int cnt = t_eta_cnt ? (int)t_eta_cnt->value->int32 : g_app.eta_count;
     if (cnt > HB_MAX_ETAS) cnt = HB_MAX_ETAS;
     if (cnt == 0) {
+      Tuple *t_day = dict_find(iter, MESSAGE_KEY_EtaDir);
+      g_app.active_stop_no_live = t_day ? (t_day->value->int32 != 0) : false;
       g_app.eta_count = 0;
       g_app.tracker_loading = false;
       g_app.last_eta_sync = time(NULL);

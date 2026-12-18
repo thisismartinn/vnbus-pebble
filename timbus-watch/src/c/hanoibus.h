@@ -14,6 +14,7 @@
 #define HB_STOP_NAME_LEN    24
 #define HB_DEST_NAME_LEN    18
 #define HB_TERM_LEN         12
+#define HB_ROUTES_LEN       16
 #else
 #define HB_MAX_SAVED_ROUTES 8
 #define HB_MAX_STOPS        12
@@ -21,6 +22,7 @@
 #define HB_STOP_NAME_LEN    48
 #define HB_DEST_NAME_LEN    36
 #define HB_TERM_LEN         24
+#define HB_ROUTES_LEN       36
 #endif
 
 // Direction bitmask for saved routes (Tuyen di = Outbound, Tuyen ve = Inbound)
@@ -59,7 +61,8 @@ typedef enum {
   HB_ERR_OFFLINE = 0,
   HB_ERR_NOT_AVAILABLE,
   HB_ERR_LOCATION_OFF,
-  HB_ERR_NO_BUS
+  HB_ERR_NO_BUS,
+  HB_ERR_NO_LIVE_GPS
 } HbErrorKind;
 
 typedef struct {
@@ -122,6 +125,8 @@ typedef struct {
   bool tracker_loading;
   int32_t active_stop_id;
   char active_stop_name[HB_STOP_NAME_LEN];
+  char active_stop_routes[HB_ROUTES_LEN];
+  bool active_stop_no_live;
   uint8_t active_stop_dir;
   char active_filter_route[10];  // non-empty if opened from Saved Routes
   uint8_t eta_count;
@@ -134,10 +139,12 @@ typedef struct {
   char checking_route[10];
   uint8_t checking_dir_mask;
 
-  // Last AppGlance summary
+#ifndef PBL_PLATFORM_APLITE
+  // Last AppGlance summary (SDK 4+ only)
   char glance_route[10];
   char glance_stop[32];
   time_t glance_arrival_ts;
+#endif
 } HbApp;
 
 extern HbApp g_app;
@@ -217,8 +224,11 @@ void hb_comm_request_timeline_unpin(const char *route);
 // windows_start.c
 void hb_saved_window_push(bool animated);
 void hb_saved_window_reload(void);
+void hb_saved_window_remove(void);
 void hb_find_window_push(bool animated);
+bool hb_find_window_is_open(void);
 void hb_find_window_on_stops_ready(void);
+void hb_find_window_refresh_stops(void);
 void hb_find_window_redraw(void);
 void hb_checking_window_push(const char *route, uint8_t dir_mask);
 void hb_checking_window_close(void);

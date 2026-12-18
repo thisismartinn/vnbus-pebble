@@ -6,7 +6,9 @@ static Layer  *s_trk_layer;
 static Layer  *s_title_clip_layer;
 
 // Adaptive top-bar stop title + gentle horizontal marquee when overflowing
+#ifndef PBL_PLATFORM_APLITE
 static AppTimer *s_marquee_timer;
+#endif
 static GFont     s_title_font;
 static int16_t   s_title_tw = 0;
 static int16_t   s_title_arrow_x = 0;
@@ -228,12 +230,15 @@ static Window *create_result_window(bool is_save, const char *title, const char 
 // =============================================================================
 
 static void marquee_stop(void) {
+#ifndef PBL_PLATFORM_APLITE
   if (s_marquee_timer) {
     app_timer_cancel(s_marquee_timer);
     s_marquee_timer = NULL;
   }
+#endif
 }
 
+#ifndef PBL_PLATFORM_APLITE
 static void marquee_tick_cb(void *ctx) {
   (void)ctx;
   s_marquee_timer = NULL;
@@ -267,6 +272,7 @@ static void marquee_tick_cb(void *ctx) {
   }
   layer_mark_dirty(s_title_clip_layer);
 }
+#endif
 
 static void setup_title_marquee(void) {
   marquee_stop();
@@ -359,9 +365,11 @@ static void setup_title_marquee(void) {
 
   layer_set_frame(s_title_clip_layer, GRect(clip_x, clip_y, clip_w, clip_h));
   layer_mark_dirty(s_title_clip_layer);
+#ifndef PBL_PLATFORM_APLITE
   if (s_marquee_max > 0) {
     s_marquee_timer = app_timer_register(1500, marquee_tick_cb, NULL);
   }
+#endif
 }
 
 static void title_clip_draw(Layer *layer, GContext *ctx) {
@@ -525,14 +533,14 @@ static void tracker_draw(Layer *layer, GContext *ctx) {
 
     int16_t p = s_collapse_pct; // 0 = full hero, 100 = compact multi-route
     int16_t rad_full = hb_is_large() ? 29 : 23;
-    int16_t rad_cmp  = hb_is_large() ? 13 : 10;
     int16_t cy_full  = bar_h + (full_div_y - bar_h) / 2 + (hb_is_large() ? 12 : 10);
     int16_t cy_cmp   = bar_h + (hb_is_large() ? 36 : 30);
     int16_t cx_full  = hb_round_inset(cy_full, b) + rad_full + (hb_is_large() ? 7 : 6);
-    int16_t cx_cmp   = hb_round_inset(cy_cmp, b) + rad_cmp + 6;
 
 #ifndef PBL_PLATFORM_APLITE
     // Smoothly interpolate badge radius & center during Upcoming <-> Multi-route animation
+    int16_t rad_cmp  = hb_is_large() ? 13 : 10;
+    int16_t cx_cmp   = hb_round_inset(cy_cmp, b) + rad_cmp + 6;
     int16_t cur_rad = rad_full - (int16_t)(((int32_t)(rad_full - rad_cmp) * p) / 100);
     int16_t cur_cx  = cx_full  + (int16_t)(((int32_t)(cx_cmp - cx_full) * p) / 100);
     int16_t cur_cy  = cy_full  + (int16_t)(((int32_t)(cy_cmp - cy_full) * p) / 100);
@@ -761,10 +769,19 @@ static void trk_am_action_cb(ActionMenu *am, const ActionMenuItem *item, void *c
     }
   } else if (act == 4) {
     hb_saved_remove_dir(rt, HB_DIR_OUTBOUND);
+    if (!hb_saved_has_any() && hb_find_window_is_open()) {
+      hb_saved_window_remove();
+    }
   } else if (act == 5) {
     hb_saved_remove_dir(rt, HB_DIR_INBOUND);
+    if (!hb_saved_has_any() && hb_find_window_is_open()) {
+      hb_saved_window_remove();
+    }
   } else if (act == 6) {
     hb_saved_remove_all(rt);
+    if (!hb_saved_has_any() && hb_find_window_is_open()) {
+      hb_saved_window_remove();
+    }
   }
   if (s_trk_layer) layer_mark_dirty(s_trk_layer);
 }
@@ -877,16 +894,18 @@ static void trk_click_config(void *ctx) {
   window_single_click_subscribe(BUTTON_ID_SELECT, trk_select_click);
 }
 
-static char s_last_title[48];
+static char s_last_title[HB_STOP_NAME_LEN];
 
 static void trk_win_appear(Window *w) {
   (void)w;
+#ifndef PBL_PLATFORM_APLITE
   if (s_marquee_max > 0 && !s_marquee_timer) {
     s_marquee_offset = 0;
     s_marquee_phase = 0;
     if (s_title_clip_layer) layer_mark_dirty(s_title_clip_layer);
     s_marquee_timer = app_timer_register(1500, marquee_tick_cb, NULL);
   }
+#endif
 }
 
 static void trk_win_disappear(Window *w) {
@@ -918,6 +937,7 @@ static void trk_win_unload(Window *w) {
     animation_destroy(s_collapse_anim);
     s_collapse_anim = NULL;
   }
+#ifndef PBL_PLATFORM_APLITE
   // Update subtle AppGlance subtitle in Launcher on exit (Timeline Pin is ONLY created when user explicitly taps Pin)
   if (g_app.eta_count > 0 && !is_pin_or_save_miss() && g_app.etas[0].sec_left > 60) {
     hb_strcopy(g_app.glance_route, sizeof(g_app.glance_route), g_app.etas[0].route);
@@ -925,6 +945,7 @@ static void trk_win_unload(Window *w) {
     g_app.glance_arrival_ts = time(NULL) + g_app.etas[0].sec_left;
     hb_update_app_glance();
   }
+#endif
   if (s_title_clip_layer) {
     layer_destroy(s_title_clip_layer);
     s_title_clip_layer = NULL;
@@ -941,6 +962,8 @@ static void trk_win_unload(Window *w) {
 void hb_tracker_window_push(int32_t stop_id, const char *stop_name, uint8_t stop_dir, const char *filter_route) {
   g_app.active_stop_id = stop_id;
   hb_strcopy(g_app.active_stop_name, sizeof(g_app.active_stop_name), stop_name);
+  g_app.active_stop_routes[0] = '\0';
+  g_app.active_stop_no_live = false;
   g_app.active_stop_dir = stop_dir;
   hb_strcopy(g_app.active_filter_route, sizeof(g_app.active_filter_route), filter_route);
   g_app.tracker_loading = true;
@@ -1000,9 +1023,10 @@ void hb_tracker_open_from_checking(int32_t stop_id, const char *stop_name, uint8
 void hb_tracker_on_eta_update(void) {
   if (!s_trk_win) return;
 
-  // If 0 live buses at stop and not waiting for a pinned route, show No bus for now
-  if (g_app.eta_count == 0 && !g_app.pinned_route[0] && !g_app.active_filter_route[0]) {
-    hb_error_window_push(HB_ERR_NO_BUS, true);
+  // If 0 live buses at stop, show No live GPS (daytime with served routes) or No bus for now
+  if (g_app.eta_count == 0) {
+    bool has_routes = (g_app.active_stop_routes[0] != '\0' || g_app.active_filter_route[0] != '\0');
+    hb_error_window_push((g_app.active_stop_no_live && has_routes) ? HB_ERR_NO_LIVE_GPS : HB_ERR_NO_BUS, true);
     return;
   }
 

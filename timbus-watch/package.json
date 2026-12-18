@@ -65,7 +65,8 @@
       "PinStopName",
       "PinEtaSec",
       "ConfigAlertMin",
-      "PinDest"
+      "PinDest",
+      "StopRoutes"
     ],
     "resources": {
       "media": [

@@ -117,10 +117,10 @@ function shortenDestName(dest) {
   var s = dest.replace(/\s+/g, ' ').trim();
   s = s
     .replace(/\s*\([^)]*\)/g, '')
+    .replace(/\s*\([^)]*$/g, '')
     .replace(/^(?:Bến\s+xe|BX)\s+/i, '')
     .replace(/^Điểm\s+trung\s+chuyển\s+/i, 'ĐTC ')
-    .replace(/Làng\s+văn\s+hóa\s+các\s+dân\s+tộc(?:\s+VN|\s+Việt\s+Nam)?/gi, 'Làng VH')
-    .replace(/Làng\s+văn\s+hóa/gi, 'Làng VH')
+    .replace(/Làng\s+văn\s+hóa(?:\s+du\s+lịch)?(?:\s+các\s+dân\s+tộc(?:\s+VN|\s+Việt\s+Nam)?)?/gi, 'Làng VH')
     .replace(/Khu\s+đô\s+thị\s+mới/gi, 'KĐT')
     .replace(/Khu\s+đô\s+thị/gi, 'KĐT')
     .replace(/Khu\s+công\s+nghiệp/gi, 'KCN')
@@ -154,7 +154,7 @@ function parseFleetCode(fleetCode) {
   var dir = 1; // Outbound (Đi)
   var dest = '';
   if (!fleetCode) return { dir: dir, dest: dest };
-  var m = fleetCode.match(/\(([^)]+)\)/);
+  var m = fleetCode.match(/\((.+)\)/);
   if (m && m[1]) {
     var inner = m[1].trim();
     if (/^Về\s/i.test(inner)) {
@@ -410,10 +410,56 @@ function fetchAllStops(cb) {
   }, 20000);
 }
 
-function fetchStopEtasLive(stationId, cb) {
+var etaCache = {};
+var ETA_CACHE_TTL_MS = 12000;
+var nearbySearchSeq = 0;
+
+function isHanoiDaytime() {
+  // Hanoi operating hours: 05:00 - 22:30 ICT (UTC+7)
+  var ict = new Date(Date.now() + 7 * 60 * 60 * 1000);
+  var mins = ict.getUTCHours() * 60 + ict.getUTCMinutes();
+  return mins >= 300 && mins < 1350;
+}
+
+function formatStopRoutes(routes) {
+  if (!routes || !routes.length) return '';
+  var out = '';
+  for (var i = 0; i < routes.length; i++) {
+    var r = String(routes[i] || '').trim();
+    if (!r) continue;
+    var sep = out ? ', ' : '';
+    if (out.length + sep.length + r.length > 28) {
+      if (out && out.length + 3 <= 32) out += '...';
+      break;
+    }
+    out += sep + r;
+  }
+  return out;
+}
+
+function fetchStopEtasLive(stationId, cb, bypassCache) {
   if (cfg.demoMode || !cfg.proxyUrl) {
     var demo = DEMO_ETAS[stationId] || DEMO_ETAS[157];
     cb(null, demo);
+    return;
+  }
+  var key = String(stationId);
+  var cached = !bypassCache ? etaCache[key] : null;
+  if (cached && (Date.now() - cached.ts) < ETA_CACHE_TTL_MS) {
+    var ageSec = Math.floor((Date.now() - cached.ts) / 1000);
+    var adjusted = [];
+    for (var c = 0; c < cached.etas.length; c++) {
+      var item = cached.etas[c];
+      adjusted.push({
+        route: item.route,
+        dest: item.dest,
+        sec: Math.max(0, item.sec - ageSec),
+        dir: item.dir,
+        outDest: item.outDest,
+        inDest: item.inDest
+      });
+    }
+    cb(null, adjusted);
     return;
   }
   httpGetJson(cfg.proxyUrl + '/eta?stationId=' + encodeURIComponent(stationId), function (err, data) {
@@ -441,6 +487,9 @@ function fetchStopEtasLive(stationId, cb) {
       });
     }
     list.sort(function (a, b) { return a.sec - b.sec; });
+    if (list.length > 0) {
+      etaCache[key] = { ts: Date.now(), etas: list };
+    }
     cb(null, list);
   }, 10000);
 }
@@ -472,7 +521,18 @@ function sendStopsToWatch(stops, gpsLoc, gpsAcc) {
   }
 }
 
-function sendEtasToWatch(stopId, stopName, stopDir, etas) {
+function sendStopPreviewPatch(idx, stop) {
+  enqueueMessage({
+    Status: 0,
+    StopIdx: idx,
+    StopId: stop.id,
+    StopDir: stop.dir || 0,
+    StopNextRoute: stop.nextRoute || '',
+    StopNextMin: (typeof stop.nextMin === 'number') ? stop.nextMin : -1
+  });
+}
+
+function sendEtasToWatch(stopId, stopName, stopDir, etas, stopRoutes) {
   var count = Math.min(etas.length, 10);
   var pollSec = (count > 0 && etas[0].sec <= 180) ? 15 : 30;
   if (count === 0) {
@@ -482,6 +542,8 @@ function sendEtasToWatch(stopId, stopName, stopDir, etas) {
       EtaStopName: stopName,
       EtaStopDir: stopDir || 0,
       EtaCount: 0,
+      EtaDir: isHanoiDaytime() ? 1 : 0,
+      StopRoutes: formatStopRoutes(stopRoutes),
       PollSec: 30
     });
     return;
@@ -509,12 +571,14 @@ function sendEtasToWatch(stopId, stopName, stopDir, etas) {
 var lastNearbyStops = [];
 
 function handleFindStops() {
+  var seq = ++nearbySearchSeq;
   if (cfg.demoMode || !cfg.proxyUrl) {
     sendStopsToWatch(DEMO_STOPS, '64 Giai Phong', 8);
     return;
   }
   navigator.geolocation.getCurrentPosition(
     function (pos) {
+      if (seq !== nearbySearchSeq) return;
       var lat = pos.coords.latitude;
       var lng = pos.coords.longitude;
       var acc = Math.round(pos.coords.accuracy || 10);
@@ -525,6 +589,7 @@ function handleFindStops() {
       enqueueMessage({ GpsAcc: acc });
 
       function deliver(rawStops) {
+        if (seq !== nearbySearchSeq) return;
         var ranked = [];
         for (var i = 0; i < rawStops.length; i++) {
           var st = rawStops[i];
@@ -535,7 +600,7 @@ function handleFindStops() {
             dist: d,
             dir: (i % 2),
             routes: st.routes || [],
-            nextRoute: (st.routes && st.routes.length) ? st.routes[0] : '',
+            nextRoute: '',
             nextMin: -1
           });
         }
@@ -546,15 +611,68 @@ function handleFindStops() {
           return;
         }
         lastNearbyStops = top;
-        // Pre-fetch soonest bus for top stop so row 0 shows "60 m · (32) in 5m"
-        fetchStopEtasLive(top[0].id, function (_e, etas) {
-          if (etas && etas.length > 0) {
-            top[0].nextRoute = etas[0].route;
-            top[0].nextMin = Math.max(1, Math.round(etas[0].sec / 60));
-          }
+
+        // Fetch real live next-bus ETAs for ALL nearby stops in 2 parallel waves
+        // (never substitute static alphabetical route[0] as an upcoming bus).
+        var listSent = false;
+        var wave1End = Math.min(5, top.length);
+        var wave1Done = 0;
+        var sendInitialTimer = setTimeout(function () {
+          if (seq !== nearbySearchSeq || listSent) return;
+          listSent = true;
           var locLabel = (top[0].dist <= 300) ? top[0].name : '';
           sendStopsToWatch(top, locLabel, acc);
-        });
+        }, 1400);
+
+        function applyPreview(idx, err, etas) {
+          if (seq !== nearbySearchSeq) return;
+          if (!err && Array.isArray(etas)) {
+            if (etas.length > 0) {
+              top[idx].nextRoute = etas[0].route;
+              top[idx].nextMin = (etas[0].sec <= 30) ? 0 : Math.max(1, Math.round(etas[0].sec / 60));
+              top[idx].dir = (etas[0].dir === 2) ? 1 : 0;
+            } else {
+              top[idx].nextRoute = '';
+              top[idx].nextMin = -2; // Live check succeeded: 0 live buses
+            }
+          }
+          if (idx === 0 && !listSent) {
+            clearTimeout(sendInitialTimer);
+            listSent = true;
+            var locLabel = (top[0].dist <= 300) ? top[0].name : '';
+            sendStopsToWatch(top, locLabel, acc);
+          } else if (listSent && top[idx].nextMin !== -1) {
+            sendStopPreviewPatch(idx, top[idx]);
+          }
+        }
+
+        function startWave2() {
+          for (var j = wave1End; j < top.length; j++) {
+            (function (idx) {
+              fetchStopEtasLive(top[idx].id, function (e, etas) {
+                applyPreview(idx, e, etas);
+              });
+            })(j);
+          }
+        }
+
+        for (var k = 0; k < wave1End; k++) {
+          (function (idx) {
+            fetchStopEtasLive(top[idx].id, function (e, etas) {
+              applyPreview(idx, e, etas);
+              wave1Done++;
+              if (wave1Done === wave1End && seq === nearbySearchSeq) {
+                if (!listSent) {
+                  clearTimeout(sendInitialTimer);
+                  listSent = true;
+                  var locLabel = (top[0].dist <= 300) ? top[0].name : '';
+                  sendStopsToWatch(top, locLabel, acc);
+                }
+                startWave2();
+              }
+            });
+          })(k);
+        }
       }
 
       fetchNearbyStops(lat, lng, '', function (err, stops) {
@@ -606,7 +724,7 @@ function handleFindSavedRoute(route, dirMask) {
       if (e.route !== route) return true;
       return (e.dir & dirMask) !== 0;
     });
-    sendEtasToWatch(best.id, best.name, best.dir, etas);
+    sendEtasToWatch(best.id, best.name, best.dir, etas, best.routes);
     return;
   }
 
@@ -628,7 +746,8 @@ function handleFindSavedRoute(route, dirMask) {
               id: st.id,
               name: shortenStopName(st.name),
               dist: typeof st.dist === 'number' ? Math.round(st.dist) : haversineMeters(lat, lng, st.lat, st.lng),
-              dir: 0
+              dir: 0,
+              routes: st.routes || [route]
             });
           }
         }
@@ -648,8 +767,8 @@ function handleFindSavedRoute(route, dirMask) {
             if (e.route !== route) return true;
             return (e.dir & dirMask) !== 0;
           });
-          sendEtasToWatch(chosen.id, chosen.name, chosen.dir, filtered);
-        });
+          sendEtasToWatch(chosen.id, chosen.name, chosen.dir, filtered, chosen.routes);
+        }, true);
       }
 
       fetchNearbyStops(lat, lng, route, function (err, stops) {
@@ -673,13 +792,15 @@ function handleFindSavedRoute(route, dirMask) {
   );
 }
 
-function handleFetchStopEta(stopId) {
+function handleFetchStopEta(stopId, force) {
   var stopName = '';
   var stopDir = 0;
+  var stopRoutes = [];
   for (var n = 0; n < lastNearbyStops.length; n++) {
     if (lastNearbyStops[n].id === stopId) {
       stopName = lastNearbyStops[n].name;
       stopDir = lastNearbyStops[n].dir || 0;
+      stopRoutes = lastNearbyStops[n].routes || [];
       break;
     }
   }
@@ -688,6 +809,7 @@ function handleFetchStopEta(stopId) {
       if (lastCatalog[k].id === stopId) {
         stopName = shortenStopName(lastCatalog[k].name);
         stopDir = k % 2;
+        stopRoutes = lastCatalog[k].routes || [];
         break;
       }
     }
@@ -697,6 +819,7 @@ function handleFetchStopEta(stopId) {
       if (DEMO_STOPS[i].id === stopId) {
         stopName = DEMO_STOPS[i].name;
         stopDir = DEMO_STOPS[i].dir;
+        stopRoutes = DEMO_STOPS[i].routes || [];
         break;
       }
     }
@@ -706,8 +829,8 @@ function handleFetchStopEta(stopId) {
       enqueueMessage({ Status: 1 }); // Offline
       return;
     }
-    sendEtasToWatch(stopId, stopName, stopDir, etas);
-  });
+    sendEtasToWatch(stopId, stopName, stopDir, etas, stopRoutes);
+  }, !!force);
 }
 
 // System UI (Timeline Pins) lacks U+2194 (↔), so convert to readable "ĐD " + keep concise
@@ -779,7 +902,7 @@ Pebble.addEventListener('appmessage', function (e) {
   if (cmd === 1) {
     handleFindStops();
   } else if (cmd === 2 || cmd === 4) {
-    handleFetchStopEta(p.StopId || 157);
+    handleFetchStopEta(p.StopId || 157, cmd === 4);
   } else if (cmd === 3) {
     handleFindSavedRoute(p.QueryRoute || '32', p.QueryDirMask || 3);
   } else if (cmd === 5) {
