@@ -1,30 +1,38 @@
 #!/usr/bin/env node
-// Personal VinBus tracker for the terminal.
+// Personal VinBus tracker for the terminal (Hanoi + Ho Chi Minh City).
 //
-//   node v-data/track.mjs --lat 21.0049 --lng 105.8412            list nearest stops
-//   node v-data/track.mjs --station 160705                        live arrivals once
-//   node v-data/track.mjs --station 160705 --watch                poll every 20 s (Ctrl-C to stop)
-//   node v-data/track.mjs --lat 21.0049 --lng 105.8412 --pick 1 --watch
-//   node v-data/track.mjs --station 160705 --json                 raw normalised JSON
+//   node v-data/track.mjs --lat 21.0049 --lng 105.8412            Hanoi nearest stops (auto-detected)
+//   node v-data/track.mjs --lat 10.7671 --lng 106.6948            HCMC nearest stops (auto-detected)
+//   node v-data/track.mjs --station 160705                        Hanoi live arrivals once
+//   node v-data/track.mjs --station 26 --region hcm               HCMC EBMS stop live arrivals
+//   node v-data/track.mjs --station 139929 --region hcm --watch   HCMC internal stop (poll every 20 s)
+//   node v-data/track.mjs --lat 10.7671 --lng 106.6948 --pick 1 --watch
+//   node v-data/track.mjs --station 7274 --region hcm --json      raw normalised JSON
 //
 // Options: --interval <seconds> (default 20, like maps.vinbus.vn), --r <metres> (default 600),
-//          --internal 0|1 (auto-detected from the stop's detail when omitted), --region hn
+//          --internal 0|1 (auto-detected from the stop's detail when omitted), --region hn|hcm
 
-import { Vinbus, DEFAULT_REGION } from './client.mjs';
+import { Vinbus, DEFAULT_REGION, detectRegion } from './client.mjs';
 
-const HELP = `VinBus tracker — live Hanoi bus arrivals from the public maps.vinbus.vn API
+const HELP = `VinBus tracker — live Hanoi & HCMC bus arrivals from the public maps.vinbus.vn API
 
 Usage:
-  node v-data/track.mjs --lat <lat> --lng <lng> [--r 600]        list nearest stops
-  node v-data/track.mjs --station <id> [--watch]                 live arrivals for one stop
+  node v-data/track.mjs --lat <lat> --lng <lng> [--r 600]        list nearest stops (auto-detects hn/hcm)
+  node v-data/track.mjs --station <id> [--region hcm] [--watch]  live arrivals for one stop
   node v-data/track.mjs --lat <lat> --lng <lng> --pick <n>       nearest stop #n, live arrivals
   node v-data/track.mjs ... --json                               print normalised JSON
+
+Examples:
+  node v-data/track.mjs --lat 21.0049 --lng 105.8412             Hanoi (Bách Khoa)
+  node v-data/track.mjs --lat 10.7671 --lng 106.6948             HCMC (Quận 1)
+  node v-data/track.mjs --station 26 --region hcm                HCMC EBMS stop 26
+  node v-data/track.mjs --station 139929 --region hcm            HCMC VinBus internal stop
 
 Options:
   --watch             keep polling (default every 20 s, Ctrl-C to stop)
   --interval <sec>    poll interval in watch mode (default 20)
   --internal 0|1      override isInternalStation (auto-detected when omitted)
-  --region <code>     region code (default ${DEFAULT_REGION})
+  --region <code>     region code: hn or hcm (auto-detected for --lat/--lng, default ${DEFAULT_REGION})
   -h, --help          show this help
 `;
 
@@ -46,7 +54,10 @@ function parseArgs(argv) {
 const opts = parseArgs(process.argv.slice(2));
 if (opts.help) { console.log(HELP); process.exit(0); }
 
-const region = String(opts.region || DEFAULT_REGION);
+const hasLatLng = Number.isFinite(Number(opts.lat)) && Number.isFinite(Number(opts.lng)) && opts.lat !== undefined && opts.lng !== undefined;
+const region = opts.region
+  ? String(opts.region)
+  : (hasLatLng ? detectRegion(Number(opts.lat), Number(opts.lng), DEFAULT_REGION) : DEFAULT_REGION);
 const vb = new Vinbus({ region });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -73,7 +84,7 @@ function arrowGlyph(a) { return a === 'up' ? '▲' : '▼'; }
 async function printNearest(lat, lng) {
   const radius = Math.min(3000, Math.max(50, Number(opts.r) || 600));
   const stops = await vb.stationsNear(lat, lng, { radius, region });
-  console.log(`Nearest stops to ${lat}, ${lng} (r=${radius} m) — ${stops.length} found\n`);
+  console.log(`Nearest stops to ${lat}, ${lng} (region=${region}, r=${radius} m) — ${stops.length} found\n`);
   console.log(` #  ${pad('DIST', 7)}${pad('ID', 8)}${pad('STOP', 50)}  ROUTES`);
   stops.forEach((s, i) => {
     const routes = (s.arrRouteNo || []).join(', ');
@@ -81,7 +92,7 @@ async function printNearest(lat, lng) {
     console.log(`${padStart(i + 1, 2)}  ${pad(`${s.distanceM} m`, 7)}${pad(s.stationId, 8)}${pad(s.stationName.trim(), 50)}  ${routes}${tag}`);
     if (s.stationAddress && s.stationAddress !== s.stationName.trim()) console.log(`    ${' '.repeat(57)}${s.stationAddress}`);
   });
-  console.log(`\nPoll one:  node v-data/track.mjs --station <ID> [--watch]`);
+  console.log(`\nPoll one:  node v-data/track.mjs --station <ID> --region ${region} [--watch]`);
   console.log(`Or pick:   add --pick <#> to a --lat/--lng command`);
   return stops;
 }
@@ -101,7 +112,7 @@ async function pollOnce(stationId, isInternalStation, meta) {
   const liveRoutes = result.routes.filter((r) => r.live);
   const idleRoutes = result.routes.filter((r) => !r.live);
 
-  console.log(`${stationId} · ${name}${addr}`);
+  console.log(`${stationId} (${region}) · ${name}${addr}`);
   console.log(`${fmtClock()} · ${liveRoutes.length} live route(s), ${idleRoutes.length} idle · fetched ${result.fetchedAt}`);
   console.log('');
 
@@ -123,14 +134,21 @@ async function pollOnce(stationId, isInternalStation, meta) {
   if (idleRoutes.length) {
     console.log('\n  IDLE ROUTES');
     for (const r of idleRoutes) {
-      console.log(`  ${pad(r.routeNo, 7)}${arrowGlyph(r.arrow)} ${pad(r.terminus, 36)}  ${r.message || (r.statusCode === 1 ? 'finished for today' : '')}`.trimEnd());
+      let note = r.message || (r.statusCode === 1 ? 'finished for today' : '');
+      if (r.scheduled && r.scheduled.length > 0) {
+        const s0 = r.scheduled[0];
+        const schedText = s0.departureTime
+          ? `next scheduled ${s0.departureTime} (${fmtSecs(s0.seconds)})`
+          : `next scheduled in ${fmtSecs(s0.seconds)}`;
+        note = note ? `${schedText} · ${note}` : schedText;
+      }
+      console.log(`  ${pad(r.routeNo, 7)}${arrowGlyph(r.arrow)} ${pad(r.terminus, 36)}  ${note}`.trimEnd());
     }
   }
   console.log('');
 }
 
 async function main() {
-  const hasLatLng = Number.isFinite(Number(opts.lat)) && Number.isFinite(Number(opts.lng)) && opts.lat !== undefined && opts.lng !== undefined;
   let stationId = opts.station !== undefined ? Number(opts.station) : NaN;
 
   if (!Number.isFinite(stationId)) {
@@ -147,7 +165,9 @@ async function main() {
   }
 
   const meta = await resolveStop(stationId);
-  let internal = opts.internal !== undefined ? (String(opts.internal) === '1' || String(opts.internal) === 'true') : !!meta?.isInternalStation;
+  let internal = opts.internal !== undefined
+    ? (String(opts.internal) === '1' || String(opts.internal) === 'true')
+    : (meta ? !!meta.isInternalStation : stationId >= 100000);
 
   if (!opts.watch) {
     await pollOnce(stationId, internal, meta);
