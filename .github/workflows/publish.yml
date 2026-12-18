@@ -1,0 +1,99 @@
+name: Publish HanoiBus to Pebble Appstore
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_notes:
+        description: 'Release notes for this Pebble Appstore release'
+        required: true
+        default: 'HanoiBus for Pebble — live Hanoi bus arrivals, GPS nearby stops, saved routes, and Timeline pins.'
+        type: string
+      category:
+        description: 'Appstore category (used on first-time app creation)'
+        required: false
+        default: 'daily'
+        type: choice
+        options:
+          - daily
+          - tools
+          - notifications
+      upload_screenshots:
+        description: 'Upload per-platform screenshots from store/screenshots/'
+        required: false
+        default: true
+        type: boolean
+      replace_screenshots:
+        description: 'Replace existing Appstore screenshots instead of appending (existing apps only)'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    name: Build & Publish to Pebble Appstore
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Pebble SDK system dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libsdl2-2.0-0 libglib2.0-0 libpixman-1-0 zlib1g libsndio7.0
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Install pebble-tool & latest Pebble SDK
+        run: |
+          uv tool install pebble-tool
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/pebble" sdk install latest
+
+      - name: Build HanoiBus .pbw
+        working-directory: timbus-watch
+        run: |
+          pebble build
+          cp build/timbus-watch.pbw build/hanoibus.pbw
+
+      - name: Publish to Pebble Appstore (repebble)
+        working-directory: timbus-watch
+        env:
+          # Optional: if unset, pebble publish automatically uses GitHub Actions OIDC (id-token: write)
+          PEBBLE_FIREBASE_ID_TOKEN: ${{ secrets.PEBBLE_FIREBASE_ID_TOKEN }}
+          RELEASE_NOTES: ${{ inputs.release_notes }}
+          CATEGORY: ${{ inputs.category }}
+          UPLOAD_SCREENSHOTS: ${{ inputs.upload_screenshots }}
+          REPLACE_SCREENSHOTS: ${{ inputs.replace_screenshots }}
+        run: |
+          ARGS=(
+            publish
+            --non-interactive
+            --no-gif-all-platforms
+            --pbw build/hanoibus.pbw
+            --name "HanoiBus"
+            --category "$CATEGORY"
+            --source "https://github.com/${{ github.repository }}"
+            --description "Real-time Hanoi bus arrivals for Pebble. Find nearby stops by GPS, save routes in both directions, and pin bus reminders to Timeline with no separate companion app."
+            --icon-small "../store/icon-80.png"
+            --icon-large "../store/icon-144.png"
+            --release-notes "$RELEASE_NOTES"
+          )
+
+          if [[ "$UPLOAD_SCREENSHOTS" == "true" ]]; then
+            shopt -s nullglob
+            SHOTS=(../store/screenshots/*.png)
+            if (( ${#SHOTS[@]} > 0 )); then
+              ARGS+=(--screenshots "${SHOTS[@]}")
+              if [[ "$REPLACE_SCREENSHOTS" == "true" ]]; then
+                ARGS+=(--replace-screenshots)
+              fi
+            fi
+          fi
+
+          pebble "${ARGS[@]}"

@@ -55,12 +55,10 @@ Then either:
 
 Without a proxy URL configured, HanoiBus runs cleanly with its built-in Hanoi (Bách Khoa / Giải Phóng) demo dataset for instant emulator & offline testing.
 
-## CI & Draft Releases
+## CI, Draft Releases & Pebble Appstore Publishing
 
-Every push to `build` or `main` (or `v*` tag) runs [`.github/workflows/build.yml`](.github/workflows/build.yml):
-1. Installs `pebble-tool` and the latest Pebble SDK on Ubuntu 24.04.
-2. Runs `pebble build` across all 7 platforms.
-3. Uploads `hanoibus.pbw` as a build artifact and publishes a **Draft GitHub Release** ready to install on real hardware.
+- **Automated Builds & Draft Releases ([`.github/workflows/build.yml`](.github/workflows/build.yml)):** Every push to `build` or `main` (or `v*` tag) installs `pebble-tool` + the latest Pebble SDK, builds `hanoibus.pbw` across all 7 platforms, uploads it as a build artifact, and creates a **Draft GitHub Release**.
+- **Pebble Appstore Publishing ([`.github/workflows/publish.yml`](.github/workflows/publish.yml)):** Manual `workflow_dispatch` workflow using `pebble publish` (GitHub OIDC via `id-token: write`, or optional `PEBBLE_FIREBASE_ID_TOKEN` secret) with bundled store icons (`store/icon-80.png`, `store/icon-144.png`) and all 24 per-platform screenshots (`store/screenshots/*.png`). See [`store/README.md`](store/README.md) for the Unlisted testing setup.
 
 ## Repo Map
 
@@ -68,7 +66,9 @@ Every push to `build` or `main` (or `v*` tag) runs [`.github/workflows/build.yml
 |---|---|
 | [`timbus-watch/`](timbus-watch/) | Modular C watchapp (`hanoibus.h`, `main.c`, `storage.c`, `ui_draw.c`, `comm.c`, `windows_start.c`, `window_tracker.c`), PKJS (`src/pkjs/index.js`), bus launcher icon & PDC pin icon |
 | [`proxy/`](proxy/) | Serverless Cloudflare Worker HTTPS→HTTP proxy for `timbus.vn` (`worker.js`, `wrangler.toml`) |
-| [`.github/workflows/build.yml`](.github/workflows/build.yml) | GitHub Actions CI building `hanoibus.pbw` and publishing Draft Releases |
+| [`store/`](store/) | Pebble Appstore icons (`icon-48.png`, `icon-80.png`, `icon-144.png`), `banner-720x320.png`, and 24 per-platform screenshots (`screenshots/<platform>_*.png`) |
+| [`scripts/`](scripts/) | Repeatable emulator screenshot generator (`capture-store-screenshots.py`) |
+| [`.github/workflows/`](.github/workflows/) | `build.yml` (CI + Draft Releases) and `publish.yml` (Pebble Appstore publish via `pebble publish`) |
 | [`screenshots/emulator/`](screenshots/emulator/) | Real Pebble QEMU emulator captures on `flint`, `emery`, and `gabbro` |
 | [`figma/HanoiBus.fig`](figma/HanoiBus.fig) | Finalized Figma source file for `asterix`, `obelix`, and `getafix` |
 | [`docs/`](docs/) | Architecture, design tokens, task flows, and interactive sitemap |
