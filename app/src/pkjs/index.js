@@ -1545,7 +1545,14 @@ Pebble.addEventListener('appmessage', function (e) {
 
 // Settings page (bundled data-URI config.html so zero external hosting is needed)
 Pebble.addEventListener('showConfiguration', function () {
-  var state = encodeURIComponent(JSON.stringify(cfg));
+  var customProxy = (cfg.proxyUrl && cfg.proxyUrl !== DEFAULT_PROXY_URL) ? cfg.proxyUrl : '';
+  var uiCfg = {
+    cityMode: cfg.cityMode,
+    alertMin: cfg.alertMin,
+    proxyUrl: customProxy,
+    demoMode: cfg.demoMode
+  };
+  var state = encodeURIComponent(JSON.stringify(uiCfg));
   var html = '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">' +
     '<title>TimBuyt Settings</title>' +
     '<style>body{font-family:-apple-system,sans-serif;margin:0;padding:20px;background:#f5f5f5;color:#111}' +
@@ -1564,9 +1571,9 @@ Pebble.addEventListener('showConfiguration', function () {
     '<label>Arrival alert lead time (minutes)</label>' +
     '<input id="alertMin" type="number" min="1" max="10" value="2">' +
     '<details><summary>Advanced</summary>' +
-    '<label>HTTPS Proxy URL</label>' +
-    '<input id="proxy" type="url" placeholder="' + DEFAULT_PROXY_URL + '">' +
-    '<div class="hint">Pre-configured to the unified TimBuyt Cloudflare Worker (Hanoi & HCMC). Leave blank to reset to default.</div>' +
+    '<label>Custom Proxy URL</label>' +
+    '<input id="proxy" type="url" placeholder="Insert custom proxy URL here">' +
+    '<div class="hint">Optional. Leave blank to use the built-in server.</div>' +
     '<label><input id="demo" type="checkbox"> Use built-in demo data (offline / emulator)</label>' +
     '</details></div>' +
     '<button id="save">Save Settings</button>' +
