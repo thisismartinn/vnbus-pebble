@@ -1,4 +1,4 @@
-name: Publish HanoiBus to Pebble Appstore
+name: Publish TimBuyt to Pebble Appstore
 
 on:
   workflow_dispatch:
@@ -6,7 +6,7 @@ on:
       release_notes:
         description: 'Release notes for this Pebble Appstore release'
         required: true
-        default: 'HanoiBus for Pebble — live Hanoi bus arrivals, GPS nearby stops, saved routes, and Timeline pins.'
+        default: 'TimBuyt for Pebble — live Hanoi & Ho Chi Minh City bus arrivals, VinBus + TimBus + EBMS data, GPS nearby stops, per-city saved routes, and Timeline pins.'
         type: string
       category:
         description: 'Appstore category (used on first-time app creation)'
@@ -55,11 +55,11 @@ jobs:
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           "$HOME/.local/bin/pebble" sdk install latest
 
-      - name: Build HanoiBus .pbw
+      - name: Build TimBuyt .pbw
         working-directory: app
         run: |
           pebble build
-          cp build/app.pbw build/hanoibus.pbw
+          cp build/app.pbw build/timbuyt.pbw
 
       - name: Publish to Pebble Appstore (repebble)
         working-directory: app
@@ -75,11 +75,11 @@ jobs:
             publish
             --non-interactive
             --no-gif-all-platforms
-            --pbw build/hanoibus.pbw
-            --name "HanoiBus"
+            --pbw build/timbuyt.pbw
+            --name "TimBuyt"
             --category "$CATEGORY"
             --source "https://github.com/${{ github.repository }}"
-            --description "Real-time Hanoi bus arrivals for Pebble. Find nearby stops by GPS, save routes in both directions, and pin bus reminders to Timeline with no separate companion app."
+            --description "Real-time Hanoi & Ho Chi Minh City bus arrivals for Pebble (VinBus, TimBus & EBMS). Auto-detects city via GPS, saves routes per city in both directions, and pins bus reminders to Timeline with no separate companion app."
             --icon-small "../store/icon-80.png"
             --icon-large "../store/icon-144.png"
             --release-notes "$RELEASE_NOTES"

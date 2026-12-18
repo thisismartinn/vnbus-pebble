@@ -245,6 +245,12 @@ void hb_draw_flag_icon(GContext *ctx, GPoint center, GColor color, bool mini) {
   }
 
   // Large/small result-window flag scaled from 50x50 canonical Pebble Generic_pin
+#ifdef PBL_PLATFORM_APLITE
+  graphics_context_set_fill_color(ctx, color);
+  graphics_fill_rect(ctx, GRect(center.x - 16, center.y - 18, 3, 36), 0, GCornerNone);
+  draw_thick_rect(ctx, GRect(center.x - 13, center.y - 17, 28, 16), 3, color);
+}
+#else
   int16_t sz = hb_is_large() ? 58 : 42;
   int16_t sw = hb_is_large() ? 4 : 3;
   int16_t ox = center.x - sz / 2;
@@ -299,9 +305,21 @@ void hb_draw_flag_icon(GContext *ctx, GPoint center, GColor color, bool mini) {
   #undef PX
   #undef PY
 }
+#endif
 
 // Official pebble-dev/iconography 25px_Floppy_disk_generic.svg (chamfered top-right corner, shutter, label)
 void hb_draw_save_icon(GContext *ctx, GPoint center, GColor color, bool mini) {
+#ifdef PBL_PLATFORM_APLITE
+  int16_t sz = mini ? 12 : 38;
+  int16_t t = mini ? 1 : 3;
+  int16_t ox = center.x - sz / 2;
+  int16_t oy = center.y - sz / 2;
+  draw_thick_rect(ctx, GRect(ox + 2, oy + 2, sz - 4, sz - 4), t, color);
+  graphics_context_set_fill_color(ctx, color);
+  graphics_fill_rect(ctx, GRect(ox + sz / 4, oy + 2, sz / 2, sz / 4), 0, GCornerNone);
+  draw_thick_rect(ctx, GRect(ox + 4, oy + sz / 2 + 1, sz - 8, sz / 2 - 3), t, color);
+}
+#else
   int16_t sz = mini ? (hb_is_large() ? 16 : 12) : (hb_is_large() ? 58 : 42);
   int16_t sw = mini ? (hb_is_large() ? 2 : 1) : (hb_is_large() ? 4 : 3);
   int16_t ox = center.x - sz / 2;
@@ -350,6 +368,7 @@ void hb_draw_save_icon(GContext *ctx, GPoint center, GColor color, bool mini) {
   #undef FX
   #undef FY
 }
+#endif
 
 // Small route badge: circular for <=3 chars, sharp 90-deg rectangle for 4+ chars (08BCT)
 void hb_draw_route_badge_small(GContext *ctx, int16_t x, int16_t cy, const char *route,

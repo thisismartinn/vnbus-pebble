@@ -1,11 +1,11 @@
-name: Build HanoiBus PBW & Draft Release
+name: Build TimBuyt PBW & Draft Release
 
 on:
   push:
-    branches: [hn-bus, main]
+    branches: [main]
     tags: ['v*']
   pull_request:
-    branches: [hn-bus, main]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -34,19 +34,19 @@ jobs:
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           "$HOME/.local/bin/pebble" sdk install latest
 
-      - name: Build HanoiBus .pbw
+      - name: Build TimBuyt .pbw
         working-directory: app
         run: |
           pebble build
-          cp build/app.pbw build/hanoibus.pbw
+          cp build/app.pbw build/timbuyt.pbw
 
       - name: Upload .pbw build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: hanoibus-pbw
-          path: app/build/hanoibus.pbw
+          name: timbuyt-pbw
+          path: app/build/timbuyt.pbw
 
-      - name: Publish Draft GitHub Release (on hn-bus/main push or tag)
+      - name: Publish Draft GitHub Release (on main push or tag)
         if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -57,20 +57,20 @@ jobs:
             TAG="v${VERSION}-build-${GITHUB_RUN_NUMBER}"
           fi
           cat <<'EOF' > /tmp/release-notes.md
-          Automated Pebble SDK build of **HanoiBus** (.pbw) for all 7 Pebble platforms (`aplite`, `basalt`, `chalk`, `diorite`, `emery`, `flint`, `gabbro`).
+          Automated Pebble SDK build of **TimBuyt** (.pbw) for all 7 Pebble platforms (`aplite`, `basalt`, `chalk`, `diorite`, `emery`, `flint`, `gabbro`).
 
           ### What's included
-          - Light-mode-only UI faithful to `figma/HanoiBus.fig` (`asterix`, `obelix`, `getafix`)
-          - Native PebbleOS System Gothic typography (full support for Pebble Vietnamese language packs)
-          - Real-time upcoming bus previews across all nearby stops + `No live GPS` served-routes fallback
+          - Unified **Hanoi (4,737 stops, 181 routes)** & **Ho Chi Minh City (5,997 stops, 186 routes)** coverage with auto GPS city detection & manual override
+          - VinBus primary live ETAs (electric `E01–E11`, `Metro`, `TIA`, `TGC1`, `MRT1`, `SWB1`, plus pooled city buses) with automatic TimBus & EBMS fallbacks
+          - Light-mode-only UI faithful to `figma/HanoiBus.fig` (`asterix`, `obelix`, `getafix`) with Native PebbleOS System Gothic typography
           - Enlarged tracker Hero ETA with 2.5-row `Next up` scroll peek & animated `multi-route` collapse
-          - GPS-dynamic Saved Routes (both directions with Outbound/Inbound removal)
+          - Per-city GPS-dynamic Saved Routes (both directions with Outbound/Inbound removal)
           - Explicit Timeline Pin reminders & `AppGlance` using published `BUS_PIN` bus icon
 
-          Install `hanoibus.pbw` via the official Pebble mobile app (iOS & Android).
+          Install `timbuyt.pbw` via the official Pebble mobile app (iOS & Android).
           EOF
           sed -i 's/^          //' /tmp/release-notes.md
-          gh release create "$TAG" app/build/hanoibus.pbw \
+          gh release create "$TAG" app/build/timbuyt.pbw \
             --draft \
-            --title "HanoiBus ${TAG} (Draft)" \
+            --title "TimBuyt ${TAG} (Draft)" \
             --notes-file /tmp/release-notes.md

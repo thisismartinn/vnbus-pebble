@@ -27,7 +27,7 @@ static uint16_t saved_num_rows_cb(MenuLayer *ml, uint16_t section, void *ctx) {
 
 static int16_t saved_header_height_cb(MenuLayer *ml, uint16_t section, void *ctx) {
   (void)ml; (void)section; (void)ctx;
-  return PBL_IF_ROUND_ELSE(44, hb_is_large() ? 30 : 24);
+  return PBL_IF_ROUND_ELSE(hb_is_large() ? 80 : 54, hb_is_large() ? 30 : 24);
 }
 
 static void saved_draw_header_cb(GContext *ctx, const Layer *cell_layer, uint16_t section, void *ctx_ptr) {
@@ -38,12 +38,26 @@ static void saved_draw_header_cb(GContext *ctx, const Layer *cell_layer, uint16_
   graphics_context_set_text_color(ctx, GColorBlack);
   GFont hf = hb_is_large() ? g_app.f_24_bold : g_app.f_18_bold;
 #if defined(PBL_ROUND)
-  graphics_draw_text(ctx, "Saved routes", hf,
-                     GRect(0, b.size.h - (hb_is_large() ? 30 : 22), b.size.w, 30),
+  const char *city_lbl = (g_app.active_city == HB_CITY_HCM) ? "HCMC" : "Hanoi";
+  GFont cf = hb_is_large() ? g_app.f_18 : g_app.f_14;
+  graphics_draw_text(ctx, city_lbl, cf,
+                     GRect(0, hb_is_large() ? 30 : 16, b.size.w, 22),
                      GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
+  graphics_draw_text(ctx, "Saved routes", hf,
+                     GRect(0, hb_is_large() ? 48 : 30, b.size.w, 28),
+                     GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
+#elif !defined(PBL_PLATFORM_APLITE)
+  const char *city_lbl = (g_app.active_city == HB_CITY_HCM) ? "HCMC" : "Hanoi";
+  GFont cf = hb_is_large() ? g_app.f_18 : g_app.f_14;
+  graphics_draw_text(ctx, "Saved routes", hf,
+                     GRect(6, hb_is_large() ? 0 : 1, (b.size.w * 2) / 3, 28),
+                     GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
+  graphics_draw_text(ctx, city_lbl, cf,
+                     GRect(b.size.w / 2, hb_is_large() ? 5 : 4, b.size.w / 2 - 6, 22),
+                     GTextOverflowModeTrailingEllipsis, GTextAlignmentRight, NULL);
 #else
   graphics_draw_text(ctx, "Saved routes", hf,
-                     GRect(6, hb_is_large() ? 0 : 1, b.size.w - 12, 28),
+                     GRect(6, 1, b.size.w - 12, 24),
                      GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
 #endif
 }
@@ -54,10 +68,10 @@ static int16_t saved_cell_height_cb(MenuLayer *ml, MenuIndex *idx, void *ctx) {
   (void)ml; (void)ctx;
   bool is_sel = (s_saved_sel_row == idx->row);
   if (idx->row == 0) {
-    return hb_is_large() ? 42 : 32;
+    return PBL_IF_ROUND_ELSE(hb_is_large() ? 38 : 30, hb_is_large() ? 42 : 32);
   }
   if (is_sel) {
-    return hb_is_large() ? 70 : 52;
+    return hb_is_large() ? 78 : 60;
   }
   return hb_is_large() ? 38 : 30;
 }
@@ -105,21 +119,21 @@ static void saved_draw_row_cb(GContext *ctx, const Layer *cell_layer, MenuIndex 
   // Route badge (white on selected row, black on unselected row)
   GColor badge_bg = sel ? GColorWhite : GColorBlack;
   GColor badge_fg = sel ? hb_accent_color() : GColorWhite;
-  int16_t badge_cy = sel ? (hb_is_large() ? 20 : 16) : (b.size.h / 2);
+  int16_t badge_cy = sel ? (hb_is_large() ? 25 : 20) : (b.size.h / 2);
   int16_t badge_w = 0;
   hb_draw_route_badge_small(ctx, text_x, badge_cy, sr->route, badge_bg, badge_fg, &badge_w);
 
   if (sel) {
-    // Show nearest/last stop name subtitle right below badge (strip redundant ↔ prefix)
+    // Show nearest/last stop name subtitle right below badge with generous bottom breathing room
     const char *raw_sub = sr->last_stop[0] ? sr->last_stop : "Tap to locate nearest";
     const char *sub = raw_sub;
     hb_strip_opposite_prefix(raw_sub, &sub);
-    int16_t sub_y = hb_is_large() ? 35 : 29;
+    int16_t sub_y = hb_is_large() ? 42 : 34;
     graphics_context_set_text_color(ctx, fg);
-    GFont sf = hb_is_large() ? g_app.f_24 : g_app.f_14;
+    GFont sf = hb_is_large() ? g_app.f_24 : g_app.f_18;
     graphics_draw_text(ctx, sub, sf,
                        GRect(text_x, sub_y,
-                             b.size.w - text_x - PBL_IF_ROUND_ELSE(24, 6), hb_is_large() ? 28 : 18),
+                             b.size.w - text_x - PBL_IF_ROUND_ELSE(24, 6), hb_is_large() ? 28 : 22),
                        GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
   }
 }
@@ -217,13 +231,26 @@ static void saved_select_long_cb(MenuLayer *ml, MenuIndex *idx, void *ctx) {
 
 static bool s_saved_reloading = false;
 
+static void saved_apply_selection(MenuLayer *ml, uint16_t row) {
+#if defined(PBL_ROUND)
+  if (row <= 1) {
+    menu_layer_set_selected_index(ml, MenuIndex(0, row), MenuRowAlignNone, false);
+    scroll_layer_set_content_offset(menu_layer_get_scroll_layer(ml), GPointZero, false);
+  } else {
+    menu_layer_set_selected_index(ml, MenuIndex(0, row), MenuRowAlignCenter, false);
+  }
+#else
+  menu_layer_set_selected_index(ml, MenuIndex(0, row), MenuRowAlignCenter, false);
+#endif
+}
+
 static void saved_sel_changed_cb(MenuLayer *ml, MenuIndex new_idx, MenuIndex old_idx, void *ctx) {
   (void)ctx;
   if (s_saved_reloading || new_idx.row == old_idx.row) return;
   s_saved_reloading = true;
   s_saved_sel_row = new_idx.row;
   menu_layer_reload_data(ml);
-  menu_layer_set_selected_index(ml, new_idx, MenuRowAlignCenter, false);
+  saved_apply_selection(ml, new_idx.row);
   s_saved_reloading = false;
 }
 
@@ -243,9 +270,6 @@ static void saved_win_load(Window *w) {
   s_saved_menu = menu_layer_create(b);
   menu_layer_set_normal_colors(s_saved_menu, GColorWhite, GColorBlack);
   menu_layer_set_highlight_colors(s_saved_menu, hb_accent_color(), GColorWhite);
-#if defined(PBL_ROUND)
-  menu_layer_set_center_focused(s_saved_menu, true);
-#endif
   menu_layer_set_callbacks(s_saved_menu, NULL, (MenuLayerCallbacks) {
     .get_num_rows      = saved_num_rows_cb,
     .get_header_height = saved_header_height_cb,
@@ -261,7 +285,7 @@ static void saved_win_load(Window *w) {
   if (g_app.saved_count > 0) {
     s_saved_reloading = true;
     menu_layer_reload_data(s_saved_menu);
-    menu_layer_set_selected_index(s_saved_menu, MenuIndex(0, 1), MenuRowAlignCenter, false);
+    saved_apply_selection(s_saved_menu, s_saved_sel_row);
     s_saved_reloading = false;
   }
 }
@@ -304,8 +328,19 @@ void hb_saved_window_reload(void) {
     }
     s_saved_reloading = true;
     menu_layer_reload_data(s_saved_menu);
-    menu_layer_set_selected_index(s_saved_menu, MenuIndex(0, s_saved_sel_row), MenuRowAlignCenter, false);
+    saved_apply_selection(s_saved_menu, s_saved_sel_row);
     s_saved_reloading = false;
+  }
+}
+
+void hb_saved_window_on_city_changed(void) {
+  if (!s_saved_win || !window_stack_contains_window(s_saved_win)) return;
+  if (g_app.saved_count > 0) {
+    s_saved_sel_row = 1;
+    hb_saved_window_reload();
+  } else if (window_stack_get_top_window() == s_saved_win) {
+    hb_find_window_push(false);
+    hb_saved_window_remove();
   }
 }
 
@@ -861,7 +896,7 @@ static void err_draw(Layer *layer, GContext *ctx) {
 
   if (s_err_kind == HB_ERR_NOT_AVAILABLE) {
     title = "Not available";
-    sub   = "HanoiBus covers\nHanoi only";
+    sub   = "Covers Hanoi &\nHo Chi Minh City";
   } else if (s_err_kind == HB_ERR_LOCATION_OFF) {
     title = "Location off";
     sub   = "Enable GPS\nin the Pebble app";

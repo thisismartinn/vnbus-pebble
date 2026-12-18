@@ -133,6 +133,11 @@ static void inbox_received_cb(DictionaryIterator *iter, void *ctx) {
     hb_storage_save();
   }
 
+  Tuple *t_city = dict_find(iter, MESSAGE_KEY_ConfigCity);
+  if (t_city) {
+    hb_storage_set_city((uint8_t)t_city->value->int32);
+  }
+
   Tuple *t_acc = dict_find(iter, MESSAGE_KEY_GpsAcc);
   if (t_acc) g_app.gps_acc_m = (int16_t)t_acc->value->int32;
 

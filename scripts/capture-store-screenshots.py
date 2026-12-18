@@ -58,6 +58,7 @@ def grab(platform: str, dest: Path) -> None:
 def capture_platform(platform: str) -> list[Path]:
     print(f"\n=== Capturing {platform} ===")
     run(["pebble", "kill"], check=False)
+    Path("/tmp/pb-emulator.json").unlink(missing_ok=True)
     time.sleep(0.6)
 
     # Fresh emulator wipe so watch boots with zero saved routes -> /find -> Bus stops
@@ -117,6 +118,7 @@ def capture_platform(platform: str) -> list[Path]:
     captured.append(p_saved)
 
     run(["pebble", "kill"], check=False)
+    Path("/tmp/pb-emulator.json").unlink(missing_ok=True)
     time.sleep(0.5)
     return captured
 
@@ -175,7 +177,7 @@ def build_overview_sheet(platforms: list[str]) -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Capture HanoiBus Appstore screenshots.")
+    parser = argparse.ArgumentParser(description="Capture TimBuyt Appstore screenshots.")
     parser.add_argument(
         "--platforms",
         nargs="+",
@@ -210,9 +212,10 @@ def main() -> int:
         # Always restore clean production PKJS and rebuild production .pbw
         PKJS_PATH.write_text(orig_pkjs, encoding="utf-8")
         run(["pebble", "kill"], check=False)
+        Path("/tmp/pb-emulator.json").unlink(missing_ok=True)
         print("\nRestored production src/pkjs/index.js; rebuilding production .pbw...")
         run(["pebble", "build"])
-        shutil.copy2(APP_DIR / "build" / "app.pbw", APP_DIR / "build" / "hanoibus.pbw")
+        shutil.copy2(APP_DIR / "build" / "app.pbw", APP_DIR / "build" / "timbuyt.pbw")
         print("Done!")
 
     return 0

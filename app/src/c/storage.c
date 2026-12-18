@@ -1,9 +1,44 @@
 #include "hanoibus.h"
 #include <string.h>
 
+static uint32_t city_count_key(void) {
+  return (g_app.active_city == HB_CITY_HCM) ? HB_PERSIST_SAVED_COUNT_HCM : HB_PERSIST_SAVED_COUNT;
+}
+
+static uint32_t city_base_key(void) {
+  return (g_app.active_city == HB_CITY_HCM) ? HB_PERSIST_SAVED_BASE_HCM : HB_PERSIST_SAVED_BASE;
+}
+
+static void load_active_city_saved(void) {
+  g_app.saved_count = 0;
+  if (!persist_exists(HB_PERSIST_VERSION) ||
+      persist_read_int(HB_PERSIST_VERSION) != HB_SCHEMA_VER) {
+    return;
+  }
+
+  uint32_t ckey = city_count_key();
+  uint32_t bkey = city_base_key();
+  int32_t count = persist_exists(ckey) ? persist_read_int(ckey) : 0;
+  if (count < 0) count = 0;
+  if (count > HB_MAX_SAVED_ROUTES) count = HB_MAX_SAVED_ROUTES;
+
+  uint8_t loaded = 0;
+  for (int i = 0; i < count; i++) {
+    HbSavedRoute item;
+    memset(&item, 0, sizeof(item));
+    if (persist_exists(bkey + i) &&
+        persist_read_data(bkey + i, &item, sizeof(item)) == (int)sizeof(item) &&
+        item.route[0] != '\0' && (item.dir_mask & HB_DIR_BOTH) != 0) {
+      g_app.saved[loaded++] = item;
+    }
+  }
+  g_app.saved_count = loaded;
+}
+
 void hb_storage_load(void) {
   g_app.saved_count = 0;
   g_app.alert_lead_min = 2;
+  g_app.active_city = HB_CITY_HN;
 
   if (persist_exists(HB_PERSIST_ALERT_MIN)) {
     int32_t m = persist_read_int(HB_PERSIST_ALERT_MIN);
@@ -12,41 +47,39 @@ void hb_storage_load(void) {
     }
   }
 
-  if (!persist_exists(HB_PERSIST_VERSION) ||
-      persist_read_int(HB_PERSIST_VERSION) != HB_SCHEMA_VER) {
-    return;
-  }
-
-  int32_t count = persist_exists(HB_PERSIST_SAVED_COUNT)
-                      ? persist_read_int(HB_PERSIST_SAVED_COUNT)
-                      : 0;
-  if (count < 0) count = 0;
-  if (count > HB_MAX_SAVED_ROUTES) count = HB_MAX_SAVED_ROUTES;
-
-  uint8_t loaded = 0;
-  for (int i = 0; i < count; i++) {
-    HbSavedRoute item;
-    memset(&item, 0, sizeof(item));
-    if (persist_exists(HB_PERSIST_SAVED_BASE + i) &&
-        persist_read_data(HB_PERSIST_SAVED_BASE + i, &item, sizeof(item)) == (int)sizeof(item) &&
-        item.route[0] != '\0' && (item.dir_mask & HB_DIR_BOTH) != 0) {
-      g_app.saved[loaded++] = item;
+  if (persist_exists(HB_PERSIST_ACTIVE_CITY)) {
+    int32_t c = persist_read_int(HB_PERSIST_ACTIVE_CITY);
+    if (c == HB_CITY_HN || c == HB_CITY_HCM) {
+      g_app.active_city = (uint8_t)c;
     }
   }
-  g_app.saved_count = loaded;
+
+  load_active_city_saved();
 }
 
 void hb_storage_save(void) {
   persist_write_int(HB_PERSIST_VERSION, HB_SCHEMA_VER);
+  persist_write_int(HB_PERSIST_ACTIVE_CITY, g_app.active_city);
   persist_write_int(HB_PERSIST_ALERT_MIN, g_app.alert_lead_min);
-  persist_write_int(HB_PERSIST_SAVED_COUNT, g_app.saved_count);
+  uint32_t ckey = city_count_key();
+  uint32_t bkey = city_base_key();
+  persist_write_int(ckey, g_app.saved_count);
   for (int i = 0; i < HB_MAX_SAVED_ROUTES; i++) {
     if (i < g_app.saved_count) {
-      persist_write_data(HB_PERSIST_SAVED_BASE + i, &g_app.saved[i], sizeof(HbSavedRoute));
-    } else if (persist_exists(HB_PERSIST_SAVED_BASE + i)) {
-      persist_delete(HB_PERSIST_SAVED_BASE + i);
+      persist_write_data(bkey + i, &g_app.saved[i], sizeof(HbSavedRoute));
+    } else if (persist_exists(bkey + i)) {
+      persist_delete(bkey + i);
     }
   }
+}
+
+void hb_storage_set_city(uint8_t city) {
+  if (city > HB_CITY_HCM || city == g_app.active_city) return;
+  g_app.active_city = city;
+  persist_write_int(HB_PERSIST_ACTIVE_CITY, city);
+  g_app.pinned_route[0] = '\0';
+  load_active_city_saved();
+  hb_saved_window_on_city_changed();
 }
 
 int hb_saved_find(const char *route) {

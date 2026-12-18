@@ -1,6 +1,6 @@
-# HanoiBus — Pebble Appstore Assets
+# TimBuyt — Pebble Appstore Assets
 
-Assets ready for uploading HanoiBus to the **Pebble Appstore** ([`https://appstore-api.repebble.com/dashboard`](https://appstore-api.repebble.com/dashboard)) or via `pebble publish` / [`.github/workflows/publish.yml`](../.github/workflows/publish.yml).
+Assets ready for uploading **TimBuyt** to the **Pebble Appstore** ([`https://appstore-api.repebble.com/dashboard`](https://appstore-api.repebble.com/dashboard)) or via `pebble publish` / [`.github/workflows/publish.yml`](../.github/workflows/publish.yml).
 
 ## Icons & Banner
 
@@ -22,7 +22,7 @@ Assets ready for uploading HanoiBus to the **Pebble Appstore** ([`https://appsto
 - `flint` (`144×168` B&W — Pebble 2 Duo)
 - `gabbro` (`260×260` Round Colour — Pebble Round 2)
 
-*(Note: `aplite` / Pebble Classic is currently `23.6 KB` against Pebble Classic's `24 KB` total app RAM limit and will need a small RAM trim pass before capturing `aplite` screenshots.)*
+*(Note: `aplite` / Pebble Classic sits right against Pebble Classic's `24 KB` total app RAM limit and is built in `.pbw` without separate Appstore screenshots.)*
 
 To regenerate all 24 screenshots at any time:
 
@@ -36,13 +36,13 @@ Sideloaded `.pbw` files always show a grey placeholder in the Pebble mobile app 
 
 1. **First-time listing (recommended via Dashboard so you can set Unlisted immediately):**
    - Open [`https://appstore-api.repebble.com/dashboard`](https://appstore-api.repebble.com/dashboard) and sign in.
-   - Create a new watchapp named **HanoiBus** (Category: **Daily**), set visibility to **Unlisted**, and upload:
-     - `app/build/hanoibus.pbw` (or download from the latest Draft GitHub Release)
+   - Create a new watchapp named **TimBuyt** (Category: **Daily**), set visibility to **Unlisted**, and upload:
+     - `app/build/timbuyt.pbw` (or download from the latest Draft GitHub Release)
      - `store/icon-80.png`, `store/icon-144.png`, `store/banner-720x320.png`
      - `store/screenshots/*.png`
-   - Install HanoiBus on your phone using its direct Unlisted Appstore link — the Pebble phone app will now show the real bus icon & screenshots.
+   - Install TimBuyt on your phone using its direct Unlisted Appstore link — the Pebble phone app will now show the real bus icon & screenshots.
 
 2. **Automated future updates via GitHub Actions (`.github/workflows/publish.yml`):**
    - Link `thisismartinn/vnbus-pebble` for GitHub OIDC on the Pebble Developer Dashboard (no secret required — the workflow requests an OIDC token via `id-token: write`), **or** add a `PEBBLE_FIREBASE_ID_TOKEN` repository secret.
-   - Go to **GitHub → Actions → Publish HanoiBus to Pebble Appstore → Run workflow**.
+   - Go to **GitHub → Actions → Publish TimBuyt to Pebble Appstore → Run workflow**.
    - Updating an existing Unlisted app preserves its **Unlisted** visibility until you flip it public in the dashboard.

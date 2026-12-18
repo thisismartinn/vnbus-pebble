@@ -30,12 +30,19 @@
 #define HB_DIR_INBOUND      0x02
 #define HB_DIR_BOTH         (HB_DIR_OUTBOUND | HB_DIR_INBOUND)
 
-// Persistent storage keys
-#define HB_PERSIST_SAVED_COUNT  10
-#define HB_PERSIST_SAVED_BASE   20   // 20..27 (one SavedRoute per key)
-#define HB_PERSIST_ALERT_MIN    40
-#define HB_PERSIST_VERSION      99
-#define HB_SCHEMA_VER           2
+// City IDs for partitioned saved routes & header labels
+#define HB_CITY_HN          0
+#define HB_CITY_HCM         1
+
+// Persistent storage keys (Hanoi keeps legacy 10 / 20..27 keys for zero-loss migration)
+#define HB_PERSIST_ACTIVE_CITY      9
+#define HB_PERSIST_SAVED_COUNT      10
+#define HB_PERSIST_SAVED_BASE       20   // 20..27 (Hanoi SavedRoute items)
+#define HB_PERSIST_ALERT_MIN        40
+#define HB_PERSIST_SAVED_COUNT_HCM  50
+#define HB_PERSIST_SAVED_BASE_HCM   60   // 60..67 (HCMC SavedRoute items)
+#define HB_PERSIST_VERSION          99
+#define HB_SCHEMA_VER               2
 
 // AppMessage command IDs (Watch -> Phone)
 enum {
@@ -120,7 +127,8 @@ typedef struct {
   int16_t gps_acc_m;
   char gps_loc[HB_STOP_NAME_LEN];
 
-  // Persistent saved routes
+  // Persistent saved routes (partitioned per active_city)
+  uint8_t active_city;
   uint8_t saved_count;
   HbSavedRoute saved[HB_MAX_SAVED_ROUTES];
   uint8_t alert_lead_min;
@@ -204,6 +212,7 @@ static inline bool hb_strip_opposite_prefix(const char *s, const char **out_rest
 // storage.c
 void hb_storage_load(void);
 void hb_storage_save(void);
+void hb_storage_set_city(uint8_t city);
 int  hb_saved_find(const char *route);
 bool hb_saved_has_any(void);
 bool hb_saved_add_both(const char *route, const char *out_dest, const char *in_dest, const char *stop_name);
@@ -236,6 +245,7 @@ void hb_comm_request_timeline_unpin(const char *route);
 void hb_saved_window_push(bool animated);
 void hb_saved_window_reload(void);
 void hb_saved_window_remove(void);
+void hb_saved_window_on_city_changed(void);
 void hb_find_window_push(bool animated);
 bool hb_find_window_is_open(void);
 void hb_find_window_on_stops_ready(void);

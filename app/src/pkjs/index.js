@@ -1,37 +1,43 @@
 // =============================================================================
-// HanoiBus — PebbleKit JS (Standalone .pbw, zero separate companion app)
+// TimBuyt — PebbleKit JS (Standalone .pbw, zero separate companion app)
 // Runs inside the official Pebble mobile app (iOS & Android).
 //
 // Features:
-//   - GPS nearest-stops discovery over cached 5,580 Hanoi TimBus stops
-//   - GPS-dynamic Saved Routes resolution (Outbound = Tuyen di, Inbound = Tuyen ve)
-//   - Live TimBus partremained ETAs via HTTPS proxy (with demo fallback)
-//   - Local Timeline Pin 2m reminders using bundled bus_pin.pdc icon
-//   - Settings page (config.html) for proxy URL, demo mode, and alert lead time
+//   - Unified Hanoi (4,737 stops) & Ho Chi Minh City (5,997 stops) catalogs
+//   - Auto-detects active city from GPS on launch with manual Settings override
+//   - GPS-dynamic Saved Routes partitioned per city (Outbound / Inbound)
+//   - Live VinBus primary + TimBus / EBMS fallback ETAs via HTTPS worker
+//   - Local Timeline Pin reminders using bundled BUS_PIN icon
 // =============================================================================
 
-var HANOI_BOUNDS = { minLat: 20.53, maxLat: 21.40, minLng: 105.28, maxLng: 106.05 };
+var HANOI_BOUNDS  = { minLat: 20.53, maxLat: 21.40, minLng: 105.28, maxLng: 106.05 };
+var HCMC_MAINLAND = { minLat: 10.30, maxLat: 11.60, minLng: 106.00, maxLng: 107.65 };
+var HCMC_CONDAO   = { minLat: 8.60,  maxLat: 8.80,  minLng: 106.50, maxLng: 106.75 };
 var DEFAULT_PROXY_URL = 'https://hanoibus-proxy.martin-e0b.workers.dev';
-var CACHE_KEY_STOPS = 'hb_stops_v2';
-var CACHE_KEY_CFG   = 'hb_cfg_v2';
-var STOPS_TTL_MS    = 24 * 60 * 60 * 1000; // 24 hours
+var CACHE_KEYS_STOPS  = { hn: 'tb_stops_hn_v1', hcm: 'tb_stops_hcm_v1' };
+var CACHE_KEY_CFG     = 'tb_cfg_v1';
+var OLD_CACHE_KEY_CFG = 'hb_cfg_v2';
+var STOPS_TTL_MS      = 24 * 60 * 60 * 1000; // 24 hours
 
-// Default configuration (can be overridden in Pebble App settings page)
+// Default configuration (can be overridden in Pebble App Settings)
 var cfg = {
   proxyUrl: DEFAULT_PROXY_URL,
   demoMode: false,
-  alertMin: 2
+  alertMin: 2,
+  cityMode: 'auto',   // 'auto' | 'hn' | 'hcm'
+  detectedCity: 'hn'  // last GPS-detected city ('hn' | 'hcm')
 };
+var lastSentWatchCity = -1;
 
 // Built-in Hanoi Bach Khoa / Giai Phong demo dataset for offline/emulator testing
-var DEMO_STOPS = [
+var DEMO_STOPS_HN = [
   { id: 157, name: '64 Giai Phong',  dist: 60,  dir: 0, lat: 21.00492, lng: 105.84120, nextRoute: '32',  nextMin: 5,  routes: ['03A','08B','08BCT','21A','25','28','32','41','E08'] },
   { id: 170, name: '17 Giai Phong',  dist: 85,  dir: 1, lat: 21.00492, lng: 105.84155, nextRoute: '21A', nextMin: 9,  routes: ['21A','21B','26'] },
   { id: 171, name: 'Ta Quang Buu',   dist: 190, dir: 0, lat: 21.00380, lng: 105.84510, nextRoute: '32',  nextMin: 10, routes: ['03A','08B','08BCT','25','28','32','41'] },
   { id: 185, name: 'Phuong Mai',     dist: 310, dir: 0, lat: 21.00120, lng: 105.84110, nextRoute: '107', nextMin: 12, routes: ['107','32','28'] }
 ];
 
-var DEMO_ETAS = {
+var DEMO_ETAS_HN = {
   157: [
     { route: '32',    dest: 'Giáp Bát',     sec: 600,  dir: 2, outDest: 'Nhổn',     inDest: 'Giáp Bát' },
     { route: '32',    dest: 'Gia Lâm',      sec: 1080, dir: 1, outDest: 'Nhổn',     inDest: 'Giáp Bát' },
@@ -53,9 +59,52 @@ var DEMO_ETAS = {
   ]
 };
 
+// Built-in HCMC District 1 demo dataset (from data/hcmc-live-sample.json)
+var DEMO_STOPS_HCM = [
+  { id: 26,   name: 'KTX Trần Hưng Đạo · 135', dist: 45,   dir: 0, lat: 10.767064, lng: 106.694824, nextRoute: '88',  nextMin: 3, routes: ['01','139','152','45','53','56','75','86','88'] },
+  { id: 8206, name: 'Ga Bến Thành · 2-4',      dist: 383,  dir: 0, lat: 10.770021, lng: 106.696622, nextRoute: '155', nextMin: 6, routes: ['155','156D','156V'] },
+  { id: 30,   name: 'ĐTC Hàm Nghi · 1',        dist: 746,  dir: 0, lat: 10.771001, lng: 106.700356, nextRoute: '152', nextMin: 4, routes: ['109','152','52','93'] },
+  { id: 506,  name: 'ĐH Bách Khoa',            dist: 4102, dir: 0, lat: 10.772603, lng: 106.657698, nextRoute: '08',  nextMin: 5, routes: ['08','50','59','63-1','94'] }
+];
+
+var DEMO_ETAS_HCM = {
+  26: [
+    { route: '88',  dest: 'Chợ Long Phước', sec: 154, dir: 1, outDest: 'Chợ Long Phước', inDest: 'Bến Thành' },
+    { route: '152', dest: 'SB TSN',         sec: 310, dir: 1, outDest: 'SB TSN',         inDest: 'KDC Trung Sơn' },
+    { route: '01',  dest: 'Ga Ba Son',      sec: 460, dir: 2, outDest: 'BX Chợ Lớn',     inDest: 'Ga Ba Son' },
+    { route: '45',  dest: 'BX Miền Đông',   sec: 680, dir: 1, outDest: 'BX Miền Đông',   inDest: 'ĐH Kinh tế' }
+  ],
+  8206: [
+    { route: '155',  dest: 'Ga Nhà hát TP', sec: 360, dir: 1, outDest: 'Ga Nhà hát TP', inDest: '' },
+    { route: '156D', dest: 'BV Mắt TP.HCM', sec: 540, dir: 1, outDest: 'BV Mắt TP.HCM', inDest: '' }
+  ],
+  30: [
+    { route: '152', dest: 'SB TSN', sec: 240, dir: 1, outDest: 'SB TSN', inDest: 'KDC Trung Sơn' },
+    { route: '109', dest: 'SB TSN', sec: 480, dir: 1, outDest: 'SB TSN', inDest: 'BX Sài Gòn' }
+  ],
+  506: [
+    { route: '08', dest: 'ĐH Quốc gia', sec: 300, dir: 1, outDest: 'ĐH Quốc gia', inDest: 'BX Quận 8' },
+    { route: '50', dest: 'ĐH Quốc gia', sec: 600, dir: 1, outDest: 'ĐH Quốc gia', inDest: 'ĐH Bách khoa' }
+  ]
+};
+
+function activeCityCode() {
+  if (cfg.cityMode === 'hn' || cfg.cityMode === 'hcm') return cfg.cityMode;
+  return (cfg.detectedCity === 'hcm') ? 'hcm' : 'hn';
+}
+
+function cityToInt(city) {
+  return (city === 'hcm') ? 1 : 0;
+}
+
 function loadConfig() {
   try {
     var raw = localStorage.getItem(CACHE_KEY_CFG);
+    var migrated = false;
+    if (!raw) {
+      raw = localStorage.getItem(OLD_CACHE_KEY_CFG);
+      migrated = !!raw;
+    }
     if (raw) {
       var parsed = JSON.parse(raw);
       if (typeof parsed.proxyUrl === 'string' && parsed.proxyUrl.trim()) {
@@ -63,6 +112,13 @@ function loadConfig() {
       }
       if (typeof parsed.demoMode === 'boolean') cfg.demoMode = parsed.demoMode;
       if (typeof parsed.alertMin === 'number') cfg.alertMin = parsed.alertMin;
+      if (parsed.cityMode === 'auto' || parsed.cityMode === 'hn' || parsed.cityMode === 'hcm') {
+        cfg.cityMode = parsed.cityMode;
+      }
+      if (parsed.detectedCity === 'hn' || parsed.detectedCity === 'hcm') {
+        cfg.detectedCity = parsed.detectedCity;
+      }
+      if (migrated) saveConfig();
     }
   } catch (e) {}
 }
@@ -112,38 +168,101 @@ function inHanoi(lat, lng) {
          lng >= HANOI_BOUNDS.minLng && lng <= HANOI_BOUNDS.maxLng;
 }
 
+function inHcmc(lat, lng) {
+  var inMainland = lat >= HCMC_MAINLAND.minLat && lat <= HCMC_MAINLAND.maxLat &&
+                   lng >= HCMC_MAINLAND.minLng && lng <= HCMC_MAINLAND.maxLng;
+  var inConDao = lat >= HCMC_CONDAO.minLat && lat <= HCMC_CONDAO.maxLat &&
+                 lng >= HCMC_CONDAO.minLng && lng <= HCMC_CONDAO.maxLng;
+  return inMainland || inConDao;
+}
+
+function detectCityFromCoords(lat, lng) {
+  if (inHanoi(lat, lng)) return 'hn';
+  if (inHcmc(lat, lng)) return 'hcm';
+  return null;
+}
+
+var TRANSIT_ABBREV_RULES = [
+  [/Trạm\s+Trung\s+chuyển\s+trên\s+đường\s+/gi, 'ĐTC '],
+  [/Trạm\s+Trung\s+chuyển\s+/gi, 'ĐTC '],
+  [/Điểm\s+trung\s+chuyển/gi, 'ĐTC'],
+  [/Điểm\s+đầu\s+cuối\s+/gi, 'ĐĐC '],
+  [/Trung\s+tâm\s+Thương\s+mại/gi, 'TTTM'],
+  [/Đài\s+Truyền\s+hình/gi, 'Đài TH'],
+  [/Sân\s+bay\s+Tân\s+Sơn\s+Nhất/gi, 'SB TSN'],
+  [/Sân\s+bay\s+Nội\s+Bài/gi, 'SB Nội Bài'],
+  [/Làng\s+văn\s+hóa(?:\s+du\s+lịch)?(?:\s+các\s+dân\s+tộc(?:\s+VN|\s+Việt\s+Nam)?)?/gi, 'Làng VH'],
+  [/Sân\s+vận\s+động\s+Quốc\s+gia/gi, 'SVĐ QG'],
+  [/Khu\s+công\s+nghệ\s+cao/gi, 'KCNC'],
+  [/Khu\s+chế\s+xuất\s+/gi, 'KCX '],
+  [/Khu\s+công\s+nghiệp/gi, 'KCN'],
+  [/Khu\s+đô\s+thị\s+mới/gi, 'KĐT'],
+  [/Khu\s+đô\s+thị/gi, 'KĐT'],
+  [/Khu\s+dân\s+cư/gi, 'KDC'],
+  [/Khu\s+tập\s+thể/gi, 'KTT'],
+  [/Tập\s+thể/gi, 'TT'],
+  [/Bến\s+xe\s+buýt\s+/gi, 'BX '],
+  [/Bến\s+xe\s+/gi, 'BX '],
+  [/Bến\s+xe\b/gi, 'BX'],
+  [/Vòng\s+xoay\s+/gi, 'VX '],
+  [/Giáo\s+dục\s+thường\s+xuyên/gi, 'GDTX'],
+  [/Tòa\s+án\s+Nhân\s+dân/gi, 'TAND'],
+  [/Kinh\s+doanh\s+và\s+Công\s+nghệ/gi, 'KD&CN'],
+  [/Trường\s+Đại\s+học/gi, 'ĐH'],
+  [/Đại\s+học/gi, 'ĐH'],
+  [/Trường\s+Cao\s+đẳng/gi, 'CĐ'],
+  [/Cao\s+đẳng/gi, 'CĐ'],
+  [/Học\s+viện/gi, 'HV'],
+  [/Trường\s+THPT/gi, 'THPT'],
+  [/Trường\s+THCS/gi, 'THCS'],
+  [/Trường\s+Tiểu\s+học/gi, 'TH'],
+  [/Trường\s+Mầm\s+non/gi, 'MN'],
+  [/Bệnh\s+viện/gi, 'BV'],
+  [/Phòng\s+khám\s+đa\s+khoa/gi, 'PKĐK'],
+  [/Công\s+viên/gi, 'CV'],
+  [/Nhà\s+văn\s+hóa/gi, 'NVH'],
+  [/Sân\s+vận\s+động/gi, 'SVĐ'],
+  [/Ủy\s+ban\s+Nhân\s+dân/gi, 'UBND'],
+  [/Cửa\s+hàng\s+xăng\s+dầu/gi, 'Cây xăng'],
+  [/Vật\s+liệu\s+xây\s+dựng/gi, 'VLXD'],
+  [/Công\s+ty\s+(?:TNHH|CP|cổ\s+phần)\b/gi, 'Cty'],
+  [/Công\s+ty\b/gi, 'Cty'],
+  [/Ngân\s+hàng/gi, 'NH'],
+  [/Siêu\s+thị/gi, 'ST'],
+  [/Khách\s+sạn/gi, 'KS'],
+  [/Chung\s+cư/gi, 'CC'],
+  [/Bưu\s+điện/gi, 'BĐ'],
+  [/Trung\s+tâm/gi, 'TT'],
+  [/Quốc\s+lộ/gi, 'QL'],
+  [/Tỉnh\s+lộ/gi, 'TL'],
+  [/Đại\s+lộ/gi, 'ĐL'],
+  [/Thị\s+trấn/gi, 'TT.'],
+  [/Thị\s+xã/gi, 'TX.'],
+  [/Đối\s+diện/gi, '↔'],
+  [/^ĐD\s+/i, '↔ '],
+  [/Cửa\s+hàng/gi, 'CH'],
+  [/Của\s+hàng/gi, 'CH'],
+  [/Thành\s+phố/gi, 'TP'],
+  [/Hồ\s+Chí\s+Minh/gi, 'HCM'],
+  [/Hà\s+Nội/gi, 'HN'],
+  [/Việt\s+Nam/gi, 'VN'],
+  [/Thể\s+dục\s+thể\s+thao/gi, 'TDTT'],
+  [/Đa\s+khoa/gi, 'ĐK'],
+  [/Quốc\s+gia/gi, 'QG']
+];
+
 function shortenDestName(dest) {
   if (!dest) return '';
-  var s = dest.replace(/\s+/g, ' ').trim();
-  s = s
-    .replace(/\s*\([^)]*\)/g, '')
-    .replace(/\s*\([^)]*$/g, '')
-    .replace(/^(?:Bến\s+xe|BX)\s+/i, '')
-    .replace(/^Điểm\s+trung\s+chuyển\s+/i, 'ĐTC ')
-    .replace(/Làng\s+văn\s+hóa(?:\s+du\s+lịch)?(?:\s+các\s+dân\s+tộc(?:\s+VN|\s+Việt\s+Nam)?)?/gi, 'Làng VH')
-    .replace(/Khu\s+đô\s+thị\s+mới/gi, 'KĐT')
-    .replace(/Khu\s+đô\s+thị/gi, 'KĐT')
-    .replace(/Khu\s+công\s+nghiệp/gi, 'KCN')
-    .replace(/Khu\s+công\s+nghệ\s+cao/gi, 'CNC')
-    .replace(/Khu\s+tập\s+thể/gi, 'KTT')
-    .replace(/Trung\s+tâm\s+Thương\s+mại/gi, 'TTTM')
-    .replace(/Sân\s+vận\s+động\s+Quốc\s+gia/gi, 'SVĐ QG')
-    .replace(/Sân\s+vận\s+động/gi, 'SVĐ')
-    .replace(/Trường\s+Đại\s+học/gi, 'ĐH')
-    .replace(/Đại\s+học/gi, 'ĐH')
-    .replace(/Học\s+viện/gi, 'HV')
-    .replace(/Bệnh\s+viện/gi, 'BV')
-    .replace(/Công\s+viên/gi, 'CV')
-    .replace(/Bến\s+xe/gi, 'BX')
-    .replace(/Trung\s+tâm/gi, 'TT')
-    .replace(/Thị\s+trấn/gi, 'TT.')
-    .replace(/Thị\s+xã/gi, 'TX.')
-    .replace(/Sân\s+bay\s+Nội\s+Bài/gi, 'SB Nội Bài')
-    .replace(/Việt\s+Nam/gi, 'VN')
-    .replace(/Hà\s+Nội/gi, 'HN')
-    .replace(/\s+/g, ' ')
-    .trim();
-  if (s.length > 20 && s.indexOf(' - ') !== -1) {
+  var s = String(dest);
+  if (s.normalize) s = s.normalize('NFC');
+  s = s.replace(/\s+/g, ' ').trim();
+  s = s.replace(/\s*\([^)]*\)/g, '').replace(/\s*\([^)]*$/g, '');
+  s = s.replace(/^(?:Bến\s+xe(?:\s+buýt)?|BX)\s+/i, '');
+  for (var i = 0; i < TRANSIT_ABBREV_RULES.length; i++) {
+    s = s.replace(TRANSIT_ABBREV_RULES[i][0], TRANSIT_ABBREV_RULES[i][1]);
+  }
+  s = s.replace(/\s+/g, ' ').trim();
+  if (s.length > 22 && s.indexOf(' - ') !== -1) {
     s = s.split(' - ')[0].trim();
   }
   return sliceUtf8(s, 30);
@@ -169,6 +288,18 @@ function parseFleetCode(fleetCode) {
   return { dir: dir, dest: dest || shortenDestName(fleetCode) };
 }
 
+function utf8ByteLength(str) {
+  if (!str) return 0;
+  var bytes = 0;
+  for (var i = 0; i < str.length; i++) {
+    var code = str.charCodeAt(i);
+    if (code < 0x80) bytes += 1;
+    else if (code < 0x800) bytes += 2;
+    else bytes += 3;
+  }
+  return bytes;
+}
+
 function sliceUtf8(str, maxBytes) {
   if (!str) return '';
   var out = '';
@@ -191,10 +322,20 @@ function sliceUtf8(str, maxBytes) {
 
 function shortenStopName(name) {
   if (!name) return '';
-  var s = name.replace(/\s+/g, ' ').trim();
-  // 1. Strip parentheticals, pole suffixes, and verbose TimBus boilerplate prefixes
+  var s = String(name);
+  if (s.normalize) s = s.normalize('NFC');
+  s = s.replace(/\s+/g, ' ').trim();
+
+  // Preserve trailing " · <bay/disambiguator>" so disambiguated same-name stops remain distinct
+  var suffix = '';
+  var sepIdx = s.lastIndexOf(' · ');
+  if (sepIdx !== -1) {
+    suffix = s.slice(sepIdx);
+    s = s.slice(0, sepIdx).trim();
+  }
+
+  // 1. Strip pole suffixes & verbose boilerplate prefixes
   s = s
-    .replace(/\s*\([^)]*\)/g, '')
     .replace(/\s*[-–]\s*cột\s+(trước|sau)\b/gi, '')
     .replace(/^(?:Flatfom|Platform)\s+dành\s+riêng\s+cho\s+xe\s+buýt\s+(?:trước\s+)?(?:nhà\s+)?/i, '')
     .replace(/^Khoảng\s+xén\s+hè\s+/i, '')
@@ -210,55 +351,13 @@ function shortenStopName(name) {
     .replace(/\s+\d+\s*m(?=\s*,|\s*$)/gi, '')
     .trim();
 
-  // 2. Standard, immediately readable Vietnamese transit abbreviations
-  var rules = [
-    [/Trung\s+tâm\s+Thương\s+mại/gi, 'TTTM'],
-    [/Điểm\s+trung\s+chuyển/gi, 'ĐTC'],
-    [/Đài\s+Truyền\s+hình/gi, 'Đài TH'],
-    [/Cửa\s+hàng\s+xăng\s+dầu/gi, 'Cây xăng'],
-    [/Giáo\s+dục\s+thường\s+xuyên/gi, 'GDTX'],
-    [/Tòa\s+án\s+Nhân\s+dân/gi, 'TAND'],
-    [/Ủy\s+ban\s+Nhân\s+dân/gi, 'UBND'],
-    [/Vật\s+liệu\s+xây\s+dựng/gi, 'VLXD'],
-    [/Kinh\s+doanh\s+và\s+Công\s+nghệ/gi, 'KD&CN'],
-    [/Trường\s+Đại\s+học/gi, 'ĐH'],
-    [/Đại\s+học/gi, 'ĐH'],
-    [/Trường\s+Cao\s+đẳng/gi, 'CĐ'],
-    [/Cao\s+đẳng/gi, 'CĐ'],
-    [/Học\s+viện/gi, 'HV'],
-    [/Trường\s+THPT/gi, 'THPT'],
-    [/Trường\s+THCS/gi, 'THCS'],
-    [/Trường\s+Tiểu\s+học/gi, 'TH'],
-    [/Trường\s+Mầm\s+non/gi, 'MN'],
-    [/Bệnh\s+viện/gi, 'BV'],
-    [/Phòng\s+khám\s+đa\s+khoa/gi, 'PKĐK'],
-    [/Công\s+viên/gi, 'CV'],
-    [/Nhà\s+văn\s+hóa/gi, 'NVH'],
-    [/Khu\s+công\s+nghiệp/gi, 'KCN'],
-    [/Khu\s+đô\s+thị/gi, 'KĐT'],
-    [/Khu\s+tập\s+thể/gi, 'KTT'],
-    [/Tập\s+thể/gi, 'TT'],
-    [/Chung\s+cư/gi, 'CC'],
-    [/Sân\s+vận\s+động/gi, 'SVĐ'],
-    [/Trung\s+tâm/gi, 'TT'],
-    [/Bến\s+xe/gi, 'BX'],
-    [/Công\s+ty\s+(?:TNHH|CP|cổ\s+phần)\b/gi, 'Cty'],
-    [/Công\s+ty\b/gi, 'Cty'],
-    [/Ngân\s+hàng/gi, 'NH'],
-    [/Siêu\s+thị/gi, 'ST'],
-    [/Khách\s+sạn/gi, 'KS'],
-    [/Bưu\s+điện/gi, 'BĐ'],
-    [/Quốc\s+lộ/gi, 'QL'],
-    [/Tỉnh\s+lộ/gi, 'TL'],
-    [/Đại\s+lộ/gi, 'ĐL'],
-    [/Thị\s+trấn/gi, 'TT.'],
-    [/Đối\s+diện/gi, '↔'],
-    [/^ĐD\s+/i, '↔ '],
-    [/Cửa\s+hàng/gi, 'CH'],
-    [/Của\s+hàng/gi, 'CH']
-  ];
-  for (var i = 0; i < rules.length; i++) {
-    s = s.replace(rules[i][0], rules[i][1]);
+  if (s.length > 26) {
+    s = s.replace(/\s*\([^)]*\)/g, '').replace(/\s+/g, ' ').trim();
+  }
+
+  // 2. Standard readable Vietnamese transit abbreviations
+  for (var i = 0; i < TRANSIT_ABBREV_RULES.length; i++) {
+    s = s.replace(TRANSIT_ABBREV_RULES[i][0], TRANSIT_ABBREV_RULES[i][1]);
   }
   s = s.replace(/^↔\s+(?:Số\s+nhà|Số)\s+/i, '↔ ');
   s = s.replace(/\s+/g, ' ').trim();
@@ -273,8 +372,12 @@ function shortenStopName(name) {
       .trim();
   }
 
+  if (s.length > 24 && s.indexOf(' -> ') !== -1) {
+    s = s.split(' -> ')[0].trim();
+  }
+
   // 4. Split " - " when long (preserving "Ngã 3/4 A - B" intersections)
-  if (s.length > 22 && s.indexOf(' - ') !== -1 && !/^(?:↔\s+|ĐD\s+)?Ngã\s+[34tưba]/i.test(s)) {
+  if (s.length > 24 && s.indexOf(' - ') !== -1 && !/^(?:↔\s+|ĐD\s+)?Ngã\s+[34tưba]/i.test(s)) {
     var parts = s.split(' - ');
     var head = parts[0].trim();
     var tail = parts[parts.length - 1].trim();
@@ -288,7 +391,7 @@ function shortenStopName(name) {
   }
 
   // 5. Split ", " when long: keep numbered street or primary landmark before comma
-  if (s.length > 22 && s.indexOf(',') !== -1) {
+  if (s.length > 24 && s.indexOf(',') !== -1) {
     var cparts = s.split(',');
     var cleaned = [];
     for (var j = 0; j < cparts.length; j++) {
@@ -314,12 +417,6 @@ function shortenStopName(name) {
   // 6. Final compacting if still > 22 chars
   if (s.length > 22) {
     s = s
-      .replace(/Việt\s+Nam/gi, 'VN')
-      .replace(/Hà\s+Nội/gi, 'HN')
-      .replace(/Hồ\s+Chí\s+Minh/gi, 'HCM')
-      .replace(/\bQuốc\s+gia\b/gi, 'QG')
-      .replace(/\bThể\s+dục\s+thể\s+thao\b/gi, 'TDTT')
-      .replace(/\bĐa\s+khoa\b/gi, 'ĐK')
       .replace(/\bĐường\s+vào\s+/gi, '')
       .replace(/\bLối\s+vào\s+/gi, '')
       .replace(/\bTrước\s+cổng\s+/gi, 'Cổng ')
@@ -330,10 +427,17 @@ function shortenStopName(name) {
   if (s.length > 0) {
     s = s.charAt(0).toUpperCase() + s.slice(1);
   }
-  return sliceUtf8(s, 42);
+  if (!suffix) {
+    return sliceUtf8(s, 42);
+  }
+  var suffixBytes = utf8ByteLength(suffix);
+  var baseBudget = Math.max(12, 42 - suffixBytes);
+  var trimmedBase = utf8ByteLength(s) > baseBudget ? sliceUtf8(s, baseBudget) : s;
+  var combined = (trimmedBase + suffix).trim();
+  return utf8ByteLength(combined) <= 42 ? combined : sliceUtf8(combined, 42);
 }
 
-var lastCatalog = null;
+var lastCatalog = { hn: null, hcm: null };
 
 function httpGetJson(url, cb, timeoutMs) {
   var xhr = new XMLHttpRequest();
@@ -347,7 +451,10 @@ function httpGetJson(url, cb, timeoutMs) {
         cb(e);
       }
     } else {
-      cb(new Error('HTTP ' + xhr.status));
+      var err = new Error('HTTP ' + xhr.status);
+      err.status = xhr.status;
+      try { err.body = JSON.parse(xhr.responseText); } catch (ignore) {}
+      cb(err);
     }
   };
   xhr.onerror = function () { cb(new Error('Network error')); };
@@ -355,12 +462,14 @@ function httpGetJson(url, cb, timeoutMs) {
   xhr.send();
 }
 
-function fetchNearbyStops(lat, lng, route, cb) {
+function fetchNearbyStops(city, lat, lng, route, cb) {
+  var c = (city === 'hcm') ? 'hcm' : 'hn';
   if (!cfg.proxyUrl) {
     cb(new Error('No proxy URL'));
     return;
   }
-  var url = cfg.proxyUrl + '/nearby?lat=' + encodeURIComponent(lat.toFixed(5)) +
+  var url = cfg.proxyUrl + '/nearby?city=' + encodeURIComponent(c) +
+            '&lat=' + encodeURIComponent(lat.toFixed(5)) +
             '&lng=' + encodeURIComponent(lng.toFixed(5)) + '&dis=1500';
   if (route) {
     url += '&route=' + encodeURIComponent(route);
@@ -374,17 +483,42 @@ function fetchNearbyStops(lat, lng, route, cb) {
   }, 12000);
 }
 
-function fetchAllStops(cb) {
-  if (lastCatalog && lastCatalog.length > 500) {
-    cb(null, lastCatalog);
+function unpackStopRow(row) {
+  if (!Array.isArray(row)) return row;
+  var id = row[0];
+  var code = row[5] || '';
+  var dm = (typeof row[6] === 'number') ? row[6] : 3;
+  var fleet = row[4] ? String(row[4]).split(',') : [];
+  var routes = [];
+  for (var i = 0; i < fleet.length; i++) {
+    var trimmed = fleet[i].trim();
+    if (trimmed) routes.push(trimmed);
+  }
+  return {
+    id: id,
+    name: shortenStopName(row[1] || ''),
+    lat: Number(row[2]),
+    lng: Number(row[3]),
+    routes: routes,
+    code: code,
+    isInternal: (code === 'VB-INT') || (Number(id) >= 100000),
+    dir: (dm === 2) ? 1 : 0
+  };
+}
+
+function fetchAllStops(city, cb) {
+  var c = (city === 'hcm') ? 'hcm' : 'hn';
+  if (lastCatalog[c] && lastCatalog[c].length > 500) {
+    cb(null, lastCatalog[c]);
     return;
   }
+  var cacheKey = CACHE_KEYS_STOPS[c];
   try {
-    var cached = localStorage.getItem(CACHE_KEY_STOPS);
+    var cached = localStorage.getItem(cacheKey);
     if (cached) {
       var obj = JSON.parse(cached);
       if (obj && obj.ts && (Date.now() - obj.ts) < STOPS_TTL_MS && obj.stops && obj.stops.length > 500) {
-        lastCatalog = obj.stops;
+        lastCatalog[c] = obj.stops;
         cb(null, obj.stops);
         return;
       }
@@ -396,18 +530,22 @@ function fetchAllStops(cb) {
     return;
   }
 
-  httpGetJson(cfg.proxyUrl + '/stops', function (err, data) {
+  httpGetJson(cfg.proxyUrl + '/stops?city=' + encodeURIComponent(c), function (err, data) {
     if (err || !data || !Array.isArray(data.stops) || data.stops.length === 0) {
       cb(err || new Error('Bad stops payload'));
       return;
     }
-    if (data.source !== 'fallback' && data.stops.length > 500) {
-      lastCatalog = data.stops;
+    var unpacked = [];
+    for (var i = 0; i < data.stops.length; i++) {
+      unpacked.push(unpackStopRow(data.stops[i]));
+    }
+    if (data.source !== 'fallback' && unpacked.length > 500) {
+      lastCatalog[c] = unpacked;
       try {
-        localStorage.setItem(CACHE_KEY_STOPS, JSON.stringify({ ts: Date.now(), stops: data.stops }));
+        localStorage.setItem(cacheKey, JSON.stringify({ ts: Date.now(), stops: unpacked }));
       } catch (e) {}
     }
-    cb(null, data.stops);
+    cb(null, unpacked);
   }, 20000);
 }
 
@@ -415,9 +553,9 @@ var etaCache = {};
 var ETA_CACHE_TTL_MS = 12000;
 var nearbySearchSeq = 0;
 
-// Per-route Hanoi schedule & TimBus GPS table generated from data/hanoi-routes.json
-// Tuple: [openMinICT, closeMinICT, hasTimbusGps (1=Transerco, 0=non-Transerco)]
-var HANOI_ROUTES = {"01":[300,1260,1],"02":[300,1350,1],"02TC":[300,1350,1],"03A":[303,1263,1],"03B":[300,1200,1],"04":[300,1260,1],"04CT":[300,1260,1],"05":[300,1285,1],"06A":[300,1260,1],"06B":[300,1260,1],"06C":[300,1260,1],"06D":[325,1200,1],"06E":[315,1305,1],"07":[300,1355,1],"08A":[300,1325,0],"08ACT":[300,1325,0],"08B":[300,1250,0],"08BCT":[300,1250,0],"09A":[300,1295,0],"09B":[300,1290,0],"100":[300,1270,1],"101A":[300,1275,1],"101B":[305,1160,1],"102":[300,1280,1],"103A":[302,1200,1],"103B":[308,1210,1],"104":[300,1260,1],"105":[300,1260,1],"106":[300,1260,1],"107":[300,1250,1],"108":[265,1260,1],"108TC":[300,1260,1],"109":[300,1260,1],"11":[300,1320,1],"110":[300,1170,1],"111":[270,1220,1],"112":[285,1216,1],"113":[300,1200,1],"114":[300,1260,1],"115":[315,1230,1],"116":[290,1260,1],"117":[330,1230,1],"118":[300,1250,0],"119":[300,1230,1],"11CT":[300,1320,1],"12":[300,1260,1],"122":[300,1260,0],"122TC":[300,1260,0],"123":[300,1260,0],"124":[300,1260,0],"125":[300,1230,0],"126":[300,1200,0],"13":[300,1266,1],"142":[300,1260,0],"143":[300,1320,0],"144":[300,1260,0],"146":[300,1260,0],"146CT":[300,1260,0],"15":[300,1265,1],"157":[300,1200,0],"157TC":[300,1275,0],"158":[300,1260,0],"159":[300,1260,0],"16":[280,1280,1],"160":[300,1200,0],"161":[300,1200,0],"162":[320,1170,0],"163":[300,1140,0],"17":[300,1320,1],"19":[300,1295,0],"20A":[275,1247,1],"20ATC":[280,1190,1],"20B":[300,1204,1],"21A":[300,1260,0],"21B":[300,1260,0],"22A":[300,1320,1],"22B":[300,1320,1],"23":[300,1260,1],"23CT":[300,1260,1],"24":[300,1320,1],"25":[309,1260,1],"26":[300,1320,1],"27":[300,1260,1],"28":[300,1267,1],"29":[300,1260,1],"30":[300,1260,1],"30CT":[300,1260,1],"31":[300,1260,1],"31CT":[300,1260,1],"32":[300,1350,1],"32TC":[300,1350,1],"33":[300,1275,1],"34":[290,1355,1],"35A":[300,1260,1],"35B":[305,1260,1],"36":[300,1260,1],"37":[300,1290,0],"38":[300,1260,1],"39":[300,1260,1],"40":[300,1320,1],"40CT":[300,1320,1],"41":[300,1262,1],"42":[300,1260,0],"43":[300,1260,0],"46":[300,1260,0],"47A":[300,1290,1],"47B":[300,1245,1],"48":[300,1290,1],"49":[300,1260,0],"50":[300,1260,1],"51":[300,1260,0],"52":[306,1267,1],"52CT":[306,1267,1],"53A":[312,1290,1],"53B":[300,1250,1],"54":[270,1260,1],"55":[320,1250,1],"56A":[330,1240,1],"56B":[290,1120,1],"57":[285,1275,0],"58":[300,1260,0],"59":[300,1260,0],"60A":[300,1260,0],"60B":[300,1290,0],"61":[300,1260,0],"62":[300,1260,1],"63":[300,1305,1],"64":[300,1260,0],"65":[300,1260,0],"66":[300,1230,1],"67":[285,1235,1],"69":[300,1260,1],"71":[300,1170,0],"72":[300,1260,0],"74":[300,1230,0],"83":[300,1110,1],"84":[300,1265,1],"85":[300,1270,1],"86":[315,1330,1],"86CT":[315,1330,1],"87":[300,1350,1],"88":[300,1210,1],"89":[300,1246,1],"90":[330,1350,1],"91":[300,1290,1],"92":[270,1260,1],"93":[305,1245,1],"94":[305,1290,1],"95":[300,1265,1],"96":[300,1260,1],"97":[300,1260,1],"98":[300,1260,1],"99":[300,1270,1],"BRT01":[300,1320,1],"E01":[300,1260,0],"E02":[300,1330,0],"E03":[300,1260,0],"E04":[300,1290,0],"E05":[300,1290,0],"E06":[300,1290,0],"E06TC":[300,1260,0],"E07":[300,1290,0],"E07TC":[300,1260,0],"E08":[300,1270,0],"E08TC":[300,1270,0],"E09":[300,1290,0],"E09TC":[300,1290,0],"E11":[300,1265,0],"E11CT":[300,1265,0]};
+// Per-city schedule & live-GPS table generated from data/hanoi-routes.json + data/hcmc-routes.json
+// Tuple: [openMinICT, closeMinICT, hasLiveGps (1=VinBus/TimBus/EBMS live, 0=none)]
+var SCHEDULES = {"hcm":{"01":[300,1320,1],"03":[240,1260,1],"04":[300,1320,1],"05":[290,1070,1],"06":[295,1260,1],"07":[240,1200,1],"08":[270,1320,1],"08_TC":[372,453,1],"09":[225,1170,1],"10":[285,1260,1],"100":[285,1260,1],"101":[300,1230,1],"102":[270,1140,1],"103":[300,1230,1],"104":[270,1320,1],"107":[285,1200,1],"109":[330,1335,1],"110":[285,1200,1],"122":[285,1170,1],"126":[285,1200,1],"127":[300,1200,1],"128":[300,1200,1],"13":[240,1185,1],"139":[285,1320,1],"14":[240,1230,1],"140":[300,1260,1],"141":[300,1170,1],"145":[270,1230,1],"146":[285,1230,1],"148":[285,1260,1],"15":[285,1260,1],"150":[240,1320,1],"151":[240,1200,1],"152":[300,1320,1],"153":[300,1350,1],"154":[305,1330,1],"155":[300,1320,1],"156D":[305,1325,1],"156V":[300,1320,1],"157":[300,1325,1],"158":[300,1320,1],"159":[300,1320,1],"16":[300,1140,1],"160":[300,1320,1],"161":[300,1325,1],"162":[300,1325,1],"163D":[300,1320,1],"163V":[300,1320,1],"164":[300,1320,1],"164D":[300,1320,1],"164V":[300,1320,1],"165":[300,1320,1],"166":[300,1320,1],"167D":[300,1320,1],"167V":[305,1325,1],"168D":[300,1320,1],"168V":[305,1325,1],"169D":[305,1325,1],"169V":[300,1320,1],"170":[300,1320,1],"171":[300,1200,1],"172":[240,1290,1],"173":[255,1140,1],"179":[300,1390,1],"18":[270,1320,1],"180":[300,1260,1],"19":[300,1215,1],"20":[260,1275,1],"22":[260,1260,1],"23":[240,1230,1],"24":[240,1230,1],"25":[270,1260,1],"27":[285,1260,1],"28":[285,1230,1],"29":[300,1170,1],"30":[300,1320,1],"31":[300,1320,1],"32":[240,1260,1],"33":[270,1320,1],"34":[285,1320,1],"36":[285,1320,1],"38":[300,1320,1],"39":[300,1320,1],"41":[300,1160,1],"43":[285,1320,1],"44":[300,1320,1],"45":[285,1320,1],"46":[300,1140,1],"47":[240,1140,1],"48":[270,1200,1],"50":[330,1110,1],"52":[310,1095,1],"53":[285,1320,1],"55":[300,1320,1],"56":[300,1260,1],"57":[300,1110,1],"58":[285,1260,1],"59":[290,1140,1],"60-1":[285,1110,1],"60-15":[300,1050,1],"60-18":[360,990,1],"60-2":[300,1110,1],"60-3":[285,1080,1],"60-5":[300,1085,1],"60-7":[270,1230,1],"61":[285,1140,1],"61-2":[335,1095,1],"61-3":[330,1060,1],"61-37":[1145,1175,1],"61-38":[368,970,1],"61-39":[355,1035,1],"61-4":[300,1125,1],"61-51":[367,1200,1],"61-52":[0,1025,1],"61-53":[385,965,1],"61-55":[445,1005,1],"61-67":[430,995,1],"61-68":[0,1105,1],"61-70":[360,1110,1],"61-73":[372,980,1],"61-77":[340,1200,1],"61-8":[270,1200,1],"61-9":[315,1070,1],"62":[285,1260,1],"62-1":[310,1110,1],"62-10":[233,1103,1],"62-11":[315,990,1],"62-2":[230,1135,1],"62-5":[240,1140,1],"62-6":[320,865,1],"62-7":[290,1020,1],"62-8":[270,1170,1],"62-9":[195,1140,1],"63-1":[285,1095,1],"64":[300,1260,1],"65":[270,1320,1],"67":[240,1350,1],"68":[300,1140,1],"69":[300,1200,1],"70":[240,1265,1],"70-1":[180,1140,1],"70-2":[175,1140,1],"71":[300,1230,1],"72":[280,1155,1],"72-1":[240,1380,1],"72-2B":[160,1410,1],"72-2C":[0,1410,1],"72-4":[260,1020,1],"73":[270,1140,1],"74":[210,1260,1],"75":[240,1040,1],"76":[285,1320,1],"77":[300,1200,1],"78":[300,1200,1],"79":[270,1200,1],"81":[240,1260,1],"84":[280,1170,1],"85":[275,1230,1],"86":[300,1140,1],"87":[300,1230,1],"88":[285,1320,1],"89":[300,1320,1],"90":[270,1200,1],"91":[270,1260,1],"93":[255,1320,1],"94":[240,1140,1],"99":[300,1170,1],"D4":[300,1320,1],"DL01":[0,1380,1],"DL02":[540,1050,1],"DL03":[480,1350,1],"DL04":[540,960,1],"DL05":[480,1320,1],"DL06":[480,1140,1],"GIH1":[300,1260,1],"HS-01":[355,1039,1],"HS-02":[355,1045,1],"HS-03":[372,1025,1],"HS-04":[360,1042,1],"HS-05":[365,1038,1],"HS-06":[360,1031,1],"HS-07":[375,1030,1],"MRT1":[300,1320,1],"SWB1":[430,1100,1],"TGC1":[390,1230,1],"TIA":[270,1475,1]},"hn":{"01":[300,1260,1],"02":[300,1350,1],"02TC":[300,1350,1],"03A":[303,1263,1],"03B":[300,1200,1],"04":[300,1260,1],"04CT":[300,1260,1],"05":[300,1285,1],"06A":[300,1260,1],"06B":[300,1260,1],"06C":[300,1260,1],"06D":[325,1200,1],"06E":[315,1305,1],"07":[300,1355,1],"08A":[300,1325,1],"08ACT":[300,1325,1],"08B":[300,1250,1],"08BCT":[300,1250,1],"09A":[300,1295,1],"09ACT":[300,1295,1],"09B":[300,1290,1],"09BCT":[300,1290,1],"100":[300,1270,1],"101A":[300,1275,1],"101B":[305,1160,1],"102":[300,1280,1],"103A":[302,1200,1],"103B":[308,1210,1],"104":[300,1260,1],"105":[300,1260,1],"106":[300,1260,1],"107":[300,1250,1],"108":[265,1260,1],"108TC":[300,1260,1],"109":[300,1260,1],"11":[300,1320,1],"110":[300,1170,1],"111":[270,1220,1],"112":[285,1216,1],"113":[300,1200,1],"114":[300,1260,1],"115":[315,1230,1],"116":[290,1260,1],"117":[330,1230,1],"118":[300,1250,1],"119":[300,1230,1],"11CT":[300,1320,1],"12":[300,1260,1],"122":[300,1260,1],"122TC":[300,1260,1],"123":[300,1260,1],"124":[300,1260,1],"125":[300,1230,1],"126":[300,1200,1],"13":[300,1266,1],"142":[300,1260,1],"143":[300,1320,1],"144":[300,1260,1],"146":[300,1260,1],"146CT":[300,1260,1],"15":[300,1265,1],"157":[300,1275,1],"157TC":[300,1275,0],"158":[300,1260,1],"159":[300,1260,1],"16":[280,1280,1],"160":[300,1200,1],"161":[300,1200,1],"162":[320,1170,1],"163":[300,1140,1],"17":[300,1320,1],"19":[300,1295,1],"20A":[275,1247,1],"20ATC":[280,1190,1],"20B":[300,1204,1],"21A":[300,1260,1],"21B":[300,1260,1],"22A":[300,1320,1],"22B":[300,1320,1],"23":[300,1260,1],"23CT":[300,1260,1],"24":[300,1320,1],"25":[309,1260,1],"26":[300,1320,1],"27":[300,1260,1],"28":[300,1267,1],"29":[300,1260,1],"30":[300,1260,1],"30CT":[300,1260,1],"31":[300,1260,1],"31CT":[300,1260,1],"32":[300,1350,1],"32TC":[300,1350,1],"33":[300,1275,1],"34":[290,1355,1],"35A":[300,1260,1],"35B":[305,1260,1],"36":[300,1260,1],"37":[300,1290,1],"38":[300,1260,1],"39":[300,1260,1],"40":[300,1320,1],"40CT":[300,1320,1],"41":[300,1262,1],"42":[300,1260,1],"43":[300,1260,1],"46":[300,1260,1],"47A":[300,1290,1],"47B":[300,1245,1],"48":[300,1290,1],"49":[300,1260,1],"50":[300,1260,1],"51":[300,1260,1],"52":[306,1267,1],"52CT":[306,1267,1],"53A":[312,1290,1],"53B":[300,1250,1],"54":[270,1260,1],"55":[320,1250,1],"56A":[330,1240,1],"56B":[290,1120,1],"57":[300,1275,1],"58":[300,1185,1],"59":[300,1260,1],"60A":[300,1260,1],"60B":[300,1290,1],"61":[300,1260,1],"62":[300,1260,1],"63":[300,1305,1],"64":[300,1260,1],"65":[300,1260,1],"66":[300,1230,1],"67":[285,1235,1],"69":[300,1260,1],"71":[300,1170,0],"72":[300,1260,1],"74":[300,1230,1],"83":[300,1110,1],"84":[300,1265,1],"85":[300,1270,1],"86":[315,1330,1],"86CT":[315,1330,1],"87":[300,1350,1],"88":[300,1210,1],"89":[300,1246,1],"90":[330,1350,1],"91":[300,1290,1],"92":[270,1260,1],"93":[305,1245,1],"94":[305,1290,1],"95":[300,1265,1],"96":[300,1260,1],"97":[300,1260,1],"98":[300,1260,1],"99":[300,1270,1],"BRT01":[300,1320,1],"E01":[300,1260,1],"E02":[300,1330,1],"E03":[300,1260,1],"E04":[300,1290,1],"E05":[300,1290,1],"E06":[300,1290,1],"E06TC":[300,1260,1],"E07":[300,1290,1],"E07TC":[300,1260,1],"E08":[300,1270,1],"E08TC":[300,1270,0],"E09":[300,1290,1],"E09TC":[300,1290,0],"E10":[300,1320,1],"E11":[300,1295,1],"E11CT":[300,1265,0],"E11TC":[300,1295,1],"Metro 2A":[330,1320,1],"Metro 3":[330,1320,1],"NIA":[300,1540,1],"OCP1":[300,1439,1],"OCP2":[360,1439,1],"OCT1":[360,1439,1],"OCT2":[365,1439,1],"SMC1":[300,1330,1]}};
 
 function formatMinutesHHMM(mins) {
   var h = Math.floor(mins / 60) % 24;
@@ -425,15 +563,33 @@ function formatMinutesHHMM(mins) {
   return h + ':' + (m < 10 ? '0' : '') + m;
 }
 
-// Classify why live TimBus returned 0 buses at a stop (ONLY called when dt is empty):
+// Classify why live ETA returned 0 moving buses at a stop:
 //   reason 0 (nextMin -3): Closed / out of operating hours (with exact earliest resume time)
-//   reason 1 (nextMin -2): Open stop, but only non-GPS operators (VinBus / private fleets)
+//   reason 1 (nextMin -2): Open stop, but routes lack live GPS feed
 //   reason 2 (nextMin -4): Open GPS stop, temporarily no approaching bus on route right now
-function classifyEmptyStop(stopRoutes, filterRoute, nowMs) {
+function classifyEmptyStop(city, stopRoutes, filterRoute, vbRoutes, nowMs) {
+  var c = (city === 'hcm') ? 'hcm' : 'hn';
+  var table = SCHEDULES[c] || SCHEDULES.hn;
   var ict = new Date((nowMs || Date.now()) + 7 * 60 * 60 * 1000);
   var nowMin = ict.getUTCHours() * 60 + ict.getUTCMinutes();
   var dow = ict.getUTCDay(); // 0=Sun, 5=Fri, 6=Sat
   var isWeekendZone = (dow === 0 || dow === 6 || (dow === 5 && nowMin >= 1020));
+
+  var vbByRoute = {};
+  var hasScheduledWait = false;
+  if (vbRoutes && vbRoutes.length > 0) {
+    for (var v = 0; v < vbRoutes.length; v++) {
+      var vr = vbRoutes[v];
+      if (!vr || !vr.route) continue;
+      var vrKey = String(vr.route).trim().toUpperCase();
+      vbByRoute[vrKey] = vr;
+      if (vr.scheduled && vr.scheduled.length > 0) {
+        if (!filterRoute || vrKey === String(filterRoute).trim().toUpperCase()) {
+          hasScheduledWait = true;
+        }
+      }
+    }
+  }
 
   var list = [];
   if (filterRoute) {
@@ -459,21 +615,23 @@ function classifyEmptyStop(stopRoutes, filterRoute, nowMs) {
     var code = String(list[i] || '').trim().toUpperCase();
     if (!code) continue;
     var base = code.replace(/(CT|TC)$/, '');
-    var info = HANOI_ROUTES[code] || HANOI_ROUTES[base] || [300, 1260, 1];
+    var info = table[code] || table[base] || [300, 1260, 1];
     var openMin = info[0];
     var closeMin = info[1];
-    var hasGps = info[2] === 1;
-    var isCt = (code.length > 2 && code.slice(-2) === 'CT');
+    var hasGps = (info[2] === 1) || !!vbByRoute[code];
+    var isCt = (c === 'hn' && code.length > 2 && code.slice(-2) === 'CT');
 
     if (openMin < earliestOpen) earliestOpen = openMin;
     if (!isCt && openMin < earliestNonCtOpen) earliestNonCtOpen = openMin;
 
-    var isOpen = (nowMin >= openMin && nowMin < closeMin) && (!isCt || isWeekendZone);
+    // Handle past-midnight closing times (e.g. NIA 05:00-01:40 => [300, 1540], TIA 04:30-00:35 => [270, 1475])
+    var effNow = (closeMin > 1440 && nowMin < closeMin - 1440) ? (nowMin + 1440) : nowMin;
+    var isOpen = (effNow >= openMin && effNow < closeMin) && (!isCt || isWeekendZone);
     if (isOpen) {
       openCount++;
       if (hasGps) {
         openGpsCount++;
-        if (nowMin >= closeMin - 20) closingSoonGpsCount++;
+        if (effNow >= closeMin - 20) closingSoonGpsCount++;
       }
     }
   }
@@ -484,10 +642,10 @@ function classifyEmptyStop(stopRoutes, filterRoute, nowMs) {
   if (openCount === 0) {
     return { reason: 0, nextMin: -3, resumeStr: resumeStr };
   }
-  if (openGpsCount === 0) {
+  if (openGpsCount === 0 && !hasScheduledWait) {
     return { reason: 1, nextMin: -2, resumeStr: '' };
   }
-  if (closingSoonGpsCount === openGpsCount && openCount === openGpsCount) {
+  if (!hasScheduledWait && closingSoonGpsCount === openGpsCount && openCount === openGpsCount) {
     return { reason: 0, nextMin: -3, resumeStr: resumeStr };
   }
   return { reason: 2, nextMin: -4, resumeStr: '' };
@@ -509,19 +667,105 @@ function formatStopRoutes(routes) {
   return out;
 }
 
-function fetchStopEtasLive(stationId, cb, bypassCache) {
+function normalizeEbmsDirect(rawPreds) {
+  var list = [];
+  if (!Array.isArray(rawPreds)) return list;
+  for (var i = 0; i < rawPreds.length; i++) {
+    var g = rawPreds[i];
+    if (!g) continue;
+    var routeNo = String(g.rNo || '').trim();
+    if (!routeNo) continue;
+    var varId = Number(g.v);
+    var dir = (varId === 2) ? 2 : 1;
+    var rName = String(g.rN || '');
+    var parts = rName.split(/\s+-\s+/);
+    var inDest = parts.length >= 2 ? shortenDestName(parts[0]) : '';
+    var outDest = parts.length >= 2 ? shortenDestName(parts[parts.length - 1]) : '';
+    var predDest = shortenDestName(g.vN || '');
+    var dest = predDest || (dir === 2 ? inDest : outDest);
+    var arrs = Array.isArray(g.arrs) ? g.arrs : [];
+    for (var j = 0; j < arrs.length; j++) {
+      var a = arrs[j];
+      if (!a) continue;
+      var sec = Math.round(Number(a.t));
+      if (isNaN(sec) || sec < 0) continue;
+      list.push({
+        route: routeNo,
+        dest: dest,
+        sec: sec,
+        dir: dir,
+        outDest: outDest || (dir === 1 ? dest : ''),
+        inDest: inDest || (dir === 2 ? dest : '')
+      });
+    }
+  }
+  list.sort(function (a, b) { return a.sec - b.sec; });
+  return list;
+}
+
+function parseEtaPayload(data) {
+  if (!data) return null;
+  if (Array.isArray(data.etas)) {
+    var rich = [];
+    for (var i = 0; i < data.etas.length; i++) {
+      var e = data.etas[i];
+      if (!e) continue;
+      var sec = parseInt(e.sec, 10);
+      if (isNaN(sec) || sec < 0) continue;
+      rich.push({
+        route: String(e.route || '').trim(),
+        dest: shortenDestName(e.dest || ''),
+        sec: sec,
+        dir: e.dir || 1,
+        outDest: shortenDestName(e.outDest || ''),
+        inDest: shortenDestName(e.inDest || '')
+      });
+    }
+    rich.sort(function (a, b) { return a.sec - b.sec; });
+    return { etas: rich, vbRoutes: Array.isArray(data.routes) ? data.routes : [] };
+  }
+  if (data.success === true && data.st === false && data.dt === null) {
+    return { etas: [], vbRoutes: Array.isArray(data.routes) ? data.routes : [] };
+  }
+  if (data.st === true && Array.isArray(data.dt)) {
+    var list = [];
+    for (var k = 0; k < data.dt.length; k++) {
+      var row = data.dt[k];
+      var rSec = parseInt(row.TimeRemained, 10);
+      if (isNaN(rSec) || rSec < 0) continue;
+      var parsed = parseFleetCode(row.FleetCode);
+      var outD = row.outDest ? shortenDestName(row.outDest) : (parsed.dir === 1 ? parsed.dest : '');
+      var inD = row.inDest ? shortenDestName(row.inDest) : (parsed.dir === 2 ? parsed.dest : '');
+      list.push({
+        route: String(row.Fleet || '').trim(),
+        dest: parsed.dest,
+        sec: rSec,
+        dir: parsed.dir,
+        outDest: outD,
+        inDest: inD
+      });
+    }
+    list.sort(function (a, b) { return a.sec - b.sec; });
+    return { etas: list, vbRoutes: Array.isArray(data.routes) ? data.routes : [] };
+  }
+  return null;
+}
+
+function fetchStopEtasLive(city, stationId, isInternal, cb, bypassCache) {
+  var c = (city === 'hcm') ? 'hcm' : 'hn';
   if (cfg.demoMode || !cfg.proxyUrl) {
-    var demo = DEMO_ETAS[stationId] || DEMO_ETAS[157];
-    cb(null, demo);
+    var demoMap = (c === 'hcm') ? DEMO_ETAS_HCM : DEMO_ETAS_HN;
+    var demoFallback = (c === 'hcm') ? DEMO_ETAS_HCM[26] : DEMO_ETAS_HN[157];
+    cb(null, demoMap[stationId] || demoFallback, []);
     return;
   }
-  var key = String(stationId);
+  var key = c + ':' + String(stationId);
   var cached = !bypassCache ? etaCache[key] : null;
   if (cached && (Date.now() - cached.ts) < ETA_CACHE_TTL_MS) {
     var ageSec = Math.floor((Date.now() - cached.ts) / 1000);
     var adjusted = [];
-    for (var c = 0; c < cached.etas.length; c++) {
-      var item = cached.etas[c];
+    for (var idx = 0; idx < cached.etas.length; idx++) {
+      var item = cached.etas[idx];
       adjusted.push({
         route: item.route,
         dest: item.dest,
@@ -531,45 +775,48 @@ function fetchStopEtasLive(stationId, cb, bypassCache) {
         inDest: item.inDest
       });
     }
-    cb(null, adjusted);
+    cb(null, adjusted, cached.vbRoutes || []);
     return;
   }
-  httpGetJson(cfg.proxyUrl + '/eta?stationId=' + encodeURIComponent(stationId), function (err, data) {
-    if (!err && data && data.success === true && data.st === false && data.dt === null) {
-      cb(null, []);
+  var url = cfg.proxyUrl + '/eta?city=' + encodeURIComponent(c) +
+            '&stationId=' + encodeURIComponent(stationId) +
+            (isInternal ? '&internal=1' : '');
+  httpGetJson(url, function (err, data) {
+    if (!err) {
+      var parsed = parseEtaPayload(data);
+      if (parsed) {
+        if (parsed.etas.length > 0) {
+          etaCache[key] = { ts: Date.now(), etas: parsed.etas, vbRoutes: parsed.vbRoutes };
+        }
+        cb(null, parsed.etas, parsed.vbRoutes);
+        return;
+      }
+      cb(new Error('Bad ETA payload'));
       return;
     }
-    if (err || !data || data.st !== true || !Array.isArray(data.dt)) {
-      cb(err || new Error('Bad ETA payload'));
+    // HCMC phone-side fallback if datacenter IP hit EBMS Cloudflare WAF
+    if (c === 'hcm' && err.body && err.body.code === 'CF_WAF_403' && err.body.directUrl) {
+      httpGetJson(err.body.directUrl, function (dErr, rawPreds) {
+        if (dErr || !Array.isArray(rawPreds)) {
+          cb(dErr || err);
+          return;
+        }
+        var list = normalizeEbmsDirect(rawPreds);
+        if (list.length > 0) {
+          etaCache[key] = { ts: Date.now(), etas: list, vbRoutes: [] };
+        }
+        cb(null, list, []);
+      }, 10000);
       return;
     }
-    var list = [];
-    for (var i = 0; i < data.dt.length; i++) {
-      var row = data.dt[i];
-      var sec = parseInt(row.TimeRemained, 10);
-      if (isNaN(sec) || sec < 0) continue;
-      var parsed = parseFleetCode(row.FleetCode);
-      list.push({
-        route: String(row.Fleet || '').trim(),
-        dest: parsed.dest,
-        sec: sec,
-        dir: parsed.dir,
-        outDest: parsed.dir === 1 ? parsed.dest : '',
-        inDest:  parsed.dir === 2 ? parsed.dest : ''
-      });
-    }
-    list.sort(function (a, b) { return a.sec - b.sec; });
-    if (list.length > 0) {
-      etaCache[key] = { ts: Date.now(), etas: list };
-    }
-    cb(null, list);
+    cb(err);
   }, 10000);
 }
 
 function sendStopsToWatch(stops, gpsLoc, gpsAcc) {
   var count = Math.min(stops.length, 10);
   if (count === 0) {
-    enqueueMessage({ Status: 3 }); // Not available (outside Hanoi)
+    enqueueMessage({ Status: 3 }); // Not available (outside covered cities)
     return;
   }
   for (var i = 0; i < count; i++) {
@@ -604,11 +851,11 @@ function sendStopPreviewPatch(idx, stop) {
   });
 }
 
-function sendEtasToWatch(stopId, stopName, stopDir, etas, stopRoutes, filterRoute) {
+function sendEtasToWatch(city, stopId, stopName, stopDir, etas, stopRoutes, filterRoute, vbRoutes) {
   var count = Math.min(etas.length, 10);
   var pollSec = (count > 0 && etas[0].sec <= 180) ? 15 : 30;
   if (count === 0) {
-    var cls = classifyEmptyStop(stopRoutes, filterRoute);
+    var cls = classifyEmptyStop(city, stopRoutes, filterRoute, vbRoutes);
     enqueueMessage({
       Status: 0,
       EtaStopId: stopId,
@@ -642,11 +889,49 @@ function sendEtasToWatch(stopId, stopName, stopDir, etas, stopRoutes, filterRout
 }
 
 var lastNearbyStops = [];
+var lastNearbyCity = 'hn';
+
+function syncWatchCity(city) {
+  var codeInt = cityToInt(city);
+  if (codeInt !== lastSentWatchCity) {
+    lastSentWatchCity = codeInt;
+    enqueueMessage({ ConfigCity: codeInt });
+  }
+}
+
+function resolveCityForGps(lat, lng) {
+  var gpsCity = detectCityFromCoords(lat, lng);
+  if (cfg.cityMode === 'hn') {
+    return (gpsCity === 'hn') ? 'hn' : null;
+  }
+  if (cfg.cityMode === 'hcm') {
+    return (gpsCity === 'hcm') ? 'hcm' : null;
+  }
+  // Auto mode
+  if (gpsCity) {
+    if (cfg.detectedCity !== gpsCity) {
+      cfg.detectedCity = gpsCity;
+      saveConfig();
+    }
+    syncWatchCity(gpsCity);
+    return gpsCity;
+  }
+  return null;
+}
 
 function handleFindStops() {
   var seq = ++nearbySearchSeq;
+  var curCity = activeCityCode();
   if (cfg.demoMode || !cfg.proxyUrl) {
-    sendStopsToWatch(DEMO_STOPS, '64 Giai Phong', 8);
+    syncWatchCity(curCity);
+    lastNearbyCity = curCity;
+    if (curCity === 'hcm') {
+      lastNearbyStops = DEMO_STOPS_HCM.slice(0);
+      sendStopsToWatch(DEMO_STOPS_HCM, 'KTX Trần Hưng Đạo', 8);
+    } else {
+      lastNearbyStops = DEMO_STOPS_HN.slice(0);
+      sendStopsToWatch(DEMO_STOPS_HN, '64 Giai Phong', 8);
+    }
     return;
   }
   navigator.geolocation.getCurrentPosition(
@@ -655,10 +940,12 @@ function handleFindStops() {
       var lat = pos.coords.latitude;
       var lng = pos.coords.longitude;
       var acc = Math.round(pos.coords.accuracy || 10);
-      if (!inHanoi(lat, lng)) {
+      var city = resolveCityForGps(lat, lng);
+      if (!city) {
         enqueueMessage({ Status: 3 }); // Not available
         return;
       }
+      lastNearbyCity = city;
       enqueueMessage({ GpsAcc: acc });
 
       function deliver(rawStops) {
@@ -671,7 +958,8 @@ function handleFindStops() {
             id: st.id,
             name: shortenStopName(st.name),
             dist: d,
-            dir: (i % 2),
+            dir: (typeof st.dir === 'number') ? st.dir : 0,
+            isInternal: Boolean(st.isInternal) || (st.code === 'VB-INT') || (Number(st.id) >= 100000),
             routes: st.routes || [],
             nextRoute: '',
             nextMin: -1
@@ -685,10 +973,8 @@ function handleFindStops() {
         }
         lastNearbyStops = top;
 
-        // Fetch real live next-bus ETAs for ALL nearby stops in 2 parallel waves
-        // (never substitute static alphabetical route[0] as an upcoming bus).
-        // Soft-demote confirmed "No live GPS" stops below live stops before initial
-        // render so the watch opens directly on the closest live stop with zero mid-scroll jumping.
+        // Fetch live next-bus ETAs for ALL nearby stops in 2 parallel waves.
+        // Soft-demote confirmed non-GPS stops below live stops before initial render.
         var nearestLabel = (top[0].dist <= 300) ? top[0].name : '';
         var listSent = false;
         var wave1Stops = top.slice(0, Math.min(5, top.length));
@@ -700,7 +986,7 @@ function handleFindStops() {
           if (s.nextMin === -1) return 1; // Still fetching (Wave 2 / slow)
           if (s.nextMin === -4) return 2; // Open GPS stop, no approaching bus right now
           if (s.nextMin === -3) return 3; // Closed / service ended for now
-          return 4;                       // Open non-GPS stop (VinBus / private fleet) -> bottom
+          return 4;                       // Open non-GPS stop -> bottom
         }
 
         function flushInitialList() {
@@ -719,7 +1005,7 @@ function handleFindStops() {
 
         var sendInitialTimer = setTimeout(flushInitialList, 1500);
 
-        function applyPreview(stopObj, err, etas) {
+        function applyPreview(stopObj, err, etas, vbRoutes) {
           if (seq !== nearbySearchSeq) return;
           if (!err && Array.isArray(etas)) {
             if (etas.length > 0) {
@@ -727,7 +1013,7 @@ function handleFindStops() {
               stopObj.nextMin = (etas[0].sec <= 30) ? 0 : Math.max(1, Math.round(etas[0].sec / 60));
               stopObj.dir = (etas[0].dir === 2) ? 1 : 0;
             } else {
-              var cls = classifyEmptyStop(stopObj.routes, '');
+              var cls = classifyEmptyStop(city, stopObj.routes, '', vbRoutes);
               stopObj.nextMin = cls.nextMin; // -3=closed, -2=no GPS, -4=no bus now
               stopObj.nextRoute = (cls.nextMin === -3) ? cls.resumeStr : '';
             }
@@ -743,8 +1029,8 @@ function handleFindStops() {
         function startWave2() {
           for (var j = 0; j < wave2Stops.length; j++) {
             (function (stopObj) {
-              fetchStopEtasLive(stopObj.id, function (e, etas) {
-                applyPreview(stopObj, e, etas);
+              fetchStopEtasLive(city, stopObj.id, stopObj.isInternal, function (e, etas, vbRoutes) {
+                applyPreview(stopObj, e, etas, vbRoutes);
               });
             })(wave2Stops[j]);
           }
@@ -752,8 +1038,8 @@ function handleFindStops() {
 
         for (var k = 0; k < wave1Stops.length; k++) {
           (function (stopObj) {
-            fetchStopEtasLive(stopObj.id, function (e, etas) {
-              applyPreview(stopObj, e, etas);
+            fetchStopEtasLive(city, stopObj.id, stopObj.isInternal, function (e, etas, vbRoutes) {
+              applyPreview(stopObj, e, etas, vbRoutes);
               wave1Done++;
               if (wave1Done === wave1Stops.length && seq === nearbySearchSeq) {
                 flushInitialList();
@@ -764,12 +1050,12 @@ function handleFindStops() {
         }
       }
 
-      fetchNearbyStops(lat, lng, '', function (err, stops) {
+      fetchNearbyStops(city, lat, lng, '', function (err, stops) {
         if (!err && stops && stops.length > 0) {
           deliver(stops);
           return;
         }
-        fetchAllStops(function (err2, catalog) {
+        fetchAllStops(city, function (err2, catalog) {
           if (err2 || !catalog) {
             enqueueMessage({ Status: 1 }); // Offline
             return;
@@ -784,6 +1070,8 @@ function handleFindStops() {
                 lat: catalog[i].lat,
                 lng: catalog[i].lng,
                 dist: d,
+                dir: catalog[i].dir || 0,
+                isInternal: Boolean(catalog[i].isInternal),
                 routes: catalog[i].routes || []
               });
             }
@@ -801,19 +1089,23 @@ function handleFindStops() {
 
 // GPS-dynamic resolution for Saved Routes: find closest stop serving `route`
 function handleFindSavedRoute(route, dirMask) {
+  var curCity = activeCityCode();
+  var routeNorm = String(route || '').trim().toUpperCase();
   if (cfg.demoMode || !cfg.proxyUrl) {
-    var best = DEMO_STOPS[0];
-    for (var i = 0; i < DEMO_STOPS.length; i++) {
-      if (DEMO_STOPS[i].routes.indexOf(route) !== -1) {
-        best = DEMO_STOPS[i];
+    var dStops = (curCity === 'hcm') ? DEMO_STOPS_HCM : DEMO_STOPS_HN;
+    var dEtasMap = (curCity === 'hcm') ? DEMO_ETAS_HCM : DEMO_ETAS_HN;
+    var best = dStops[0];
+    for (var i = 0; i < dStops.length; i++) {
+      if (dStops[i].routes.indexOf(route) !== -1) {
+        best = dStops[i];
         break;
       }
     }
-    var etas = (DEMO_ETAS[best.id] || DEMO_ETAS[157]).filter(function (e) {
-      if (e.route !== route) return true;
+    var dEtas = (dEtasMap[best.id] || dEtasMap[dStops[0].id] || []).filter(function (e) {
+      if (String(e.route).toUpperCase() !== routeNorm) return true;
       return (e.dir & dirMask) !== 0;
     });
-    sendEtasToWatch(best.id, best.name, best.dir, etas, best.routes, route);
+    sendEtasToWatch(curCity, best.id, best.name, best.dir, dEtas, best.routes, route, []);
     return;
   }
 
@@ -821,7 +1113,8 @@ function handleFindSavedRoute(route, dirMask) {
     function (pos) {
       var lat = pos.coords.latitude;
       var lng = pos.coords.longitude;
-      if (!inHanoi(lat, lng)) {
+      var city = resolveCityForGps(lat, lng);
+      if (!city) {
         enqueueMessage({ Status: 3 });
         return;
       }
@@ -830,12 +1123,22 @@ function handleFindSavedRoute(route, dirMask) {
         var candidates = [];
         for (var i = 0; i < list.length; i++) {
           var st = list[i];
-          if (!st.routes || st.routes.indexOf(route) !== -1) {
+          var hasRoute = !st.routes || st.routes.indexOf(route) !== -1;
+          if (!hasRoute && st.routes) {
+            for (var r = 0; r < st.routes.length; r++) {
+              if (String(st.routes[r]).toUpperCase() === routeNorm) {
+                hasRoute = true;
+                break;
+              }
+            }
+          }
+          if (hasRoute) {
             candidates.push({
               id: st.id,
               name: shortenStopName(st.name),
               dist: typeof st.dist === 'number' ? Math.round(st.dist) : haversineMeters(lat, lng, st.lat, st.lng),
-              dir: 0,
+              dir: (typeof st.dir === 'number') ? st.dir : 0,
+              isInternal: Boolean(st.isInternal) || (st.code === 'VB-INT') || (Number(st.id) >= 100000),
               routes: st.routes || [route]
             });
           }
@@ -846,26 +1149,27 @@ function handleFindSavedRoute(route, dirMask) {
           return;
         }
         var chosen = candidates[0];
+        lastNearbyCity = city;
         lastNearbyStops = [chosen];
-        fetchStopEtasLive(chosen.id, function (etaErr, etas) {
+        fetchStopEtasLive(city, chosen.id, chosen.isInternal, function (etaErr, etas, vbRoutes) {
           if (etaErr) {
             enqueueMessage({ Status: 1 });
             return;
           }
           var filtered = etas.filter(function (e) {
-            if (e.route !== route) return true;
+            if (String(e.route).toUpperCase() !== routeNorm) return true;
             return (e.dir & dirMask) !== 0;
           });
-          sendEtasToWatch(chosen.id, chosen.name, chosen.dir, filtered, chosen.routes, route);
+          sendEtasToWatch(city, chosen.id, chosen.name, chosen.dir, filtered, chosen.routes, route, vbRoutes);
         }, true);
       }
 
-      fetchNearbyStops(lat, lng, route, function (err, stops) {
+      fetchNearbyStops(city, lat, lng, route, function (err, stops) {
         if (!err && stops && stops.length > 0) {
           pickAndSend(stops);
           return;
         }
-        fetchAllStops(function (err2, catalog) {
+        fetchAllStops(city, function (err2, catalog) {
           if (err2 || !catalog) {
             enqueueMessage({ Status: 1 });
             return;
@@ -882,43 +1186,49 @@ function handleFindSavedRoute(route, dirMask) {
 }
 
 function handleFetchStopEta(stopId, force) {
+  var city = lastNearbyCity || activeCityCode();
   var stopName = '';
   var stopDir = 0;
   var stopRoutes = [];
+  var isInternal = Number(stopId) >= 100000;
   for (var n = 0; n < lastNearbyStops.length; n++) {
     if (lastNearbyStops[n].id === stopId) {
       stopName = lastNearbyStops[n].name;
       stopDir = lastNearbyStops[n].dir || 0;
       stopRoutes = lastNearbyStops[n].routes || [];
+      isInternal = Boolean(lastNearbyStops[n].isInternal) || isInternal;
       break;
     }
   }
-  if (!stopName && lastCatalog) {
-    for (var k = 0; k < lastCatalog.length; k++) {
-      if (lastCatalog[k].id === stopId) {
-        stopName = shortenStopName(lastCatalog[k].name);
-        stopDir = k % 2;
-        stopRoutes = lastCatalog[k].routes || [];
+  var cat = lastCatalog[city];
+  if (!stopName && cat) {
+    for (var k = 0; k < cat.length; k++) {
+      if (cat[k].id === stopId) {
+        stopName = shortenStopName(cat[k].name);
+        stopDir = cat[k].dir || 0;
+        stopRoutes = cat[k].routes || [];
+        isInternal = Boolean(cat[k].isInternal) || isInternal;
         break;
       }
     }
   }
   if (!stopName) {
-    for (var i = 0; i < DEMO_STOPS.length; i++) {
-      if (DEMO_STOPS[i].id === stopId) {
-        stopName = DEMO_STOPS[i].name;
-        stopDir = DEMO_STOPS[i].dir;
-        stopRoutes = DEMO_STOPS[i].routes || [];
+    var dStops = (city === 'hcm') ? DEMO_STOPS_HCM : DEMO_STOPS_HN;
+    for (var i = 0; i < dStops.length; i++) {
+      if (dStops[i].id === stopId) {
+        stopName = dStops[i].name;
+        stopDir = dStops[i].dir;
+        stopRoutes = dStops[i].routes || [];
         break;
       }
     }
   }
-  fetchStopEtasLive(stopId, function (err, etas) {
+  fetchStopEtasLive(city, stopId, isInternal, function (err, etas, vbRoutes) {
     if (err) {
       enqueueMessage({ Status: 1 }); // Offline
       return;
     }
-    sendEtasToWatch(stopId, stopName, stopDir, etas, stopRoutes);
+    sendEtasToWatch(city, stopId, stopName, stopDir, etas, stopRoutes, '', vbRoutes);
   }, !!force);
 }
 
@@ -932,6 +1242,7 @@ function toTimelineStop(stopName) {
 // Local Timeline Pin reminder (Pebble App 2.0+, zero cloud server, uses publishedMedia BUS_PIN icon)
 function handleScheduleTimelinePin(route, stopName, dest, etaSec) {
   if (typeof Pebble.insertTimelinePin !== 'function') return;
+  var city = lastNearbyCity || activeCityCode();
   var arrivalMs = Date.now() + etaSec * 1000;
   var reminderTime = new Date(Math.max(Date.now() + 15000, arrivalMs - cfg.alertMin * 60 * 1000));
   var tlStop = toTimelineStop(stopName);
@@ -939,7 +1250,7 @@ function handleScheduleTimelinePin(route, stopName, dest, etaSec) {
   var subtitle = tlDest ? ('to ' + tlDest) : tlStop;
   var body = tlDest ? ('At ' + tlStop) : ('Bus ' + route + ' at ' + tlStop);
   var pin = {
-    id: 'hanoibus-' + route,
+    id: 'timbuyt-' + city + '-' + route,
     time: new Date(arrivalMs).toISOString(),
     layout: {
       type: 'genericPin',
@@ -973,8 +1284,9 @@ function handleScheduleTimelinePin(route, stopName, dest, etaSec) {
 
 function handleDeleteTimelinePin(route) {
   if (!route || typeof Pebble.deleteTimelinePin !== 'function') return;
+  var city = lastNearbyCity || activeCityCode();
   try {
-    Pebble.deleteTimelinePin('hanoibus-' + route, function () {
+    Pebble.deleteTimelinePin('timbuyt-' + city + '-' + route, function () {
       console.log('Deleted local Timeline pin for bus ' + route);
     }, function () {});
   } catch (e) {}
@@ -982,7 +1294,9 @@ function handleDeleteTimelinePin(route) {
 
 Pebble.addEventListener('ready', function () {
   loadConfig();
-  enqueueMessage({ JSReady: 1, ConfigAlertMin: cfg.alertMin });
+  var cityInt = cityToInt(activeCityCode());
+  lastSentWatchCity = cityInt;
+  enqueueMessage({ JSReady: 1, ConfigAlertMin: cfg.alertMin, ConfigCity: cityInt });
 });
 
 Pebble.addEventListener('appmessage', function (e) {
@@ -991,11 +1305,13 @@ Pebble.addEventListener('appmessage', function (e) {
   if (cmd === 1) {
     handleFindStops();
   } else if (cmd === 2 || cmd === 4) {
-    handleFetchStopEta(p.StopId || 157, cmd === 4);
+    var fallbackId = activeCityCode() === 'hcm' ? 26 : 157;
+    handleFetchStopEta(p.StopId || fallbackId, cmd === 4);
   } else if (cmd === 3) {
     handleFindSavedRoute(p.QueryRoute || '32', p.QueryDirMask || 3);
   } else if (cmd === 5) {
-    handleScheduleTimelinePin(p.PinRoute || '32', p.PinStopName || 'Hanoi', p.PinDest || '', p.PinEtaSec || 300);
+    var fallbackStop = (activeCityCode() === 'hcm') ? 'HCMC' : 'Hanoi';
+    handleScheduleTimelinePin(p.PinRoute || '32', p.PinStopName || fallbackStop, p.PinDest || '', p.PinEtaSec || 300);
   } else if (cmd === 6) {
     handleDeleteTimelinePin(p.PinRoute || '');
   }
@@ -1005,26 +1321,35 @@ Pebble.addEventListener('appmessage', function (e) {
 Pebble.addEventListener('showConfiguration', function () {
   var state = encodeURIComponent(JSON.stringify(cfg));
   var html = '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">' +
-    '<title>HanoiBus Settings</title>' +
+    '<title>TimBuyt Settings</title>' +
     '<style>body{font-family:-apple-system,sans-serif;margin:0;padding:20px;background:#f5f5f5;color:#111}' +
     '.card{background:#fff;border:1px solid #ddd;padding:16px;margin-bottom:14px}' +
     'h1{margin:0 0 6px;font-size:20px}label{display:block;font-weight:600;font-size:13px;margin:12px 0 4px}' +
-    'input[type=url],input[type=number]{width:100%;box-sizing:border-box;padding:10px;border:1px solid #bbb;font-size:14px}' +
+    'select,input[type=url],input[type=number]{width:100%;box-sizing:border-box;padding:10px;border:1px solid #bbb;font-size:14px;background:#fff}' +
     'button{width:100%;padding:12px;background:#0055AA;color:#fff;border:none;font-size:15px;font-weight:700;cursor:pointer}' +
-    '.hint{font-size:12px;color:#555;margin-top:4px}</style></head><body>' +
-    '<div class="card"><h1>HanoiBus</h1><div class="hint">Live Hanoi bus ETAs for Pebble.</div></div>' +
-    '<div class="card"><label>HTTPS TimBus Proxy URL</label>' +
-    '<input id="proxy" type="url" placeholder="' + DEFAULT_PROXY_URL + '">' +
-    '<div class="hint">Pre-configured to HanoiBus Cloudflare Worker. Leave blank to reset to default.</div>' +
+    '.hint{font-size:12px;color:#555;margin-top:4px}' +
+    'details{margin-top:14px;border-top:1px solid #eee;padding-top:10px}' +
+    'summary{font-size:13px;font-weight:600;color:#444;cursor:pointer}</style></head><body>' +
+    '<div class="card"><h1>TimBuyt</h1><div class="hint">Live Hanoi & Ho Chi Minh City bus ETAs for Pebble.</div></div>' +
+    '<div class="card">' +
+    '<label>City</label>' +
+    '<select id="cityMode"><option value="auto">Auto (detect by GPS)</option><option value="hn">Hanoi</option><option value="hcm">Ho Chi Minh City</option></select>' +
+    '<div class="hint">Saved routes are kept separate per city.</div>' +
     '<label>Arrival alert lead time (minutes)</label>' +
     '<input id="alertMin" type="number" min="1" max="10" value="2">' +
-    '<label><input id="demo" type="checkbox"> Use built-in Hanoi demo data (offline / outside Hanoi)</label></div>' +
+    '<details><summary>Advanced</summary>' +
+    '<label>HTTPS Proxy URL</label>' +
+    '<input id="proxy" type="url" placeholder="' + DEFAULT_PROXY_URL + '">' +
+    '<div class="hint">Pre-configured to the unified TimBuyt Cloudflare Worker (Hanoi & HCMC). Leave blank to reset to default.</div>' +
+    '<label><input id="demo" type="checkbox"> Use built-in demo data (offline / emulator)</label>' +
+    '</details></div>' +
     '<button id="save">Save Settings</button>' +
     '<script>var c=JSON.parse(decodeURIComponent("' + state + '"));' +
-    'document.getElementById("proxy").value=c.proxyUrl||"";' +
+    'document.getElementById("cityMode").value=c.cityMode||"auto";' +
     'document.getElementById("alertMin").value=c.alertMin||2;' +
+    'document.getElementById("proxy").value=c.proxyUrl||"";' +
     'document.getElementById("demo").checked=c.demoMode===true;' +
-    'document.getElementById("save").onclick=function(){var out={proxyUrl:document.getElementById("proxy").value.trim(),alertMin:parseInt(document.getElementById("alertMin").value,10)||2,demoMode:document.getElementById("demo").checked};' +
+    'document.getElementById("save").onclick=function(){var out={cityMode:document.getElementById("cityMode").value,alertMin:parseInt(document.getElementById("alertMin").value,10)||2,proxyUrl:document.getElementById("proxy").value.trim(),demoMode:document.getElementById("demo").checked};' +
     'document.location="pebblejs://close#"+encodeURIComponent(JSON.stringify(out));};</script></body></html>';
   Pebble.openURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
 });
@@ -1033,6 +1358,9 @@ Pebble.addEventListener('webviewclosed', function (e) {
   if (!e || !e.response) return;
   try {
     var next = JSON.parse(decodeURIComponent(e.response));
+    if (next.cityMode === 'auto' || next.cityMode === 'hn' || next.cityMode === 'hcm') {
+      cfg.cityMode = next.cityMode;
+    }
     if (typeof next.proxyUrl === 'string') {
       var trimmed = next.proxyUrl.trim().replace(/\/+$/, '');
       cfg.proxyUrl = trimmed || DEFAULT_PROXY_URL;
@@ -1040,7 +1368,9 @@ Pebble.addEventListener('webviewclosed', function (e) {
     if (typeof next.demoMode === 'boolean') cfg.demoMode = next.demoMode;
     if (typeof next.alertMin === 'number') cfg.alertMin = Math.max(1, Math.min(10, next.alertMin));
     saveConfig();
-    enqueueMessage({ ConfigAlertMin: cfg.alertMin });
+    var cityInt = cityToInt(activeCityCode());
+    lastSentWatchCity = cityInt;
+    enqueueMessage({ ConfigAlertMin: cfg.alertMin, ConfigCity: cityInt });
   } catch (err) {
     console.log('Config parse error: ' + err);
   }

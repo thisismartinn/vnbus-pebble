@@ -1,0 +1,58 @@
+{
+  "schemaVersion": "1.0",
+  "city": "HN",
+  "source": "timbus.vn + vbservice-api.vinbus.vn",
+  "generatedAt": "2026-12-18T16:54:13Z",
+  "stopsTupleSchema": [
+    "id",
+    "name",
+    "lat",
+    "lng",
+    "routes",
+    "code",
+    "dirMask",
+    "addr",
+    "street"
+  ],
+  "counts": {
+    "stops": 4737,
+    "routes": 181,
+    "addedStops": 297,
+    "routeStopLinks": 439
+  },
+  "bounds": {
+    "minLat": 20.53,
+    "maxLat": 21.4,
+    "minLng": 105.28,
+    "maxLng": 106.05
+  },
+  "vinbus": {
+    "apiBase": "https://vbservice-api.vinbus.vn",
+    "region": "hn",
+    "addedRoutes": [
+      "09ACT",
+      "09BCT",
+      "E10",
+      "E11TC",
+      "Metro 2A",
+      "Metro 3",
+      "NIA",
+      "OCP1",
+      "OCP2",
+      "OCT1",
+      "OCT2",
+      "SMC1"
+    ],
+    "addedStops": 297
+  },
+  "sha256": {
+    "hanoi-stops.json": "abfa31c779c82398bee0fd1069f85e8f445bc302f59adf70732dc2df3ad29816",
+    "hanoi-routes.json": "e1b450cb6cb0766b14b41b2da14cdfd7b35ff177e23139de4259acff84dd374c",
+    "hanoi-route-stops.json": "906913b26cd0595a56d66d23c6dddf2eea6726347cb445eb05147763c738e887"
+  },
+  "bytes": {
+    "hanoi-stops.json": 436474,
+    "hanoi-routes.json": 49183,
+    "hanoi-route-stops.json": 3243
+  }
+}
