@@ -20,7 +20,7 @@
 
 const TIMBUS_BASE = 'http://timbus.vn/Engine/Business';
 const CATALOG_URL = 'https://raw.githubusercontent.com/thisismartinn/vnbus-pebble/build/data/hanoi-stops.json';
-const CACHE_VER = 'v5';
+const CACHE_VER = 'v5.1';
 
 // Required by timbus.vn (without Referer + X-Requested-With it returns st:false, dt:1)
 const TIMBUS_HEADERS = {
@@ -58,10 +58,128 @@ function haversineMeters(lat1, lon1, lat2, lon2) {
   return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
 }
 
+function shortenStopName(name) {
+  if (!name) return '';
+  let s = name.replace(/\s+/g, ' ').trim();
+  s = s
+    .replace(/\s*\([^)]*\)/g, '')
+    .replace(/\s*[-–]\s*cột\s+(trước|sau)\b/gi, '')
+    .replace(/^(?:Flatfom|Platform)\s+dành\s+riêng\s+cho\s+xe\s+buýt\s+(?:trước\s+)?(?:nhà\s+)?/i, '')
+    .replace(/^Khoảng\s+xén\s+hè\s+/i, '')
+    .replace(/^Hè\s+(?:trước|qua|cạnh)\s+/i, '')
+    .replace(/^Điểm\s+đón\s+trả\s+khách\s+/i, '')
+    .replace(/^Nhà\s+chờ\s+xe\s+buýt\s+/i, '')
+    .replace(/^Số\s+nhà\s+/i, '')
+    .replace(/^(?:Trước|Qua|Cách|Sau|Gần)\s+\d+\s*m\s+/i, '')
+    .replace(/^Cách\s+/i, '')
+    .replace(/^(?:Qua|Trước|Sau|Gần|Cạnh)\s+(?=Đối\s+diện\b)/i, '')
+    .replace(/^Đối\s+diện\s+(?:qua|trước|sau|gần|cạnh)\s+/i, 'Đối diện ')
+    .replace(/\s+\d+\s*m(?=\s*,|\s*$)/gi, '')
+    .trim();
+
+  const rules = [
+    [/Trung\s+tâm\s+Thương\s+mại/gi, 'TTTM'],
+    [/Điểm\s+trung\s+chuyển/gi, 'ĐTC'],
+    [/Đài\s+Truyền\s+hình/gi, 'Đài TH'],
+    [/Cửa\s+hàng\s+xăng\s+dầu/gi, 'Cây xăng'],
+    [/Giáo\s+dục\s+thường\s+xuyên/gi, 'GDTX'],
+    [/Tòa\s+án\s+Nhân\s+dân/gi, 'TAND'],
+    [/Ủy\s+ban\s+Nhân\s+dân/gi, 'UBND'],
+    [/Vật\s+liệu\s+xây\s+dựng/gi, 'VLXD'],
+    [/Kinh\s+doanh\s+và\s+Công\s+nghệ/gi, 'KD&CN'],
+    [/Trường\s+Đại\s+học/gi, 'ĐH'],
+    [/Đại\s+học/gi, 'ĐH'],
+    [/Trường\s+Cao\s+đẳng/gi, 'CĐ'],
+    [/Cao\s+đẳng/gi, 'CĐ'],
+    [/Học\s+viện/gi, 'HV'],
+    [/Trường\s+THPT/gi, 'THPT'],
+    [/Trường\s+THCS/gi, 'THCS'],
+    [/Trường\s+Tiểu\s+học/gi, 'TH'],
+    [/Trường\s+Mầm\s+non/gi, 'MN'],
+    [/Bệnh\s+viện/gi, 'BV'],
+    [/Phòng\s+khám\s+đa\s+khoa/gi, 'PKĐK'],
+    [/Công\s+viên/gi, 'CV'],
+    [/Nhà\s+văn\s+hóa/gi, 'NVH'],
+    [/Khu\s+công\s+nghiệp/gi, 'KCN'],
+    [/Khu\s+đô\s+thị/gi, 'KĐT'],
+    [/Khu\s+tập\s+thể/gi, 'KTT'],
+    [/Tập\s+thể/gi, 'TT'],
+    [/Chung\s+cư/gi, 'CC'],
+    [/Sân\s+vận\s+động/gi, 'SVĐ'],
+    [/Trung\s+tâm/gi, 'TT'],
+    [/Bến\s+xe/gi, 'BX'],
+    [/Công\s+ty\s+(?:TNHH|CP|cổ\s+phần)\b/gi, 'Cty'],
+    [/Công\s+ty\b/gi, 'Cty'],
+    [/Ngân\s+hàng/gi, 'NH'],
+    [/Siêu\s+thị/gi, 'ST'],
+    [/Khách\s+sạn/gi, 'KS'],
+    [/Bưu\s+điện/gi, 'BĐ'],
+    [/Quốc\s+lộ/gi, 'QL'],
+    [/Tỉnh\s+lộ/gi, 'TL'],
+    [/Đại\s+lộ/gi, 'ĐL'],
+    [/Thị\s+trấn/gi, 'TT.'],
+    [/Đối\s+diện/gi, 'ĐD'],
+    [/Cửa\s+hàng/gi, 'CH'],
+    [/Của\s+hàng/gi, 'CH']
+  ];
+  for (const [re, rep] of rules) s = s.replace(re, rep);
+  s = s.replace(/\s+/g, ' ').trim();
+
+  if (s.length >= 16) {
+    s = s
+      .replace(/^(?:Cạnh|Gần|Trước|Sau|Qua)\s+/i, '')
+      .replace(/\bSố\s+nhà\s+/gi, '')
+      .replace(/\bTòa\s+nhà\s+/gi, '')
+      .replace(/\s+\d+\s*m\b/gi, '')
+      .trim();
+  }
+
+  if (s.length > 22 && s.indexOf(' - ') !== -1 && !/^(?:ĐD\s+)?Ngã\s+[34tưba]/i.test(s)) {
+    const parts = s.split(' - ').map((p) => p.trim()).filter(Boolean);
+    if (parts.length >= 2) {
+      const head = parts[0];
+      const tail = parts[parts.length - 1];
+      s = /^\d/.test(tail) ? tail : (head.length <= 24 ? head : (tail.length < head.length ? tail : head));
+    }
+  }
+
+  if (s.length > 22 && s.indexOf(',') !== -1) {
+    const parts = s.split(',').map((p) => p.trim()).filter(Boolean);
+    if (parts.length >= 2) {
+      const numbered = parts.find((p) => /^\d+[A-Z]?\s+\S/i.test(p) && p.length <= 24);
+      if (numbered) {
+        s = (/^ĐD\s/i.test(parts[0]) && !/^ĐD\s/i.test(numbered)) ? ('ĐD ' + numbered) : numbered;
+      } else if (parts[0].length >= 6) {
+        s = parts[0];
+      }
+    }
+  }
+
+  if (s.length > 22) {
+    s = s
+      .replace(/Việt\s+Nam/gi, 'VN')
+      .replace(/Hà\s+Nội/gi, 'HN')
+      .replace(/Hồ\s+Chí\s+Minh/gi, 'HCM')
+      .replace(/\bQuốc\s+gia\b/gi, 'QG')
+      .replace(/\bThể\s+dục\s+thể\s+thao\b/gi, 'TDTT')
+      .replace(/\bĐa\s+khoa\b/gi, 'ĐK')
+      .replace(/\bĐường\s+vào\s+/gi, '')
+      .replace(/\bLối\s+vào\s+/gi, '')
+      .replace(/\bTrước\s+cổng\s+/gi, 'Cổng ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  if (s.length > 0) {
+    s = s.charAt(0).toUpperCase() + s.slice(1);
+  }
+  return s;
+}
+
 function unpackCompactStops(raw) {
   return raw.map(([id, name, lat, lng, fleet]) => ({
     id,
-    name,
+    name: shortenStopName(name),
     lat,
     lng,
     routes: fleet ? fleet.split(',').map((x) => x.trim()).filter(Boolean) : []
