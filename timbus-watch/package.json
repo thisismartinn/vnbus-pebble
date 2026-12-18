@@ -64,7 +64,8 @@
       "PinRoute",
       "PinStopName",
       "PinEtaSec",
-      "ConfigAlertMin"
+      "ConfigAlertMin",
+      "PinDest"
     ],
     "resources": {
       "media": [
@@ -75,42 +76,31 @@
           "menuIcon": true
         },
         {
-          "type": "raw",
-          "name": "BUS_PIN_PDC",
-          "file": "images/bus_pin.pdc"
+          "type": "bitmap",
+          "name": "BUS_PIN_TINY",
+          "file": "images/bus_pin_tiny.png"
         },
         {
-          "type": "font",
-          "name": "FONT_MONTSERRAT_34_BLACK",
-          "file": "fonts/montserrat_black.ttf",
-          "characterRegex": "[0-9A-Z]",
-          "targetPlatforms": [
-            "emery",
-            "gabbro"
-          ]
+          "type": "bitmap",
+          "name": "BUS_PIN_SMALL",
+          "file": "images/bus_pin_small.png"
         },
         {
-          "type": "font",
-          "name": "FONT_MONTSERRAT_24_BLACK",
-          "file": "fonts/montserrat_black.ttf",
-          "characterRegex": "[0-9A-Z]",
-          "targetPlatforms": [
-            "emery",
-            "gabbro"
-          ]
-        },
+          "type": "bitmap",
+          "name": "BUS_PIN_LARGE",
+          "file": "images/bus_pin_large.png"
+        }
+      ],
+      "publishedMedia": [
         {
-          "type": "font",
-          "name": "FONT_MONTSERRAT_28_BLACK",
-          "file": "fonts/montserrat_black.ttf",
-          "characterRegex": "[0-9A-Z]",
-          "targetPlatforms": [
-            "aplite",
-            "basalt",
-            "chalk",
-            "diorite",
-            "flint"
-          ]
+          "name": "BUS_PIN",
+          "id": 1,
+          "glance": "BUS_PIN_TINY",
+          "timeline": {
+            "tiny": "BUS_PIN_TINY",
+            "small": "BUS_PIN_SMALL",
+            "large": "BUS_PIN_LARGE"
+          }
         }
       ]
     }

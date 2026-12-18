@@ -8,17 +8,19 @@
 // =============================================================================
 
 #ifdef PBL_PLATFORM_APLITE
-#define HB_MAX_SAVED_ROUTES 5
-#define HB_MAX_STOPS        6
-#define HB_MAX_ETAS         6
-#define HB_STOP_NAME_LEN    32
-#define HB_DEST_NAME_LEN    28
+#define HB_MAX_SAVED_ROUTES 2
+#define HB_MAX_STOPS        4
+#define HB_MAX_ETAS         4
+#define HB_STOP_NAME_LEN    24
+#define HB_DEST_NAME_LEN    18
+#define HB_TERM_LEN         12
 #else
 #define HB_MAX_SAVED_ROUTES 8
 #define HB_MAX_STOPS        12
 #define HB_MAX_ETAS         10
 #define HB_STOP_NAME_LEN    48
 #define HB_DEST_NAME_LEN    36
+#define HB_TERM_LEN         24
 #endif
 
 // Direction bitmask for saved routes (Tuyen di = Outbound, Tuyen ve = Inbound)
@@ -39,7 +41,8 @@ enum {
   HB_CMD_FETCH_STOP_ETA = 2,
   HB_CMD_FIND_ROUTE     = 3,
   HB_CMD_FORCE_REFRESH  = 4,
-  HB_CMD_TIMELINE_PIN   = 5
+  HB_CMD_TIMELINE_PIN   = 5,
+  HB_CMD_UNPIN_TIMELINE = 6
 };
 
 // Status codes (Phone -> Watch)
@@ -62,9 +65,9 @@ typedef enum {
 typedef struct {
   char route[10];
   uint8_t dir_mask;         // HB_DIR_OUTBOUND | HB_DIR_INBOUND
-  char out_dest[24];        // e.g. "Nhon"
-  char in_dest[24];         // e.g. "Giap Bat"
-  char last_stop[28];       // e.g. "64 Giai Phong"
+  char out_dest[HB_TERM_LEN];   // e.g. "Nhon"
+  char in_dest[HB_TERM_LEN];    // e.g. "Giap Bat"
+  char last_stop[HB_STOP_NAME_LEN > 28 ? 28 : HB_STOP_NAME_LEN]; // e.g. "64 Giai Phong"
 } HbSavedRoute;
 
 typedef struct {
@@ -81,8 +84,8 @@ typedef struct {
   char dest[HB_DEST_NAME_LEN];
   int16_t sec_left;         // counts down locally every second
   uint8_t dir;              // HB_DIR_OUTBOUND or HB_DIR_INBOUND
-  char out_dest[24];
-  char in_dest[24];
+  char out_dest[HB_TERM_LEN];
+  char in_dest[HB_TERM_LEN];
 } HbBusEta;
 
 typedef struct {
@@ -95,8 +98,6 @@ typedef struct {
   GFont f_24_bold;
   GFont f_28;
   GFont f_28_bold;
-  GFont f_badge;
-  GFont f_badge_med;
 
   // Connection & GPS state
   bool js_ready;
@@ -210,7 +211,8 @@ void hb_comm_deinit(void);
 void hb_comm_request_find_stops(void);
 void hb_comm_request_stop_eta(int32_t stop_id, bool force);
 void hb_comm_request_find_route(const char *route, uint8_t dir_mask);
-void hb_comm_request_timeline_pin(const char *route, const char *stop_name, int16_t eta_sec);
+void hb_comm_request_timeline_pin(const char *route, const char *stop_name, const char *dest, int16_t eta_sec);
+void hb_comm_request_timeline_unpin(const char *route);
 
 // windows_start.c
 void hb_saved_window_push(bool animated);

@@ -161,76 +161,142 @@ void hb_draw_search_icon(GContext *ctx, GPoint center, int16_t radius, GColor co
                      GPoint(center.x + offset + handle, center.y + offset + handle));
 }
 
+// PebbleOS graphics_draw_rect() always draws 1px regardless of stroke_width; use 4 filled edges for crisp thick strokes
+static void draw_thick_rect(GContext *ctx, GRect r, int16_t t, GColor color) {
+  graphics_context_set_fill_color(ctx, color);
+  graphics_fill_rect(ctx, GRect(r.origin.x, r.origin.y, r.size.w, t), 0, GCornerNone);
+  graphics_fill_rect(ctx, GRect(r.origin.x, r.origin.y + r.size.h - t, r.size.w, t), 0, GCornerNone);
+  graphics_fill_rect(ctx, GRect(r.origin.x, r.origin.y, t, r.size.h), 0, GCornerNone);
+  graphics_fill_rect(ctx, GRect(r.origin.x + r.size.w - t, r.origin.y, t, r.size.h), 0, GCornerNone);
+}
+
 // Branching-routes icon for start/saved/checking
 void hb_draw_checking_icon(GContext *ctx, GPoint center, GColor color) {
-  graphics_context_set_stroke_color(ctx, color);
   int16_t sw = hb_is_large() ? 3 : 2;
-  int16_t ns = hb_is_large() ? 13 : 9;
+  int16_t ns = hb_is_large() ? 14 : 10;
   int16_t dx = hb_is_large() ? 22 : 16;
   int16_t dy = hb_is_large() ? 16 : 11;
-  graphics_context_set_stroke_width(ctx, sw);
   GRect left = GRect(center.x - dx, center.y - ns / 2, ns, ns);
   GRect top  = GRect(center.x + dx - ns, center.y - dy - ns / 2, ns, ns);
   GRect bot  = GRect(center.x + dx - ns, center.y + dy - ns / 2, ns, ns);
-  graphics_draw_rect(ctx, left);
-  graphics_draw_rect(ctx, top);
-  graphics_draw_rect(ctx, bot);
+  graphics_context_set_stroke_color(ctx, color);
+  graphics_context_set_stroke_width(ctx, sw);
   graphics_draw_line(ctx, GPoint(left.origin.x + ns, center.y), GPoint(top.origin.x, center.y - dy));
   graphics_draw_line(ctx, GPoint(left.origin.x + ns, center.y), GPoint(bot.origin.x, center.y + dy));
+  draw_thick_rect(ctx, left, sw, color);
+  draw_thick_rect(ctx, top, sw, color);
+  draw_thick_rect(ctx, bot, sw, color);
 }
 
-// Flag icon for Pinned result window & Pinned header badge
+// Official PebbleOS Generic_pin two-tier waving flag (from pebble-dev/iconography Pebble_50x50_Generic_pin.svg)
 void hb_draw_flag_icon(GContext *ctx, GPoint center, GColor color, bool mini) {
-  graphics_context_set_stroke_color(ctx, color);
-  graphics_context_set_fill_color(ctx, color);
   if (mini) {
+    graphics_context_set_fill_color(ctx, color);
     if (hb_is_large()) {
-      graphics_context_set_stroke_width(ctx, 2);
-      graphics_draw_line(ctx, GPoint(center.x - 5, center.y - 7), GPoint(center.x - 5, center.y + 7));
-      graphics_fill_rect(ctx, GRect(center.x - 4, center.y - 7, 11, 8), 0, GCornerNone);
+      graphics_fill_rect(ctx, GRect(center.x - 6, center.y - 7, 2, 15), 0, GCornerNone);
+      GPoint pts[5] = {
+        GPoint(center.x - 4, center.y - 7),
+        GPoint(center.x + 8, center.y - 7),
+        GPoint(center.x + 4, center.y - 2),
+        GPoint(center.x + 8, center.y + 3),
+        GPoint(center.x - 4, center.y + 3)
+      };
+      GPathInfo pi = { .num_points = 5, .points = pts };
+      GPath *p = gpath_create(&pi);
+      if (p) { gpath_draw_filled(ctx, p); gpath_destroy(p); }
     } else {
-      graphics_context_set_stroke_width(ctx, 1);
-      graphics_draw_line(ctx, GPoint(center.x - 4, center.y - 5), GPoint(center.x - 4, center.y + 5));
-      graphics_fill_rect(ctx, GRect(center.x - 3, center.y - 5, 8, 6), 0, GCornerNone);
+      graphics_fill_rect(ctx, GRect(center.x - 4, center.y - 5, 2, 11), 0, GCornerNone);
+      GPoint pts[5] = {
+        GPoint(center.x - 2, center.y - 5),
+        GPoint(center.x + 6, center.y - 5),
+        GPoint(center.x + 3, center.y - 1),
+        GPoint(center.x + 6, center.y + 2),
+        GPoint(center.x - 2, center.y + 2)
+      };
+      GPathInfo pi = { .num_points = 5, .points = pts };
+      GPath *p = gpath_create(&pi);
+      if (p) { gpath_draw_filled(ctx, p); gpath_destroy(p); }
     }
     return;
   }
+
+  // Large/small result-window flag scaled from 50x50 canonical Pebble Generic_pin
+  int16_t sz = hb_is_large() ? 58 : 42;
   int16_t sw = hb_is_large() ? 4 : 3;
-  int16_t half_h = hb_is_large() ? 26 : 18;
-  int16_t fw = hb_is_large() ? 34 : 24;
-  int16_t fh = hb_is_large() ? 22 : 15;
+  int16_t ox = center.x - sz / 2;
+  int16_t oy = center.y - sz / 2;
+  #define PX(v) (ox + ((v) * sz) / 50)
+  #define PY(v) (oy + ((v) * sz) / 50)
+
+  // 1. Upper banner (white fill + crisp stroke)
+  GPoint upper[4] = {
+    GPoint(PX(8),  PY(7)),
+    GPoint(PX(30), PY(7)),
+    GPoint(PX(30), PY(25)),
+    GPoint(PX(8),  PY(25))
+  };
+  GPathInfo ui = { .num_points = 4, .points = upper };
+  GPath *pu = gpath_create(&ui);
+  if (pu) {
+    graphics_context_set_fill_color(ctx, GColorWhite);
+    gpath_draw_filled(ctx, pu);
+    graphics_context_set_stroke_color(ctx, color);
+    graphics_context_set_stroke_width(ctx, sw);
+    gpath_draw_outline(ctx, pu);
+    gpath_destroy(pu);
+  }
+
+  // 2. Lower swallowtail pennant overlapping cleanly
+  GPoint lower[5] = {
+    GPoint(PX(22), PY(16)),
+    GPoint(PX(44), PY(16)),
+    GPoint(PX(36), PY(25)),
+    GPoint(PX(44), PY(34)),
+    GPoint(PX(22), PY(34))
+  };
+  GPathInfo li = { .num_points = 5, .points = lower };
+  GPath *pl = gpath_create(&li);
+  if (pl) {
+    graphics_context_set_fill_color(ctx, GColorWhite);
+    gpath_draw_filled(ctx, pl);
+    graphics_context_set_stroke_color(ctx, color);
+    graphics_context_set_stroke_width(ctx, sw);
+    gpath_draw_outline(ctx, pl);
+    gpath_destroy(pl);
+  }
+
+  // 3. Fold shadow diagonal + flagpole
+  graphics_context_set_stroke_color(ctx, color);
+  graphics_context_set_stroke_width(ctx, sw > 2 ? sw - 1 : 2);
+  graphics_draw_line(ctx, GPoint(PX(22), PY(16)), GPoint(PX(30), PY(7)));
   graphics_context_set_stroke_width(ctx, sw);
-  int16_t px = center.x - fw / 2 + 2;
-  graphics_draw_line(ctx, GPoint(px, center.y - half_h), GPoint(px, center.y + half_h));
-  graphics_draw_rect(ctx, GRect(px, center.y - half_h, fw, fh));
-  graphics_draw_line(ctx, GPoint(px + fw, center.y - half_h), GPoint(px + fw - 9, center.y - half_h + fh / 2));
-  graphics_draw_line(ctx, GPoint(px + fw - 9, center.y - half_h + fh / 2), GPoint(px + fw, center.y - half_h + fh));
+  graphics_draw_line(ctx, GPoint(PX(8), PY(4)), GPoint(PX(8), PY(47)));
+
+  #undef PX
+  #undef PY
 }
 
-// Floppy/Save icon for Saved result window & Saved header badge
+// Floppy/Save icon for Saved result window & Saved header badge (uniform thick vector edges)
 void hb_draw_save_icon(GContext *ctx, GPoint center, GColor color, bool mini) {
-  graphics_context_set_stroke_color(ctx, color);
-  graphics_context_set_fill_color(ctx, color);
   if (mini) {
     if (hb_is_large()) {
-      graphics_context_set_stroke_width(ctx, 2);
-      graphics_draw_rect(ctx, GRect(center.x - 6, center.y - 6, 13, 13));
+      draw_thick_rect(ctx, GRect(center.x - 6, center.y - 6, 13, 13), 2, color);
+      graphics_context_set_fill_color(ctx, color);
       graphics_fill_rect(ctx, GRect(center.x - 3, center.y - 6, 7, 5), 0, GCornerNone);
     } else {
-      graphics_context_set_stroke_width(ctx, 1);
-      graphics_draw_rect(ctx, GRect(center.x - 4, center.y - 4, 9, 9));
+      draw_thick_rect(ctx, GRect(center.x - 4, center.y - 4, 9, 9), 1, color);
+      graphics_context_set_fill_color(ctx, color);
       graphics_fill_rect(ctx, GRect(center.x - 2, center.y - 4, 5, 3), 0, GCornerNone);
     }
     return;
   }
-  int16_t s = hb_is_large() ? 52 : 34;
+  int16_t s = hb_is_large() ? 52 : 36;
   int16_t sw = hb_is_large() ? 4 : 3;
   int16_t x = center.x - s / 2;
   int16_t y = center.y - s / 2;
-  graphics_context_set_stroke_width(ctx, sw);
-  graphics_draw_rect(ctx, GRect(x, y, s, s));
-  graphics_draw_rect(ctx, GRect(x + s / 5, y, s - (s * 2) / 5, s / 3));
-  graphics_draw_rect(ctx, GRect(x + s / 5, y + (s * 2) / 3, s - (s * 2) / 5, s / 3));
+  draw_thick_rect(ctx, GRect(x, y, s, s), sw, color);
+  draw_thick_rect(ctx, GRect(x + s / 5, y, s - (s * 2) / 5, s / 3), sw, color);
+  draw_thick_rect(ctx, GRect(x + s / 5, y + (s * 2) / 3, s - (s * 2) / 5, s / 3), sw, color);
 }
 
 // Small route badge: circular for <=3 chars, sharp 90-deg rectangle for 4+ chars (08BCT)
@@ -268,7 +334,7 @@ void hb_draw_route_badge_small(GContext *ctx, int16_t x, int16_t cy, const char 
   }
 }
 
-// Hero route badge: big circle for <=3 chars, sharp rectangle for 4+ chars
+// Hero route badge: crisp System Gothic Bold inside circle (<=3 chars) or sharp rectangle (4+ chars)
 void hb_draw_route_badge_hero(GContext *ctx, GPoint center, int16_t radius,
                               const char *route, GColor bg, GColor fg) {
   size_t len = strlen(route);
@@ -276,19 +342,40 @@ void hb_draw_route_badge_hero(GContext *ctx, GPoint center, int16_t radius,
   graphics_context_set_text_color(ctx, fg);
 
   if (len > 3) {
-    int16_t bw = radius * 2 + 6;
-    int16_t bh = (radius * 14) / 10;
+    int16_t bw = radius * 2 + (hb_is_large() ? 10 : 6);
+    int16_t bh = (radius * 13) / 10;
     graphics_fill_rect(ctx, GRect(center.x - bw / 2, center.y - bh / 2, bw, bh), 0, GCornerNone);
     GFont bf = hb_is_large() ? g_app.f_24_bold : g_app.f_18_bold;
-    int16_t ty = center.y - (hb_is_large() ? 15 : 12);
+    int16_t ty = center.y - (hb_is_large() ? 16 : 12);
     graphics_draw_text(ctx, route, bf,
                        GRect(center.x - bw / 2, ty, bw, 30),
                        GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
   } else {
     graphics_fill_circle(ctx, center, radius);
-    GFont f = (len <= 2) ? g_app.f_badge : g_app.f_badge_med;
-    int16_t th = (len <= 2) ? (hb_is_large() ? 38 : 32) : (hb_is_large() ? 28 : 26);
-    int16_t ty = center.y - th / 2 - (len <= 2 ? 3 : (hb_is_large() ? 2 : 3));
+    GFont f;
+    int16_t ty;
+    int16_t th;
+    if (hb_is_large()) {
+      if (len <= 2) {
+        f = g_app.f_28_bold;
+        th = 34;
+        ty = center.y - 19;
+      } else {
+        f = g_app.f_24_bold;
+        th = 30;
+        ty = center.y - 16;
+      }
+    } else {
+      if (len <= 2) {
+        f = g_app.f_24_bold;
+        th = 30;
+        ty = center.y - 16;
+      } else {
+        f = g_app.f_18_bold;
+        th = 24;
+        ty = center.y - 12;
+      }
+    }
     graphics_draw_text(ctx, route, f,
                        GRect(center.x - radius, ty, radius * 2, th),
                        GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);

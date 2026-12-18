@@ -8,7 +8,7 @@ static uint8_t s_pending_dir_mask = HB_DIR_BOTH;
 static bool s_waiting_checking = false;
 
 static void send_dict(uint8_t cmd, int32_t stop_id, const char *route, uint8_t dir_mask,
-                      const char *stop_name, int16_t eta_sec) {
+                      const char *stop_name, const char *dest, int16_t eta_sec) {
   if (!g_app.bt_connected) {
     g_app.offline_failed = true;
     return;
@@ -36,7 +36,12 @@ static void send_dict(uint8_t cmd, int32_t stop_id, const char *route, uint8_t d
   if (cmd == HB_CMD_TIMELINE_PIN && route && stop_name) {
     dict_write_cstring(iter, MESSAGE_KEY_PinRoute, route);
     dict_write_cstring(iter, MESSAGE_KEY_PinStopName, stop_name);
+    if (dest && dest[0]) {
+      dict_write_cstring(iter, MESSAGE_KEY_PinDest, dest);
+    }
     dict_write_int16(iter, MESSAGE_KEY_PinEtaSec, eta_sec);
+  } else if (cmd == HB_CMD_UNPIN_TIMELINE && route) {
+    dict_write_cstring(iter, MESSAGE_KEY_PinRoute, route);
   }
   app_message_outbox_send();
 }
@@ -48,7 +53,7 @@ void hb_comm_request_find_stops(void) {
     hb_error_window_push(HB_ERR_OFFLINE, false);
     return;
   }
-  send_dict(HB_CMD_FIND_STOPS, 0, NULL, 0, NULL, 0);
+  send_dict(HB_CMD_FIND_STOPS, 0, NULL, 0, NULL, NULL, 0);
 }
 
 void hb_comm_request_stop_eta(int32_t stop_id, bool force) {
@@ -57,7 +62,7 @@ void hb_comm_request_stop_eta(int32_t stop_id, bool force) {
     g_app.offline_failed = true;
     return;
   }
-  send_dict(force ? HB_CMD_FORCE_REFRESH : HB_CMD_FETCH_STOP_ETA, stop_id, NULL, 0, NULL, 0);
+  send_dict(force ? HB_CMD_FORCE_REFRESH : HB_CMD_FETCH_STOP_ETA, stop_id, NULL, 0, NULL, NULL, 0);
 }
 
 void hb_comm_request_find_route(const char *route, uint8_t dir_mask) {
@@ -67,12 +72,17 @@ void hb_comm_request_find_route(const char *route, uint8_t dir_mask) {
     hb_error_window_push(HB_ERR_OFFLINE, false);
     return;
   }
-  send_dict(HB_CMD_FIND_ROUTE, 0, route, dir_mask, NULL, 0);
+  send_dict(HB_CMD_FIND_ROUTE, 0, route, dir_mask, NULL, NULL, 0);
 }
 
-void hb_comm_request_timeline_pin(const char *route, const char *stop_name, int16_t eta_sec) {
+void hb_comm_request_timeline_pin(const char *route, const char *stop_name, const char *dest, int16_t eta_sec) {
   if (!g_app.bt_connected || !g_app.js_ready) return;
-  send_dict(HB_CMD_TIMELINE_PIN, 0, route, 0, stop_name, eta_sec);
+  send_dict(HB_CMD_TIMELINE_PIN, 0, route, 0, stop_name, dest, eta_sec);
+}
+
+void hb_comm_request_timeline_unpin(const char *route) {
+  if (!g_app.bt_connected || !g_app.js_ready || !route || !route[0]) return;
+  send_dict(HB_CMD_UNPIN_TIMELINE, 0, route, 0, NULL, NULL, 0);
 }
 
 static void handle_status(int status) {
@@ -112,7 +122,7 @@ static void inbox_received_cb(DictionaryIterator *iter, void *ctx) {
     if (s_pending_cmd != 0) {
       uint8_t cmd = s_pending_cmd;
       s_pending_cmd = 0;
-      send_dict(cmd, s_pending_stop_id, s_pending_route, s_pending_dir_mask, NULL, 0);
+      send_dict(cmd, s_pending_stop_id, s_pending_route, s_pending_dir_mask, NULL, NULL, 0);
     }
   }
 

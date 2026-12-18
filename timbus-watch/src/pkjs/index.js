@@ -112,6 +112,43 @@ function inHanoi(lat, lng) {
          lng >= HANOI_BOUNDS.minLng && lng <= HANOI_BOUNDS.maxLng;
 }
 
+function shortenDestName(dest) {
+  if (!dest) return '';
+  var s = dest.replace(/\s+/g, ' ').trim();
+  s = s
+    .replace(/\s*\([^)]*\)/g, '')
+    .replace(/^(?:Bến\s+xe|BX)\s+/i, '')
+    .replace(/^Điểm\s+trung\s+chuyển\s+/i, 'ĐTC ')
+    .replace(/Làng\s+văn\s+hóa\s+các\s+dân\s+tộc(?:\s+VN|\s+Việt\s+Nam)?/gi, 'Làng VH')
+    .replace(/Làng\s+văn\s+hóa/gi, 'Làng VH')
+    .replace(/Khu\s+đô\s+thị\s+mới/gi, 'KĐT')
+    .replace(/Khu\s+đô\s+thị/gi, 'KĐT')
+    .replace(/Khu\s+công\s+nghiệp/gi, 'KCN')
+    .replace(/Khu\s+công\s+nghệ\s+cao/gi, 'CNC')
+    .replace(/Khu\s+tập\s+thể/gi, 'KTT')
+    .replace(/Trung\s+tâm\s+Thương\s+mại/gi, 'TTTM')
+    .replace(/Sân\s+vận\s+động\s+Quốc\s+gia/gi, 'SVĐ QG')
+    .replace(/Sân\s+vận\s+động/gi, 'SVĐ')
+    .replace(/Trường\s+Đại\s+học/gi, 'ĐH')
+    .replace(/Đại\s+học/gi, 'ĐH')
+    .replace(/Học\s+viện/gi, 'HV')
+    .replace(/Bệnh\s+viện/gi, 'BV')
+    .replace(/Công\s+viên/gi, 'CV')
+    .replace(/Bến\s+xe/gi, 'BX')
+    .replace(/Trung\s+tâm/gi, 'TT')
+    .replace(/Thị\s+trấn/gi, 'TT.')
+    .replace(/Thị\s+xã/gi, 'TX.')
+    .replace(/Sân\s+bay\s+Nội\s+Bài/gi, 'SB Nội Bài')
+    .replace(/Việt\s+Nam/gi, 'VN')
+    .replace(/Hà\s+Nội/gi, 'HN')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (s.length > 20 && s.indexOf(' - ') !== -1) {
+    s = s.split(' - ')[0].trim();
+  }
+  return sliceUtf8(s, 30);
+}
+
 // Parse TimBus FleetCode e.g. "32 (Về Bến xe Giáp Bát)" -> { dir: 2, dest: "Giáp Bát" }
 function parseFleetCode(fleetCode) {
   var dir = 1; // Outbound (Đi)
@@ -127,9 +164,9 @@ function parseFleetCode(fleetCode) {
       dir = 1;
       inner = inner.replace(/^Đi\s+/i, '');
     }
-    dest = inner.replace(/^Bến xe\s+/i, '').replace(/^BX\s+/i, '').trim();
+    dest = shortenDestName(inner);
   }
-  return { dir: dir, dest: dest || fleetCode };
+  return { dir: dir, dest: dest || shortenDestName(fleetCode) };
 }
 
 function sliceUtf8(str, maxBytes) {
@@ -432,7 +469,7 @@ function sendStopsToWatch(stops, gpsLoc, gpsAcc) {
 }
 
 function sendEtasToWatch(stopId, stopName, stopDir, etas) {
-  var count = Math.min(etas.length, 8);
+  var count = Math.min(etas.length, 10);
   var pollSec = (count > 0 && etas[0].sec <= 180) ? 15 : 30;
   if (count === 0) {
     enqueueMessage({
@@ -669,22 +706,33 @@ function handleFetchStopEta(stopId) {
   });
 }
 
-// Local Timeline Pin reminder (Pebble App 2.0+, zero cloud server, includes bundled bus icon)
-function handleScheduleTimelinePin(route, stopName, etaSec) {
+// System UI (Timeline Pins) lacks U+2194 (↔), so convert to readable "ĐD " + keep concise
+function toTimelineStop(stopName) {
+  var s = shortenStopName(stopName || '');
+  s = s.replace(/^↔\s*/, 'ĐD ');
+  return sliceUtf8(s, 28);
+}
+
+// Local Timeline Pin reminder (Pebble App 2.0+, zero cloud server, uses publishedMedia BUS_PIN icon)
+function handleScheduleTimelinePin(route, stopName, dest, etaSec) {
   if (typeof Pebble.insertTimelinePin !== 'function') return;
   var arrivalMs = Date.now() + etaSec * 1000;
   var reminderTime = new Date(Math.max(Date.now() + 15000, arrivalMs - cfg.alertMin * 60 * 1000));
+  var tlStop = toTimelineStop(stopName);
+  var tlDest = shortenDestName(dest || '');
+  var subtitle = tlDest ? ('to ' + tlDest) : tlStop;
+  var body = tlDest ? ('At ' + tlStop) : ('Bus ' + route + ' at ' + tlStop);
   var pin = {
     id: 'hanoibus-' + route,
     time: new Date(arrivalMs).toISOString(),
     layout: {
       type: 'genericPin',
-      title: 'Bus ' + route + ' arriving',
-      subtitle: stopName,
-      body: 'HanoiBus live reminder for route ' + route + ' at ' + stopName + '.',
-      tinyIcon: 'app://images/BUS_PIN_PDC',
-      largeIcon: 'app://images/BUS_PIN_PDC',
-      backgroundColor: '#0055AA'
+      title: 'Bus ' + route,
+      subtitle: subtitle,
+      body: body,
+      tinyIcon: 'app://images/BUS_PIN',
+      smallIcon: 'app://images/BUS_PIN',
+      largeIcon: 'app://images/BUS_PIN'
     },
     reminders: [
       {
@@ -692,8 +740,8 @@ function handleScheduleTimelinePin(route, stopName, etaSec) {
         layout: {
           type: 'genericReminder',
           title: 'Bus ' + route + ' in ' + cfg.alertMin + 'm',
-          locationName: stopName,
-          tinyIcon: 'app://images/BUS_PIN_PDC'
+          locationName: tlStop,
+          tinyIcon: 'app://images/BUS_PIN'
         }
       }
     ]
@@ -704,6 +752,15 @@ function handleScheduleTimelinePin(route, stopName, etaSec) {
     }, function (e) {
       console.log('Local Timeline pin skipped: ' + JSON.stringify(e));
     });
+  } catch (e) {}
+}
+
+function handleDeleteTimelinePin(route) {
+  if (!route || typeof Pebble.deleteTimelinePin !== 'function') return;
+  try {
+    Pebble.deleteTimelinePin('hanoibus-' + route, function () {
+      console.log('Deleted local Timeline pin for bus ' + route);
+    }, function () {});
   } catch (e) {}
 }
 
@@ -722,7 +779,9 @@ Pebble.addEventListener('appmessage', function (e) {
   } else if (cmd === 3) {
     handleFindSavedRoute(p.QueryRoute || '32', p.QueryDirMask || 3);
   } else if (cmd === 5) {
-    handleScheduleTimelinePin(p.PinRoute || '32', p.PinStopName || 'Hanoi', p.PinEtaSec || 300);
+    handleScheduleTimelinePin(p.PinRoute || '32', p.PinStopName || 'Hanoi', p.PinDest || '', p.PinEtaSec || 300);
+  } else if (cmd === 6) {
+    handleDeleteTimelinePin(p.PinRoute || '');
   }
 });
 

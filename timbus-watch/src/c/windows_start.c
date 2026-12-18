@@ -107,13 +107,21 @@ static void saved_draw_row_cb(GContext *ctx, const Layer *cell_layer, MenuIndex 
   hb_draw_route_badge_small(ctx, ax + 16, badge_cy, sr->route, badge_bg, badge_fg, &badge_w);
 
   if (sel) {
-    // Show nearest/last stop name subtitle right below badge
-    const char *sub = sr->last_stop[0] ? sr->last_stop : "Tap to locate nearest";
+    // Show nearest/last stop name subtitle right below badge (with crisp vector ↔ if opposite)
+    const char *raw_sub = sr->last_stop[0] ? sr->last_stop : "Tap to locate nearest";
+    const char *sub = raw_sub;
+    bool is_opp = hb_strip_opposite_prefix(raw_sub, &sub);
+    int16_t opp_w = is_opp ? (hb_is_large() ? 13 : 10) : 0;
+    int16_t opp_adv = is_opp ? (opp_w + 4) : 0;
+    int16_t sub_y = hb_is_large() ? 33 : 29;
+    if (is_opp) {
+      hb_draw_opposite_icon(ctx, ax + 16, sub_y + (hb_is_large() ? 15 : 10), opp_w, fg);
+    }
     graphics_context_set_text_color(ctx, fg);
     GFont sf = hb_is_large() ? g_app.f_24 : g_app.f_14;
     graphics_draw_text(ctx, sub, sf,
-                       GRect(ax + 16, hb_is_large() ? 33 : 29,
-                             b.size.w - (ax + 16) - inset, hb_is_large() ? 28 : 18),
+                       GRect(ax + 16 + opp_adv, sub_y,
+                             b.size.w - (ax + 16 + opp_adv) - inset, hb_is_large() ? 28 : 18),
                        GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
   }
 }
@@ -335,7 +343,10 @@ static void find_loading_draw(Layer *layer, GContext *ctx) {
 
   static char sub[64];
   if (g_app.gps_loc[0] && g_app.gps_acc_m > 0) {
-    snprintf(sub, sizeof(sub), "%s\n(GPS \xC2\xB1%d m)", g_app.gps_loc, g_app.gps_acc_m);
+    const char *loc_rest = g_app.gps_loc;
+    bool is_opp = hb_strip_opposite_prefix(g_app.gps_loc, &loc_rest);
+    snprintf(sub, sizeof(sub), "%s%s\n(GPS \xC2\xB1%d m)",
+             is_opp ? "\xC4\x90" "D " : "", loc_rest, g_app.gps_acc_m);
   } else if (g_app.gps_acc_m > 0) {
     snprintf(sub, sizeof(sub), "GPS \xC2\xB1%d m", g_app.gps_acc_m);
   } else {

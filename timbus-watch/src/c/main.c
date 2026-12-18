@@ -10,11 +10,14 @@ static void app_glance_cb(AppGlanceReloadSession *session, size_t limit, void *c
     return;
   }
   static char subtitle[96];
-  snprintf(subtitle, sizeof(subtitle), "%s in {time_until(%ld)|format('%%r')} \xC2\xB7 %s",
-           g_app.glance_route, (long)g_app.glance_arrival_ts, g_app.glance_stop);
+  const char *stop_rest = g_app.glance_stop;
+  bool is_opp = hb_strip_opposite_prefix(g_app.glance_stop, &stop_rest);
+  snprintf(subtitle, sizeof(subtitle), "%s in {time_until(%ld)|format('%%r')} \xC2\xB7 %s%s",
+           g_app.glance_route, (long)g_app.glance_arrival_ts,
+           is_opp ? "\xC4\x90" "D " : "", stop_rest);
   const AppGlanceSlice slice = (AppGlanceSlice) {
     .layout = {
-      .icon = APP_GLANCE_SLICE_DEFAULT_ICON,
+      .icon = PUBLISHED_ID_BUS_PIN,
       .subtitle_template_string = subtitle
     },
     .expiration_time = g_app.glance_arrival_ts + 60
@@ -44,20 +47,10 @@ static void load_fonts(void) {
   g_app.f_24_bold = fonts_get_system_font(FONT_KEY_GOTHIC_24_BOLD);
   g_app.f_28      = fonts_get_system_font(FONT_KEY_GOTHIC_28);
   g_app.f_28_bold = fonts_get_system_font(FONT_KEY_GOTHIC_28_BOLD);
-#if defined(PBL_PLATFORM_EMERY) || defined(PBL_PLATFORM_GABBRO)
-  g_app.f_badge     = fonts_load_custom_font(resource_get_handle(RESOURCE_ID_FONT_MONTSERRAT_34_BLACK));
-  g_app.f_badge_med = fonts_load_custom_font(resource_get_handle(RESOURCE_ID_FONT_MONTSERRAT_24_BLACK));
-#else
-  g_app.f_badge     = fonts_load_custom_font(resource_get_handle(RESOURCE_ID_FONT_MONTSERRAT_28_BLACK));
-  g_app.f_badge_med = g_app.f_24_bold;
-#endif
 }
 
 static void unload_fonts(void) {
-  fonts_unload_custom_font(g_app.f_badge);
-#if defined(PBL_PLATFORM_EMERY) || defined(PBL_PLATFORM_GABBRO)
-  fonts_unload_custom_font(g_app.f_badge_med);
-#endif
+  // System fonts only — zero custom font RAM/flash overhead
 }
 
 static void init(void) {
