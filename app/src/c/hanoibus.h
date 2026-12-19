@@ -116,8 +116,8 @@ typedef struct {
   GFont f_24_bold;
   GFont f_28;
   GFont f_28_bold;
-  GFont f_bitham_30;
 #if PBL_DISPLAY_WIDTH >= 200
+  GFont f_bitham_30;
   GFont f_bitham_42;
 #endif
 
@@ -178,36 +178,10 @@ static inline bool hb_is_large(void) {
   return PBL_DISPLAY_WIDTH >= 200;
 }
 
-static inline void hb_strcopy(char *dst, size_t dst_sz, const char *src) {
-  if (!dst || dst_sz == 0) return;
-  if (!src) { dst[0] = '\0'; return; }
-  size_t i = 0;
-  for (; i + 1 < dst_sz && src[i] != '\0'; i++) {
-    dst[i] = src[i];
-  }
-  // Never leave a truncated multi-byte UTF-8 sequence at the end
-  if (src[i] != '\0' && i > 0) {
-    while (i > 0 && ((uint8_t)dst[i - 1] & 0xC0) == 0x80) {
-      i--;
-    }
-    if (i > 0 && ((uint8_t)dst[i - 1] & 0x80) != 0) {
-      i--;
-    }
-  }
-  dst[i] = '\0';
-}
+void hb_strcopy(char *dst, size_t dst_sz, const char *src);
 
 // Detects UTF-8 "↔ " prefix (\xE2\x86\x94) so watch draws a crisp vector ↔ icon (never a missing-glyph box)
-static inline bool hb_strip_opposite_prefix(const char *s, const char **out_rest) {
-  if (s && (uint8_t)s[0] == 0xE2 && (uint8_t)s[1] == 0x86 && (uint8_t)s[2] == 0x94) {
-    const char *r = s + 3;
-    while (*r == ' ') r++;
-    if (out_rest) *out_rest = r;
-    return true;
-  }
-  if (out_rest) *out_rest = s ? s : "";
-  return false;
-}
+bool hb_strip_opposite_prefix(const char *s, const char **out_rest);
 
 // storage.c
 void hb_storage_load(void);
@@ -265,3 +239,14 @@ void hb_tracker_open_from_checking(int32_t stop_id, const char *stop_name, uint8
 
 // main.c
 void hb_update_app_glance(void);
+void hb_tick_set_active(bool active);
+
+typedef void (*HbMenuActionCb)(uintptr_t act);
+typedef void (*HbMenuCloseCb)(void);
+
+void hb_am_begin(uint8_t capacity);
+void hb_am_add(const char *label, HbMenuActionCb cb, uintptr_t act);
+void hb_am_add_remove_route_items(const HbSavedRoute *sr, HbMenuActionCb cb,
+                                  uintptr_t act_out, uintptr_t act_in, uintptr_t act_all);
+void hb_am_set_result_window(Window *win);
+bool hb_am_open(HbMenuCloseCb on_close);

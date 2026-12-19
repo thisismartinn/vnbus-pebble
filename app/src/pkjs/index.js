@@ -659,7 +659,8 @@ function fetchAllStops(city, cb) {
 }
 
 var etaCache = {};
-var ETA_CACHE_TTL_MS = 12000;
+var ETA_CACHE_TTL_MS = 8000;
+var etaTrackMap = {};
 var nearbySearchSeq = 0;
 
 // Per-city schedule & live-GPS table generated from data/hanoi-routes.json + data/hcmc-routes.json
@@ -858,7 +859,12 @@ function normalizeEbmsDirect(rawPreds) {
         sec: sec,
         dir: dir,
         outDest: outDest || (dir === 1 ? dest : ''),
-        inDest: inDest || (dir === 2 ? dest : '')
+        inDest: inDest || (dir === 2 ? dest : ''),
+        dist: Math.round(Number(a.d) || 0),
+        speed: Math.round(Number(a.s) || 0),
+        plate: String(a.v || '').trim(),
+        fused: false,
+        scheduled: false
       });
     }
   }
@@ -882,6 +888,10 @@ function parseEtaPayload(data) {
         dir: e.dir || 1,
         outDest: shortenDestName(e.outDest || ''),
         inDest: shortenDestName(e.inDest || ''),
+        dist: Math.round(Number(e.dist) || 0),
+        speed: Math.round(Number(e.speed) || 0),
+        plate: String(e.plate || '').trim(),
+        fused: Boolean(e.fused),
         scheduled: Boolean(e.scheduled)
       });
     }
@@ -907,6 +917,10 @@ function parseEtaPayload(data) {
         dir: parsed.dir,
         outDest: outD,
         inDest: inD,
+        dist: Math.round(Number(row.PartRemained) || 0),
+        speed: Math.round(Number(row.Speed) || 0),
+        plate: String(row.BienKiemSoat || '').trim(),
+        fused: Boolean(row.fused),
         scheduled: Boolean(row.scheduled)
       });
     }
@@ -914,6 +928,88 @@ function parseEtaPayload(data) {
     return { etas: list, vbRoutes: Array.isArray(data.routes) ? data.routes : [] };
   }
   return null;
+}
+
+function clampNum(v, lo, hi) {
+  if (v < lo) return lo;
+  if (v > hi) return hi;
+  return v;
+}
+
+// Per-vehicle observed-velocity EWMA smoother (calibrates VinBus-only routes & dampens jitter)
+function applyVelocitySmoother(city, stopId, etas, nowMs) {
+  if (!Array.isArray(etas) || etas.length === 0) return etas;
+  var tNow = (typeof nowMs === 'number' && !isNaN(nowMs)) ? nowMs : Date.now();
+  var keys = Object.keys(etaTrackMap);
+  for (var p = 0; p < keys.length; p++) {
+    if (tNow - etaTrackMap[keys[p]].ts > 300000) {
+      delete etaTrackMap[keys[p]];
+    }
+  }
+  for (var i = 0; i < etas.length; i++) {
+    var e = etas[i];
+    if (!e || e.scheduled) continue;
+    var plate = String(e.plate || '').replace(/[^A-Z0-9]/gi, '').toUpperCase();
+    var dist = Number(e.dist) || 0;
+    if (!plate || dist <= 0) continue;
+
+    var key = city + ':' + String(stopId) + ':' + String(e.route || '').trim().toUpperCase() + ':' + plate;
+    var prev = etaTrackMap[key];
+    var dt = prev ? (tNow - prev.ts) / 1000 : 0;
+
+    if (!prev || dt < 5 || dt > 150 || dist > prev.dist + 250) {
+      var initV = e.sec > 0 ? clampNum(dist / e.sec, 1.8, 10.0) : 4.5;
+      etaTrackMap[key] = {
+        ts: tNow,
+        dist: dist,
+        sec: e.sec,
+        vSmooth: initV,
+        samples: 1
+      };
+      continue;
+    }
+
+    var dd = Math.max(0, prev.dist - dist);
+    var vSample;
+    if (dd < 15 && dt < 35) {
+      vSample = Math.max(1.8, prev.vSmooth * 0.85);
+    } else {
+      vSample = clampNum(dd / dt, 1.8, 10.0);
+    }
+    var vSmooth = 0.35 * vSample + 0.65 * prev.vSmooth;
+
+    var blendedSec = e.sec;
+    if (prev.samples >= 1 && dist >= 250) {
+      var kinSec = Math.round(dist / vSmooth);
+      var wKin = e.fused ? 0.25 : 0.40;
+      blendedSec = Math.round((1 - wKin) * e.sec + wKin * kinSec);
+    }
+
+    var expected = Math.max(0, prev.sec - dt);
+    var jump = blendedSec - expected;
+    var finalSec = blendedSec;
+    if (Math.abs(jump) > 45) {
+      var sign = jump >= 0 ? 1 : -1;
+      finalSec = Math.round(expected + sign * (45 + (Math.abs(jump) - 45) * 0.5));
+    }
+    finalSec = Math.round(clampNum(finalSec, 0, 7200));
+
+    etaTrackMap[key] = {
+      ts: tNow,
+      dist: dist,
+      sec: finalSec,
+      vSmooth: vSmooth,
+      samples: prev.samples + 1
+    };
+    e.sec = finalSec;
+  }
+
+  etas.sort(function (a, b) {
+    var d = (a.sec || 0) - (b.sec || 0);
+    if (d !== 0) return d;
+    return (a.scheduled ? 1 : 0) - (b.scheduled ? 1 : 0);
+  });
+  return etas;
 }
 
 function fetchStopEtasLive(city, stationId, isInternal, cb, bypassCache) {
@@ -938,6 +1034,10 @@ function fetchStopEtasLive(city, stationId, isInternal, cb, bypassCache) {
         dir: item.dir,
         outDest: item.outDest,
         inDest: item.inDest,
+        dist: item.dist || 0,
+        speed: item.speed || 0,
+        plate: item.plate || '',
+        fused: Boolean(item.fused),
         scheduled: Boolean(item.scheduled)
       });
     }
@@ -951,7 +1051,9 @@ function fetchStopEtasLive(city, stationId, isInternal, cb, bypassCache) {
     if (!err) {
       var parsed = parseEtaPayload(data);
       if (parsed) {
-        etaCache[key] = { ts: Date.now(), etas: parsed.etas, vbRoutes: parsed.vbRoutes };
+        var nowMs = Date.now();
+        applyVelocitySmoother(c, stationId, parsed.etas, nowMs);
+        etaCache[key] = { ts: nowMs, etas: parsed.etas, vbRoutes: parsed.vbRoutes };
         cb(null, parsed.etas, parsed.vbRoutes);
         return;
       }
@@ -965,8 +1067,10 @@ function fetchStopEtasLive(city, stationId, isInternal, cb, bypassCache) {
           cb(dErr || err);
           return;
         }
+        var nowMs = Date.now();
         var list = normalizeEbmsDirect(rawPreds);
-        etaCache[key] = { ts: Date.now(), etas: list, vbRoutes: [] };
+        applyVelocitySmoother(c, stationId, list, nowMs);
+        etaCache[key] = { ts: nowMs, etas: list, vbRoutes: [] };
         cb(null, list, []);
       }, 10000);
       return;
@@ -1127,9 +1231,10 @@ function sendEtasToWatch(city, stopId, stopName, stopDir, etas, stopRoutes, filt
   var pollSec = 60;
   if (count > 0) {
     var lead = selected[0].sec;
-    if (lead <= 180) pollSec = 15;
-    else if (lead <= 600) pollSec = 30;
-    else pollSec = 45;
+    if (lead <= 240) pollSec = 15;
+    else if (lead <= 600) pollSec = 25;
+    else if (lead <= 1200) pollSec = 45;
+    else pollSec = 60;
   }
   if (count === 0) {
     var cls = classifyEmptyStop(city, stopRoutes, filterRoute, vbRoutes);

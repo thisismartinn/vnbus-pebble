@@ -3,12 +3,11 @@
 
 static Window *s_trk_win;
 static Layer  *s_trk_layer;
+#ifndef PBL_PLATFORM_APLITE
 static Layer  *s_title_clip_layer;
 
 // Adaptive top-bar stop title + gentle horizontal marquee when overflowing
-#ifndef PBL_PLATFORM_APLITE
 static AppTimer *s_marquee_timer;
-#endif
 static GFont     s_title_font;
 static int16_t   s_title_tw = 0;
 static int16_t   s_title_arrow_x = 0;
@@ -19,6 +18,7 @@ static int16_t   s_title_opp_y = 0;
 static int16_t   s_marquee_offset = 0;
 static int16_t   s_marquee_max = 0;
 static uint8_t   s_marquee_phase = 0; // 0=hold start, 1=scrolling, 2=hold end
+#endif
 
 // Focus: 0 = Upcoming hero, 1..N-1 = Next up row index
 static int s_focus_idx = 0;
@@ -39,22 +39,23 @@ static int16_t s_poll_elapsed = 0;
 static int16_t s_arrived_hold_sec = 0;
 static char s_dismissed_route[10];
 static time_t s_dismissed_ts = 0;
+static int8_t s_last_clock_min = -1;
+static bool s_hero_confirmed_near = false;
 
 // Native ActionMenu + Stock Result Window ("Pinned" / "Saved")
-static ActionMenu *s_trk_am;
-static ActionMenuLevel *s_trk_am_root;
 static Window *s_res_win;
 static Layer  *s_res_layer;
 static AppTimer *s_res_timer;
 static bool s_res_is_save; // true = Saved, false = Pinned
+#ifdef PBL_PLATFORM_APLITE
+static char s_res_title[16];
+static char s_res_sub[32];
+static char s_am_pin_lbl[20];
+#else
 static char s_res_title[24];
 static char s_res_sub[48];
-
-// Dynamic ActionMenu label buffers (must stay alive while menu is open)
 static char s_am_pin_lbl[24];
-static char s_am_out_lbl[36];
-static char s_am_in_lbl[36];
-static char s_am_all_lbl[28];
+#endif
 
 static const uint32_t s_arrived_pattern[] = { 180, 100, 180, 100, 260 };
 
@@ -169,7 +170,11 @@ static void res_timer_cb(void *ctx) {
   (void)ctx;
   s_res_timer = NULL;
   if (s_res_win && window_stack_contains_window(s_res_win)) {
+#ifdef PBL_PLATFORM_APLITE
+    window_stack_remove(s_res_win, false);
+#else
     window_stack_remove(s_res_win, true);
+#endif
   }
 }
 
@@ -284,6 +289,7 @@ static void marquee_tick_cb(void *ctx) {
 }
 #endif
 
+#ifndef PBL_PLATFORM_APLITE
 static void setup_title_marquee(void) {
   marquee_stop();
   s_marquee_offset = 0;
@@ -384,11 +390,9 @@ static void setup_title_marquee(void) {
 
   layer_set_frame(s_title_clip_layer, GRect(clip_x, clip_y, clip_w, clip_h));
   layer_mark_dirty(s_title_clip_layer);
-#ifndef PBL_PLATFORM_APLITE
   if (s_marquee_max > 0) {
     s_marquee_timer = app_timer_register(1500, marquee_tick_cb, NULL);
   }
-#endif
 }
 
 static void title_clip_draw(Layer *layer, GContext *ctx) {
@@ -406,6 +410,7 @@ static void title_clip_draw(Layer *layer, GContext *ctx) {
                      GRect(-s_marquee_offset, 0, draw_w, b.size.h + 4),
                      GTextOverflowModeFill, GTextAlignmentLeft, NULL);
 }
+#endif
 
 static void draw_top_bar(GContext *ctx, GRect b, int16_t bar_h, GColor bar_bg, GColor bar_fg) {
   graphics_context_set_fill_color(ctx, bar_bg);
@@ -416,14 +421,38 @@ static void draw_top_bar(GContext *ctx, GRect b, int16_t bar_h, GColor bar_bg, G
 #else
   hb_draw_mini_bus(ctx, GPoint(b.size.w - 15, (bar_h - 12) / 2), bar_fg);
 #endif
+#ifdef PBL_PLATFORM_APLITE
+  const char *disp = g_app.active_stop_name;
+  bool opp = hb_strip_opposite_prefix(g_app.active_stop_name, &disp);
+  hb_draw_arrow(ctx, GPoint(5, (bar_h - 13) / 2), 13, g_app.active_stop_dir != 0, bar_fg);
+  if (opp) {
+    hb_draw_opposite_icon(ctx, GPoint(22, (bar_h - 12) / 2), bar_fg);
+  }
+  if (disp[0]) {
+    int16_t tx = 22 + (opp ? 16 : 0);
+    bool short_name = (strlen(disp) <= 10);
+    graphics_context_set_text_color(ctx, bar_fg);
+    graphics_draw_text(ctx, disp, short_name ? g_app.f_18_bold : g_app.f_14_bold,
+                       GRect(tx, short_name ? 0 : 1, b.size.w - tx - 20, bar_h),
+                       GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
+  }
+#else
   hb_draw_arrow(ctx, GPoint(s_title_arrow_x, s_title_arrow_y), hb_is_large() ? 15 : 13,
                 g_app.active_stop_dir != 0, bar_fg);
   if (s_title_is_opp) {
     hb_draw_opposite_icon(ctx, GPoint(s_title_opp_x, s_title_opp_y), bar_fg);
   }
+#endif
 }
 
 static void draw_loading_skeleton(GContext *ctx, GRect b, int16_t bar_h, int16_t div_y) {
+#ifdef PBL_PLATFORM_APLITE
+  (void)bar_h; (void)div_y;
+  graphics_context_set_text_color(ctx, GColorBlack);
+  graphics_draw_text(ctx, "Loading...", g_app.f_18_bold,
+                     GRect(0, b.size.h / 2 - 10, b.size.w, 24),
+                     GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
+#else
   bool color_hero = PBL_IF_COLOR_ELSE(true, false);
   GColor hero_bg = color_hero ? hb_accent_color() : GColorWhite;
   GColor hero_fg = color_hero ? GColorWhite : GColorBlack;
@@ -466,6 +495,7 @@ static void draw_loading_skeleton(GContext *ctx, GRect b, int16_t bar_h, int16_t
   int16_t r1y = div_y + (hb_is_large() ? 50 : 34);
   graphics_fill_circle(ctx, GPoint(inset + 12, r1y), 11);
   graphics_fill_rect(ctx, GRect(inset + 30, r1y - 4, 62, 7), 0, GCornerNone);
+#endif
 }
 
 static void tracker_draw(Layer *layer, GContext *ctx) {
@@ -808,9 +838,7 @@ static void tracker_draw(Layer *layer, GContext *ctx) {
 // Native Pebble ActionMenu on Tracker (SELECT on Upcoming)
 // =============================================================================
 
-static void trk_am_action_cb(ActionMenu *am, const ActionMenuItem *item, void *ctx) {
-  (void)ctx;
-  uintptr_t act = (uintptr_t)action_menu_item_get_action_data(item);
+static void trk_am_action_cb(uintptr_t act) {
   const char *rt = hero_route_code();
 
   if (act == 1) {
@@ -823,14 +851,14 @@ static void trk_am_action_cb(ActionMenu *am, const ActionMenuItem *item, void *c
       hb_comm_request_timeline_unpin(rt);
       g_app.pinned_route[0] = '\0';
       s_pin_requested = false;
-      action_menu_set_result_window(am, create_result_window(false, "Unpinned", "Timeline reminder\nremoved"));
+      hb_am_set_result_window(create_result_window(false, "Unpinned", "Timeline reminder\nremoved"));
     } else if (rt[0]) {
       snprintf(g_app.pinned_route, sizeof(g_app.pinned_route), "%s", rt);
       if (g_app.eta_count > 0) {
         s_pin_requested = true;
         hb_comm_request_timeline_pin(rt, g_app.active_stop_name, g_app.etas[0].dest, g_app.etas[0].sec_left);
       }
-      action_menu_set_result_window(am, create_result_window(false, "Pinned", "Timeline reminder\nset"));
+      hb_am_set_result_window(create_result_window(false, "Pinned", "Timeline reminder\nset"));
     }
   } else if (act == 3) {
     // Save this route (both ways: Outbound + Inbound)
@@ -838,7 +866,7 @@ static void trk_am_action_cb(ActionMenu *am, const ActionMenuItem *item, void *c
       const char *od = (g_app.eta_count > 0 && g_app.etas[0].out_dest[0]) ? g_app.etas[0].out_dest : "Outbound";
       const char *id = (g_app.eta_count > 0 && g_app.etas[0].in_dest[0])  ? g_app.etas[0].in_dest  : "Inbound";
       hb_saved_add_both(rt, od, id, g_app.active_stop_name);
-      action_menu_set_result_window(am, create_result_window(true, "Saved", "Saved to Home\non both ways"));
+      hb_am_set_result_window(create_result_window(true, "Saved", "Saved to Home\non both ways"));
     }
   } else if (act == 4) {
     hb_saved_remove_dir(rt, HB_DIR_OUTBOUND);
@@ -859,63 +887,26 @@ static void trk_am_action_cb(ActionMenu *am, const ActionMenuItem *item, void *c
   if (s_trk_layer) layer_mark_dirty(s_trk_layer);
 }
 
-static void trk_am_closed_cb(ActionMenu *am, const ActionMenuItem *performed, void *ctx) {
-  (void)am; (void)performed; (void)ctx;
-  if (s_trk_am_root) {
-    action_menu_hierarchy_destroy(s_trk_am_root, NULL, NULL);
-    s_trk_am_root = NULL;
-  }
-  s_trk_am = NULL;
-}
-
 static void open_tracker_action_menu(void) {
   const char *rt = hero_route_code();
   int sidx = hb_saved_find(rt);
   bool is_pinned = (rt[0] && strcmp(g_app.pinned_route, rt) == 0);
 
-  s_trk_am_root = action_menu_level_create(5);
-  action_menu_level_add_action(s_trk_am_root, "Refresh now", trk_am_action_cb, (void *)1);
+  hb_am_begin(5);
+  hb_am_add("Refresh now", trk_am_action_cb, 1);
 
   if (rt[0]) {
     snprintf(s_am_pin_lbl, sizeof(s_am_pin_lbl), "%s (%s)", is_pinned ? "Unpin" : "Pin", rt);
-    action_menu_level_add_action(s_trk_am_root, s_am_pin_lbl, trk_am_action_cb, (void *)2);
+    hb_am_add(s_am_pin_lbl, trk_am_action_cb, 2);
 
     if (sidx < 0) {
-      action_menu_level_add_action(s_trk_am_root, "Save this route", trk_am_action_cb, (void *)3);
+      hb_am_add("Save this route", trk_am_action_cb, 3);
     } else {
-      HbSavedRoute *sr = &g_app.saved[sidx];
-      if (sr->dir_mask & HB_DIR_OUTBOUND) {
-#if PBL_DISPLAY_WIDTH <= 144
-        snprintf(s_am_out_lbl, sizeof(s_am_out_lbl), "Remove Out (%s)",
-                 sr->out_dest[0] ? sr->out_dest : "Out");
-#else
-        snprintf(s_am_out_lbl, sizeof(s_am_out_lbl), "Remove Outbound (%s)",
-                 sr->out_dest[0] ? sr->out_dest : "Out");
-#endif
-        action_menu_level_add_action(s_trk_am_root, s_am_out_lbl, trk_am_action_cb, (void *)4);
-      }
-      if (sr->dir_mask & HB_DIR_INBOUND) {
-#if PBL_DISPLAY_WIDTH <= 144
-        snprintf(s_am_in_lbl, sizeof(s_am_in_lbl), "Remove In (%s)",
-                 sr->in_dest[0] ? sr->in_dest : "In");
-#else
-        snprintf(s_am_in_lbl, sizeof(s_am_in_lbl), "Remove Inbound (%s)",
-                 sr->in_dest[0] ? sr->in_dest : "In");
-#endif
-        action_menu_level_add_action(s_trk_am_root, s_am_in_lbl, trk_am_action_cb, (void *)5);
-      }
-      snprintf(s_am_all_lbl, sizeof(s_am_all_lbl), "Remove route %s", rt);
-      action_menu_level_add_action(s_trk_am_root, s_am_all_lbl, trk_am_action_cb, (void *)6);
+      hb_am_add_remove_route_items(&g_app.saved[sidx], trk_am_action_cb, 4, 5, 6);
     }
   }
 
-  ActionMenuConfig cfg = (ActionMenuConfig) {
-    .root_level = s_trk_am_root,
-    .colors = { .background = GColorBlack, .foreground = GColorWhite },
-    .align = ActionMenuAlignCenter,
-    .did_close = trk_am_closed_cb
-  };
-  s_trk_am = action_menu_open(&cfg);
+  hb_am_open(NULL);
 }
 
 // =============================================================================
@@ -957,6 +948,7 @@ static void trk_select_click(ClickRecognizerRef rec, void *ctx) {
     s_arrived_hold_sec = 0;
     s_dismissed_route[0] = '\0';
     s_dismissed_ts = 0;
+    s_hero_confirmed_near = (g_app.etas[0].sec_left <= 45);
     animate_collapse_to(0);
     return;
   }
@@ -970,10 +962,13 @@ static void trk_click_config(void *ctx) {
   window_single_click_subscribe(BUTTON_ID_SELECT, trk_select_click);
 }
 
+#ifndef PBL_PLATFORM_APLITE
 static char s_last_title[HB_STOP_NAME_LEN];
+#endif
 
 static void trk_win_appear(Window *w) {
   (void)w;
+  hb_tick_set_active(true);
 #ifndef PBL_PLATFORM_APLITE
   if (s_marquee_max > 0 && !s_marquee_timer) {
     s_marquee_offset = 0;
@@ -986,6 +981,7 @@ static void trk_win_appear(Window *w) {
 
 static void trk_win_disappear(Window *w) {
   (void)w;
+  hb_tick_set_active(false);
   marquee_stop();
 }
 
@@ -996,17 +992,21 @@ static void trk_win_load(Window *w) {
   layer_set_update_proc(s_trk_layer, tracker_draw);
   layer_add_child(root, s_trk_layer);
 
+#ifndef PBL_PLATFORM_APLITE
   s_title_clip_layer = layer_create(GRect(0, 0, b.size.w, 28));
   layer_set_update_proc(s_title_clip_layer, title_clip_draw);
   layer_add_child(root, s_title_clip_layer);
 
   hb_strcopy(s_last_title, sizeof(s_last_title), g_app.active_stop_name);
   setup_title_marquee();
+#endif
   window_set_click_config_provider(w, trk_click_config);
+  hb_tick_set_active(true);
 }
 
 static void trk_win_unload(Window *w) {
   (void)w;
+  hb_tick_set_active(false);
   marquee_stop();
 #ifndef PBL_PLATFORM_APLITE
   if (s_collapse_anim) {
@@ -1021,83 +1021,69 @@ static void trk_win_unload(Window *w) {
     g_app.glance_arrival_ts = time(NULL) + g_app.etas[0].sec_left;
     hb_update_app_glance();
   }
-#endif
   if (s_title_clip_layer) {
     layer_destroy(s_title_clip_layer);
     s_title_clip_layer = NULL;
   }
+  s_last_title[0] = '\0';
+#endif
   if (s_trk_layer) {
     layer_destroy(s_trk_layer);
     s_trk_layer = NULL;
   }
-  s_last_title[0] = '\0';
   window_destroy(s_trk_win);
   s_trk_win = NULL;
 }
 
-void hb_tracker_window_push(int32_t stop_id, const char *stop_name, uint8_t stop_dir, const char *filter_route) {
+static void tracker_open_common(int32_t stop_id, const char *stop_name, uint8_t stop_dir, const char *filter_route) {
   g_app.active_stop_id = stop_id;
   hb_strcopy(g_app.active_stop_name, sizeof(g_app.active_stop_name), stop_name);
-  g_app.active_stop_routes[0] = '\0';
-  g_app.active_stop_empty_reason = HB_EMPTY_CLOSED;
   g_app.active_stop_dir = stop_dir;
   hb_strcopy(g_app.active_filter_route, sizeof(g_app.active_filter_route), filter_route);
+  s_focus_idx = 0;
+  s_collapse_pct = 0;
+  s_alert_2m_fired = false;
+  s_alert_0m_fired = false;
+  s_pin_requested = false;
+  s_poll_elapsed = 0;
+  s_arrived_hold_sec = 0;
+  s_dismissed_route[0] = '\0';
+  s_dismissed_ts = 0;
+  s_last_clock_min = -1;
+  s_hero_confirmed_near = false;
+
+  if (!s_trk_win) {
+    s_trk_win = window_create();
+    window_set_background_color(s_trk_win, GColorWhite);
+    window_set_window_handlers(s_trk_win, (WindowHandlers) {
+      .load = trk_win_load,
+      .appear = trk_win_appear,
+      .disappear = trk_win_disappear,
+      .unload = trk_win_unload
+    });
+  }
+#ifdef PBL_PLATFORM_APLITE
+  window_stack_push(s_trk_win, false);
+#else
+  window_stack_push(s_trk_win, true);
+#endif
+}
+
+void hb_tracker_window_push(int32_t stop_id, const char *stop_name, uint8_t stop_dir, const char *filter_route) {
+  g_app.active_stop_routes[0] = '\0';
+  g_app.active_stop_empty_reason = HB_EMPTY_CLOSED;
   g_app.tracker_loading = true;
   g_app.eta_count = 0;
   g_app.poll_sec = 20;
   g_app.last_eta_sync = time(NULL);
   g_app.offline_failed = false;
-  s_focus_idx = 0;
-  s_collapse_pct = 0;
-  s_alert_2m_fired = false;
-  s_alert_0m_fired = false;
-  s_pin_requested = false;
-  s_poll_elapsed = 0;
-  s_arrived_hold_sec = 0;
-  s_dismissed_route[0] = '\0';
-  s_dismissed_ts = 0;
-
-  if (!s_trk_win) {
-    s_trk_win = window_create();
-    window_set_background_color(s_trk_win, GColorWhite);
-    window_set_window_handlers(s_trk_win, (WindowHandlers) {
-      .load = trk_win_load,
-      .appear = trk_win_appear,
-      .disappear = trk_win_disappear,
-      .unload = trk_win_unload
-    });
-  }
-  window_stack_push(s_trk_win, true);
+  tracker_open_common(stop_id, stop_name, stop_dir, filter_route);
   hb_comm_request_stop_eta(stop_id, false);
 }
 
 void hb_tracker_open_from_checking(int32_t stop_id, const char *stop_name, uint8_t stop_dir) {
   hb_checking_window_close();
-  g_app.active_stop_id = stop_id;
-  hb_strcopy(g_app.active_stop_name, sizeof(g_app.active_stop_name), stop_name);
-  g_app.active_stop_dir = stop_dir;
-  hb_strcopy(g_app.active_filter_route, sizeof(g_app.active_filter_route), g_app.checking_route);
-  s_focus_idx = 0;
-  s_collapse_pct = 0;
-  s_alert_2m_fired = false;
-  s_alert_0m_fired = false;
-  s_pin_requested = false;
-  s_poll_elapsed = 0;
-  s_arrived_hold_sec = 0;
-  s_dismissed_route[0] = '\0';
-  s_dismissed_ts = 0;
-
-  if (!s_trk_win) {
-    s_trk_win = window_create();
-    window_set_background_color(s_trk_win, GColorWhite);
-    window_set_window_handlers(s_trk_win, (WindowHandlers) {
-      .load = trk_win_load,
-      .appear = trk_win_appear,
-      .disappear = trk_win_disappear,
-      .unload = trk_win_unload
-    });
-  }
-  window_stack_push(s_trk_win, true);
+  tracker_open_common(stop_id, stop_name, stop_dir, g_app.checking_route);
   hb_tracker_on_eta_update();
 }
 
@@ -1146,15 +1132,19 @@ void hb_tracker_on_eta_update(void) {
     }
   }
 
+  s_hero_confirmed_near = (g_app.eta_count > 0 && g_app.etas[0].sec_left <= 45);
+
   if (s_focus_idx >= g_app.eta_count) {
     s_focus_idx = 0;
     s_collapse_pct = 0;
   }
   s_poll_elapsed = 0;
+#ifndef PBL_PLATFORM_APLITE
   if (strcmp(s_last_title, g_app.active_stop_name) != 0) {
     hb_strcopy(s_last_title, sizeof(s_last_title), g_app.active_stop_name);
     setup_title_marquee();
   }
+#endif
   if (s_trk_layer) layer_mark_dirty(s_trk_layer);
 }
 
@@ -1169,10 +1159,23 @@ void hb_tracker_on_second_tick(void) {
     return;
   }
 
-  // Local watch-clock countdown between auto-refresh polls (5m -> 4m -> 3m)
+  bool need_redraw = false;
+  struct tm *t = localtime(&now);
+  if (t && t->tm_min != s_last_clock_min) {
+    s_last_clock_min = (int8_t)t->tm_min;
+    need_redraw = true;
+  }
+
+  // Local watch-clock countdown between auto-refresh polls; only redraw LCD when visible minute changes
   for (int i = 0; i < g_app.eta_count; i++) {
-    if (g_app.etas[i].sec_left > 0) {
-      g_app.etas[i].sec_left--;
+    int16_t s = g_app.etas[i].sec_left;
+    if (i == 0 && !s_hero_confirmed_near && s <= 31) {
+      // Hold at "in 1m" until a live poll confirms <= 45s (prevents false Arrived alerts at red lights)
+    } else if (s > 0) {
+      g_app.etas[i].sec_left = s - 1;
+      if (s == 31 || (s >= 90 && (s % 60) == 30)) {
+        need_redraw = true;
+      }
     }
   }
 
@@ -1197,6 +1200,7 @@ void hb_tracker_on_second_tick(void) {
         s_dismissed_ts = now;
         for (int i = 0; i < g_app.eta_count - 1; i++) g_app.etas[i] = g_app.etas[i + 1];
         g_app.eta_count--;
+        s_hero_confirmed_near = (g_app.eta_count > 0 && g_app.etas[0].sec_left <= 45);
         if (s_focus_idx > 0) {
           s_focus_idx--;
           if (s_focus_idx == 0) animate_collapse_to(0);
@@ -1204,16 +1208,17 @@ void hb_tracker_on_second_tick(void) {
         s_alert_2m_fired = false;
         s_alert_0m_fired = false;
         s_arrived_hold_sec = 0;
+        need_redraw = true;
       }
     } else {
       s_arrived_hold_sec = 0;
     }
   }
 
-  // Automatic background refresh poll (default on; tighter near arrival)
+  // Automatic background refresh poll (default on; tighter inside 4m boarding window)
   s_poll_elapsed++;
   int16_t target_poll = g_app.poll_sec >= 10 ? g_app.poll_sec : 20;
-  if (g_app.eta_count > 0 && g_app.etas[0].sec_left <= 180 && target_poll > 15) {
+  if (g_app.eta_count > 0 && g_app.etas[0].sec_left <= 240 && target_poll > 15) {
     target_poll = 15;
   }
   if (s_poll_elapsed >= target_poll) {
@@ -1221,5 +1226,5 @@ void hb_tracker_on_second_tick(void) {
     hb_comm_request_stop_eta(g_app.active_stop_id, false);
   }
 
-  if (s_trk_layer) layer_mark_dirty(s_trk_layer);
+  if (need_redraw && s_trk_layer) layer_mark_dirty(s_trk_layer);
 }

@@ -1,5 +1,5 @@
 /**
- * TimBuyt — Unified Cloudflare Worker for Hanoi & Ho Chi Minh City (v6.2)
+ * TimBuyt — Unified Cloudflare Worker for Hanoi & Ho Chi Minh City (v6.3)
  *
  * Serves both regions from one Worker endpoint:
  *   - Hanoi (hn): 4,584 stops & 181 routes (TimBus + VinBus HN, 153 merged VB aliases)
@@ -7,26 +7,30 @@
  *
  * Live ETA architecture:
  *   - Primary (HN & HCMC): VinBus API (https://vbservice-api.vinbus.vn, HTTPS-native,
- *     zero Cloudflare blocking, AES-256-CBC decrypted in-Worker, 15s edge cache).
+ *     zero Cloudflare blocking, AES-256-CBC decrypted in-Worker, 10s edge cache w/ elapsed deduction).
  *     Queries primary stop + any merged `VB:<id>` aliases in parallel & deduplicates live buses.
  *     Includes next scheduled terminus departure (`type: 1`) when a route has no live bus en route yet.
+ *   - Dual-feed fusion (HN `/eta` only): queries TimBus `partremained` in parallel (2.0s timeout,
+ *     skipped overnight / internal / electric-only stops / `/etas` batch previews) and applies a
+ *     distance-aware clamped blend to capture Hanoi traffic speeds without red-light whip-saw.
  *   - Automatic fallback: TimBus (timbus.vn) for Hanoi; EBMS (apicms.ebms.vn) for HCMC
  *     (skipped overnight 00:30–04:30 ICT when VinBus confirms no service).
  *
  * Endpoints:
- *   GET /                                              -> health check (version: 6.2)
+ *   GET /                                              -> health check (version: 6.3)
  *   GET /nearby?lat=...&lng=...&dis=1500[&city=auto|hn|hcm][&route=...]
  *                                                      -> GPS nearby stops (auto-detects city)
  *   GET /eta?stationId=...[&city=hn|hcm][&internal=0|1][&source=auto|vinbus|legacy][&compact=1]
- *                                                      -> live ETAs (VinBus primary + fallback)
+ *                                                      -> live ETAs (VinBus primary + HN fusion + fallback)
  *   GET /etas?ids=id1,id2,...[&city=hn|hcm][&mode=preview][&source=auto]
- *                                                      -> batch up to 8 stops per invocation
+ *                                                      -> batch up to 8 stops per invocation (VinBus-only preview)
  *   GET /stops[?city=hn|hcm]                           -> full stop catalog (12h edge cache)
  *   GET /routes[?city=hn|hcm]                          -> full route catalog (12h edge cache)
  */
 
 const RAW_BASE = 'https://raw.githubusercontent.com/thisismartinn/vnbus-pebble/main/data';
-const CACHE_VER = 'timbuyt-v6.2';
+const CACHE_VER = 'timbuyt-v6.3';
+const ETA_CACHE_TTL_SEC = 10;
 
 const TIMBUS_BASE = 'http://timbus.vn/Engine/Business';
 const EBMS_BASE = 'https://apicms.ebms.vn';
@@ -726,8 +730,19 @@ export function normalizeVinbusGrouped(grouped, routeIndex, nowMs = Date.now()) 
       if (!b) continue;
 
       if (b.type === 0) {
-        const sec = Math.round(Number(b.time));
-        if (!Number.isFinite(sec) || sec < 0) continue;
+        const rawSec = Math.round(Number(b.time));
+        if (!Number.isFinite(rawSec) || rawSec < 0) continue;
+        const speedKmh = Math.round(Number(b.speed) || 0);
+        let sec = rawSec;
+        if (b.lastUpdateTime && speedKmh >= 5) {
+          const updMs = Date.parse(b.lastUpdateTime);
+          if (Number.isFinite(updMs)) {
+            const gpsAge = Math.round((nowMs - updMs) / 1000);
+            if (gpsAge > 0 && gpsAge <= 20) {
+              sec = rawSec - Math.min(gpsAge, Math.max(0, rawSec - 15));
+            }
+          }
+        }
         const bDir = (b.direction ?? gDir) === 1 || !inDest ? 1 : 2;
         const bDest = bDir === 2 && inDest ? inDest : outDest || fallbackOut || fallbackIn;
         liveVehicles.push({
@@ -739,7 +754,7 @@ export function normalizeVinbusGrouped(grouped, routeIndex, nowMs = Date.now()) 
           inDest,
           sec,
           dist: Math.round(Number(b.distance) || 0),
-          speed: Math.round(Number(b.speed) || 0),
+          speed: speedKmh,
           plate: String(b.vehicleNumber || b.busId || '').trim(),
           lastUpdateTime: b.lastUpdateTime || null,
           scheduled: false
@@ -1038,12 +1053,12 @@ async function fetchVinbusArrivals(city, stationId, isInternalStation) {
   return { ok: true, data: Array.isArray(payload) ? payload : [] };
 }
 
-async function fetchTimbusEta(stationId) {
+async function fetchTimbusEta(stationId, timeoutMs = 6000) {
   const res = await fetch(`${TIMBUS_BASE}/Vehicle/action.ashx`, {
     method: 'POST',
     headers: TIMBUS_HEADERS,
     body: `act=partremained&State=true&StationID=${encodeURIComponent(stationId)}&FleetOver=`,
-    signal: AbortSignal.timeout(8000)
+    signal: AbortSignal.timeout(timeoutMs)
   });
   const text = await res.text();
   try {
@@ -1051,6 +1066,197 @@ async function fetchTimbusEta(stationId) {
   } catch {
     return { st: false, error: 'Non-JSON upstream response', status: res.status };
   }
+}
+
+export function shouldQueryTimbus(
+  city,
+  isInternal,
+  sourceParam,
+  catStop,
+  nowMs = Date.now(),
+  allowFusion = false
+) {
+  if (!allowFusion || city !== 'hn' || isInternal || sourceParam !== 'auto' || isVietnamOvernight(nowMs)) {
+    return false;
+  }
+  if (!catStop || !Array.isArray(catStop.routes) || catStop.routes.length === 0) {
+    return true;
+  }
+  return catStop.routes.some((r) => !/^(?:E\d+|OCT\d*|OCP\d*|SMC\d*|NIA|METRO)/i.test(String(r || '').trim()));
+}
+
+export function blendHanoiEtaSec(vbSec, tbSec, vbDist, tbDist) {
+  const dist = tbDist > 0 ? tbDist : vbDist;
+  let wTB;
+  let lo;
+  let hi;
+  if (vbDist > 0 && tbDist > 0 && Math.abs(tbDist - vbDist) >= 400) {
+    // Polyline distance mismatch (e.g. Route 84): lean strongly toward TimBus route geometry
+    wTB = 0.80;
+    lo = vbSec * 0.55;
+    hi = vbSec * 2.20;
+  } else if (dist > 0 && dist <= 500) {
+    // Very close bus: protect against single red-light inflation
+    wTB = 0.65;
+    lo = vbSec * 0.60;
+    hi = Math.max(vbSec * 1.65, vbSec + 60);
+  } else if (dist > 0 && dist <= 2500) {
+    // Urban decision window: lean toward TimBus live rolling traffic speeds
+    wTB = 0.70;
+    lo = vbSec * 0.60;
+    hi = vbSec * 2.00;
+  } else {
+    // Far away (> 2.5 km) or unknown distance: balance TimBus with smoother VinBus segment speeds
+    wTB = 0.50;
+    lo = vbSec * 0.65;
+    hi = vbSec * 1.75;
+  }
+  const tbClamped = Math.max(lo, Math.min(hi, tbSec));
+  return Math.max(0, Math.round(wTB * tbClamped + (1 - wTB) * vbSec));
+}
+
+export function fuseHanoiEtas(vbOutput, tbOutput) {
+  if (!tbOutput || !Array.isArray(tbOutput.etas) || tbOutput.etas.length === 0) {
+    return { ...vbOutput, fusedCount: 0 };
+  }
+  const normPlate = (p) => String(p || '').replace(/[^A-Z0-9]/gi, '').toUpperCase();
+  const tbByPlate = new Map();
+  const tbByGroup = new Map();
+
+  for (let i = 0; i < tbOutput.etas.length; i++) {
+    const tb = tbOutput.etas[i];
+    if (!tb || !tb.route) continue;
+    const rKey = String(tb.route).trim().toUpperCase();
+    const gk = `${rKey}|${tb.dir || 1}`;
+    const pk = normPlate(tb.plate);
+    if (pk) {
+      const pKey = `${rKey}|${pk}`;
+      if (!tbByPlate.has(pKey)) tbByPlate.set(pKey, { idx: i, item: tb });
+    }
+    if (!tbByGroup.has(gk)) tbByGroup.set(gk, []);
+    tbByGroup.get(gk).push({ idx: i, item: tb });
+  }
+  for (const list of tbByGroup.values()) {
+    list.sort((a, b) => a.item.sec - b.item.sec);
+  }
+
+  const matchedTbIdx = new Set();
+  const earliestVbLiveByGroup = new Map();
+  const vbEtas = Array.isArray(vbOutput.etas) ? vbOutput.etas : [];
+
+  for (let i = 0; i < vbEtas.length; i++) {
+    const e = vbEtas[i];
+    if (!e || e.scheduled || !e.route) continue;
+    const gk = `${String(e.route).trim().toUpperCase()}|${e.dir || 1}`;
+    if (!earliestVbLiveByGroup.has(gk) || e.sec < earliestVbLiveByGroup.get(gk)) {
+      earliestVbLiveByGroup.set(gk, e.sec);
+    }
+  }
+
+  let fusedCount = 0;
+  const outEtas = [];
+
+  for (let i = 0; i < vbEtas.length; i++) {
+    const e = vbEtas[i];
+    if (!e || !e.route) continue;
+    const rKey = String(e.route).trim().toUpperCase();
+    const gk = `${rKey}|${e.dir || 1}`;
+
+    if (!e.scheduled) {
+      const pk = normPlate(e.plate);
+      const match = pk ? tbByPlate.get(`${rKey}|${pk}`) : null;
+      if (match) {
+        matchedTbIdx.add(match.idx);
+        const tb = match.item;
+        const sec = blendHanoiEtaSec(e.sec, tb.sec, e.dist, tb.dist);
+        const dist = (e.dist > 0 && tb.dist > 0 && Math.abs(tb.dist - e.dist) >= 400)
+          ? tb.dist
+          : (e.dist || tb.dist);
+        outEtas.push({
+          ...e,
+          sec,
+          dist,
+          fused: true
+        });
+        fusedCount++;
+      } else {
+        outEtas.push({ ...e });
+      }
+    } else {
+      const gList = tbByGroup.get(gk);
+      const hasUnmatchedLiveTb = gList
+        ? gList.some((m) => !matchedTbIdx.has(m.idx) && m.item.sec <= 5400)
+        : false;
+      if (!hasUnmatchedLiveTb) {
+        outEtas.push({ ...e });
+      }
+    }
+  }
+
+  for (let i = 0; i < tbOutput.etas.length; i++) {
+    if (matchedTbIdx.has(i)) continue;
+    const tb = tbOutput.etas[i];
+    if (!tb || !tb.route || tb.sec > 5400) continue;
+    const gk = `${String(tb.route).trim().toUpperCase()}|${tb.dir || 1}`;
+    const vbLiveSec = earliestVbLiveByGroup.get(gk);
+    if (vbLiveSec === undefined || tb.sec < vbLiveSec - 30) {
+      outEtas.push({
+        ...tb,
+        scheduled: false,
+        fused: false
+      });
+    }
+  }
+
+  outEtas.sort((a, b) => a.sec - b.sec || (a.scheduled ? 1 : 0) - (b.scheduled ? 1 : 0));
+
+  const byGroup = new Map();
+  for (let i = 0; i < outEtas.length; i++) {
+    const gk = `${String(outEtas[i].route).trim().toUpperCase()}|${outEtas[i].dir || 1}`;
+    if (!byGroup.has(gk)) byGroup.set(gk, []);
+    byGroup.get(gk).push(i);
+  }
+  for (const indices of byGroup.values()) {
+    for (let k = 0; k < indices.length; k++) {
+      outEtas[indices[k]].afterSeconds = k + 1 < indices.length ? outEtas[indices[k + 1]].sec : null;
+    }
+  }
+
+  const dt = outEtas.map((e) => ({
+    Fleet: e.route,
+    FleetCode: `${e.route} (${e.dir === 2 ? 'Về' : 'Đi'} ${e.dest})`,
+    TimeRemained: e.sec,
+    PartRemained: e.dist,
+    Speed: e.speed,
+    BienKiemSoat: e.plate,
+    dir: e.dir,
+    outDest: e.outDest,
+    inDest: e.inDest,
+    fused: Boolean(e.fused),
+    scheduled: Boolean(e.scheduled)
+  }));
+
+  return {
+    etas: outEtas,
+    dt,
+    routes: Array.isArray(vbOutput.routes) ? vbOutput.routes : [],
+    fusedCount
+  };
+}
+
+export function adjustBodyForElapsed(body, elapsedSec) {
+  if (!body || typeof body !== 'object' || !elapsedSec || elapsedSec <= 0) return body;
+  const dec = (orig) => {
+    const n = Number(orig);
+    if (!Number.isFinite(n)) return orig;
+    const floor = n > 45 ? 35 : 0;
+    return Math.max(floor, Math.round(n - elapsedSec));
+  };
+  return {
+    ...body,
+    etas: Array.isArray(body.etas) ? body.etas.map((e) => ({ ...e, sec: dec(e.sec) })) : body.etas,
+    dt: Array.isArray(body.dt) ? body.dt.map((d) => ({ ...d, TimeRemained: dec(d.TimeRemained) })) : body.dt
+  };
 }
 
 async function fetchEbmsPredictions(stationId) {
@@ -1141,6 +1347,7 @@ async function resolveSingleStationEta({
   cache,
   ctx,
   origin,
+  allowFusion = false,
   nowMs = Date.now()
 }) {
   const sidNum = Number(stationId);
@@ -1151,21 +1358,31 @@ async function resolveSingleStationEta({
     isInternal = catStop ? Boolean(catStop.isInternal) : sidNum >= 100000;
   }
 
+  const doFuse = shouldQueryTimbus(city, isInternal, sourceParam, catStop, nowMs, allowFusion);
   const cacheKey = new Request(
-    `${origin}/eta?v=${CACHE_VER}&city=${city}&stationId=${stationId}&source=${encodeURIComponent(sourceParam)}&internal=${isInternal ? 1 : 0}`,
+    `${origin}/eta?v=${CACHE_VER}&city=${city}&stationId=${stationId}&source=${encodeURIComponent(sourceParam)}&internal=${isInternal ? 1 : 0}&fuse=${doFuse ? 1 : 0}`,
     { method: 'GET' }
   );
   const cached = await cache.match(cacheKey);
   if (cached) {
     try {
       const body = await cached.clone().json();
-      return { status: 200, body, cachedResponse: cached, maxAge: 15 };
+      const elapsedSec = body.fetchedAt
+        ? Math.max(0, Math.min(20, Math.round((nowMs - Number(body.fetchedAt)) / 1000)))
+        : 0;
+      const adjusted = elapsedSec > 0 ? adjustBodyForElapsed(body, elapsedSec) : body;
+      return {
+        status: 200,
+        body: adjusted,
+        maxAge: Math.max(1, ETA_CACHE_TTL_SEC - elapsedSec)
+      };
     } catch {}
   }
 
   let vinbusEmptyOk = false;
+  let prefetchedTb = undefined;
 
-  // 1. VinBus primary (both HN & HCMC), querying primary + merged VB aliases in parallel
+  // 1. VinBus primary (both HN & HCMC), querying primary + merged VB aliases (+ HN TimBus fusion) in parallel
   if (sourceParam !== 'legacy' && sourceParam !== 'timbus' && sourceParam !== 'ebms') {
     const vbQueries = [{ id: String(stationId), internal: isInternal }];
     const vbIds = catStop && Array.isArray(catStop.vbIds) ? catStop.vbIds : [];
@@ -1176,11 +1393,15 @@ async function resolveSingleStationEta({
       }
     }
 
-    const vbResults = await Promise.all(
+    const vbPromise = Promise.all(
       vbQueries.map((q) =>
         fetchVinbusArrivals(city, q.id, q.internal).catch((err) => ({ ok: false, error: String(err) }))
       )
     );
+    const tbPromise = doFuse ? fetchTimbusEta(stationId, 2000).catch(() => null) : Promise.resolve(undefined);
+
+    const [vbResults, tbRes] = await Promise.all([vbPromise, tbPromise]);
+    prefetchedTb = tbRes;
 
     let anyOk = false;
     const normalizedList = [];
@@ -1194,23 +1415,34 @@ async function resolveSingleStationEta({
     }
 
     if (normalizedList.length > 0) {
-      const { etas, dt, routes } = mergeVinbusOutputs(normalizedList);
+      let merged = mergeVinbusOutputs(normalizedList);
+      let source = 'vinbus';
+      if (prefetchedTb && prefetchedTb.st === true && Array.isArray(prefetchedTb.dt)) {
+        const tbNorm = normalizeTimbusDt(prefetchedTb.dt, routeIndex);
+        const fused = fuseHanoiEtas(merged, tbNorm);
+        merged = { etas: fused.etas, dt: fused.dt, routes: fused.routes };
+        if (fused.fusedCount > 0) {
+          source = 'vinbus+timbus';
+        }
+      }
+      const { etas, dt, routes } = merged;
       const body = {
         success: true,
         st: true,
         city,
-        source: 'vinbus',
+        source,
         isInternalStation: isInternal,
+        fetchedAt: nowMs,
         etas,
         dt,
         routes,
         ...(etas.length === 0 ? { msg: 'No live buses' } : {})
       };
       const cacheResp = new Response(JSON.stringify(body), {
-        headers: corsHeaders('public, max-age=15')
+        headers: corsHeaders(`public, max-age=${ETA_CACHE_TTL_SEC}`)
       });
       ctx.waitUntil(cache.put(cacheKey, cacheResp));
-      return { status: 200, body, maxAge: 15 };
+      return { status: 200, body, maxAge: ETA_CACHE_TTL_SEC };
     }
 
     if (anyOk) vinbusEmptyOk = true;
@@ -1222,6 +1454,7 @@ async function resolveSingleStationEta({
         city,
         source: 'vinbus',
         isInternalStation: isInternal,
+        fetchedAt: nowMs,
         etas: [],
         dt: [],
         routes: [],
@@ -1229,21 +1462,25 @@ async function resolveSingleStationEta({
       };
       if (vinbusEmptyOk) {
         const cacheResp = new Response(JSON.stringify(body), {
-          headers: corsHeaders('public, max-age=15')
+          headers: corsHeaders(`public, max-age=${ETA_CACHE_TTL_SEC}`)
         });
         ctx.waitUntil(cache.put(cacheKey, cacheResp));
       }
-      return { status: 200, body, maxAge: 15 };
+      return { status: 200, body, maxAge: ETA_CACHE_TTL_SEC };
     }
   }
 
   // 2. Legacy fallback: TimBus (HN) or EBMS (HCMC)
   if (city === 'hn') {
     let tbPayload;
-    try {
-      tbPayload = await fetchTimbusEta(stationId);
-    } catch (err) {
-      tbPayload = { st: false, error: String(err) };
+    if (prefetchedTb !== undefined) {
+      tbPayload = prefetchedTb;
+    } else {
+      try {
+        tbPayload = await fetchTimbusEta(stationId);
+      } catch (err) {
+        tbPayload = { st: false, error: String(err) };
+      }
     }
 
     if (tbPayload && tbPayload.success === true && tbPayload.st === false && tbPayload.dt === null) {
@@ -1253,14 +1490,15 @@ async function resolveSingleStationEta({
         city: 'hn',
         source: 'timbus-fallback',
         isInternalStation: false,
+        fetchedAt: nowMs,
         etas: [],
         dt: [],
         routes: [],
         msg: 'No live buses'
       };
-      const cacheResp = new Response(JSON.stringify(body), { headers: corsHeaders('public, max-age=10') });
+      const cacheResp = new Response(JSON.stringify(body), { headers: corsHeaders(`public, max-age=${ETA_CACHE_TTL_SEC}`) });
       ctx.waitUntil(cache.put(cacheKey, cacheResp));
-      return { status: 200, body, maxAge: 10 };
+      return { status: 200, body, maxAge: ETA_CACHE_TTL_SEC };
     }
 
     if (tbPayload && tbPayload.st === true && Array.isArray(tbPayload.dt)) {
@@ -1271,14 +1509,15 @@ async function resolveSingleStationEta({
         city: 'hn',
         source: 'timbus-fallback',
         isInternalStation: false,
+        fetchedAt: nowMs,
         etas,
         dt,
         routes: [],
         ...(etas.length === 0 ? { msg: 'No live buses' } : {})
       };
-      const cacheResp = new Response(JSON.stringify(body), { headers: corsHeaders('public, max-age=10') });
+      const cacheResp = new Response(JSON.stringify(body), { headers: corsHeaders(`public, max-age=${ETA_CACHE_TTL_SEC}`) });
       ctx.waitUntil(cache.put(cacheKey, cacheResp));
-      return { status: 200, body, maxAge: 10 };
+      return { status: 200, body, maxAge: ETA_CACHE_TTL_SEC };
     }
 
     if (vinbusEmptyOk) {
@@ -1288,14 +1527,15 @@ async function resolveSingleStationEta({
         city: 'hn',
         source: 'vinbus',
         isInternalStation: isInternal,
+        fetchedAt: nowMs,
         etas: [],
         dt: [],
         routes: [],
         msg: 'No live buses'
       };
-      const cacheResp = new Response(JSON.stringify(body), { headers: corsHeaders('public, max-age=15') });
+      const cacheResp = new Response(JSON.stringify(body), { headers: corsHeaders(`public, max-age=${ETA_CACHE_TTL_SEC}`) });
       ctx.waitUntil(cache.put(cacheKey, cacheResp));
-      return { status: 200, body, maxAge: 15 };
+      return { status: 200, body, maxAge: ETA_CACHE_TTL_SEC };
     }
 
     return {
@@ -1489,7 +1729,8 @@ export default {
           catStop,
           cache,
           ctx,
-          origin: url.origin
+          origin: url.origin,
+          allowFusion: true
         });
 
         if (result.status !== 200) {
@@ -1499,13 +1740,9 @@ export default {
           });
         }
 
-        if (!compactParam && result.cachedResponse) {
-          return result.cachedResponse;
-        }
-
         const outBody = compactParam ? formatEtaCompactBody(result.body) : result.body;
         return new Response(JSON.stringify(outBody), {
-          headers: corsHeaders(`public, max-age=${result.maxAge || 15}`)
+          headers: corsHeaders(`public, max-age=${result.maxAge || ETA_CACHE_TTL_SEC}`)
         });
       }
 
@@ -1543,7 +1780,8 @@ export default {
               catStop,
               cache,
               ctx,
-              origin: url.origin
+              origin: url.origin,
+              allowFusion: false
             });
           })
         );
@@ -1562,10 +1800,10 @@ export default {
         return new Response(
           JSON.stringify({
             city,
-            version: '6.2',
+            version: '6.3',
             results
           }),
-          { headers: corsHeaders('public, max-age=15') }
+          { headers: corsHeaders(`public, max-age=${ETA_CACHE_TTL_SEC}`) }
         );
       }
 
@@ -1573,7 +1811,7 @@ export default {
         JSON.stringify({
           service: 'timbuyt-proxy',
           ok: true,
-          version: '6.2',
+          version: '6.3',
           cities: ['hn', 'hcm'],
           endpoints: ['/nearby', '/eta', '/etas', '/stops', '/routes'],
           upstreams: ['vbservice-api.vinbus.vn', 'timbus.vn', 'apicms.ebms.vn']

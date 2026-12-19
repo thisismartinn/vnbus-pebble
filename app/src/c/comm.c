@@ -113,11 +113,27 @@ static void handle_status(int status) {
   }
 }
 
+static bool read_i32(DictionaryIterator *iter, uint32_t key, int32_t *out) {
+  Tuple *t = dict_find(iter, key);
+  if (!t) return false;
+  *out = t->value->int32;
+  return true;
+}
+
+static bool read_str(DictionaryIterator *iter, uint32_t key, char *dst, size_t sz, bool non_empty) {
+  Tuple *t = dict_find(iter, key);
+  if (!t) return false;
+  const char *cs = t->value->cstring;
+  if (non_empty && !cs[0]) return false;
+  hb_strcopy(dst, sz, cs);
+  return true;
+}
+
 static void inbox_received_cb(DictionaryIterator *iter, void *ctx) {
   (void)ctx;
+  int32_t v;
 
-  Tuple *t_ready = dict_find(iter, MESSAGE_KEY_JSReady);
-  if (t_ready) {
+  if (dict_find(iter, MESSAGE_KEY_JSReady)) {
     g_app.js_ready = true;
     g_app.offline_failed = false;
     if (s_pending_cmd != 0) {
@@ -127,75 +143,59 @@ static void inbox_received_cb(DictionaryIterator *iter, void *ctx) {
     }
   }
 
-  Tuple *t_alert = dict_find(iter, MESSAGE_KEY_ConfigAlertMin);
-  if (t_alert && t_alert->value->int32 >= 1 && t_alert->value->int32 <= 10) {
-    g_app.alert_lead_min = (uint8_t)t_alert->value->int32;
+  if (read_i32(iter, MESSAGE_KEY_ConfigAlertMin, &v) && v >= 1 && v <= 10) {
+    g_app.alert_lead_min = (uint8_t)v;
     hb_storage_save();
   }
 
-  Tuple *t_city = dict_find(iter, MESSAGE_KEY_ConfigCity);
-  if (t_city) {
-    hb_storage_set_city((uint8_t)t_city->value->int32);
+  if (read_i32(iter, MESSAGE_KEY_ConfigCity, &v)) {
+    hb_storage_set_city((uint8_t)v);
   }
 
-  Tuple *t_acc = dict_find(iter, MESSAGE_KEY_GpsAcc);
-  if (t_acc) g_app.gps_acc_m = (int16_t)t_acc->value->int32;
-
-  Tuple *t_loc = dict_find(iter, MESSAGE_KEY_GpsLoc);
-  if (t_loc) {
-    const char *loc = t_loc->value->cstring;
-    if (loc[0]) hb_strcopy(g_app.gps_loc, sizeof(g_app.gps_loc), loc);
-  }
-  if (t_acc || t_loc) {
+  bool got_acc = read_i32(iter, MESSAGE_KEY_GpsAcc, &v);
+  if (got_acc) g_app.gps_acc_m = (int16_t)v;
+  bool got_loc = read_str(iter, MESSAGE_KEY_GpsLoc, g_app.gps_loc, sizeof(g_app.gps_loc), true);
+  if (got_acc || got_loc) {
     hb_find_window_redraw();
   }
 
-  Tuple *t_status = dict_find(iter, MESSAGE_KEY_Status);
-  if (t_status && t_status->value->int32 != HB_STATUS_OK &&
-      t_status->value->int32 != HB_STATUS_CHECKING) {
-    handle_status((int)t_status->value->int32);
+  if (read_i32(iter, MESSAGE_KEY_Status, &v) && v != HB_STATUS_OK && v != HB_STATUS_CHECKING) {
+    handle_status((int)v);
     return;
   }
 
   // Incoming nearby stop list item OR in-place live preview patch (omits StopCount)
-  Tuple *t_stop_idx = dict_find(iter, MESSAGE_KEY_StopIdx);
-  if (t_stop_idx) {
-    int idx = (int)t_stop_idx->value->int32;
-    Tuple *t_cnt = dict_find(iter, MESSAGE_KEY_StopCount);
-    Tuple *t_id = dict_find(iter, MESSAGE_KEY_StopId);
-    Tuple *t_dir = dict_find(iter, MESSAGE_KEY_StopDir);
-    Tuple *t_nr = dict_find(iter, MESSAGE_KEY_StopNextRoute);
-    Tuple *t_nm = dict_find(iter, MESSAGE_KEY_StopNextMin);
+  int32_t stop_idx;
+  if (read_i32(iter, MESSAGE_KEY_StopIdx, &stop_idx)) {
+    int32_t cnt, sid;
+    bool has_cnt = read_i32(iter, MESSAGE_KEY_StopCount, &cnt);
+    bool has_id  = read_i32(iter, MESSAGE_KEY_StopId, &sid);
 
-    if (!t_cnt) {
+    if (!has_cnt) {
       // In-place live preview patch for an existing stop row
-      if (idx >= 0 && idx < g_app.stop_count && t_id && g_app.stops[idx].id == t_id->value->int32) {
-        HbStop *s = &g_app.stops[idx];
-        if (t_dir) s->dir = (uint8_t)t_dir->value->int32;
-        if (t_nr) hb_strcopy(s->next_route, sizeof(s->next_route), t_nr->value->cstring);
-        if (t_nm) s->next_min = (int16_t)t_nm->value->int32;
+      if (stop_idx >= 0 && stop_idx < g_app.stop_count && has_id && g_app.stops[stop_idx].id == sid) {
+        HbStop *s = &g_app.stops[stop_idx];
+        if (read_i32(iter, MESSAGE_KEY_StopDir, &v)) s->dir = (uint8_t)v;
+        read_str(iter, MESSAGE_KEY_StopNextRoute, s->next_route, sizeof(s->next_route), false);
+        if (read_i32(iter, MESSAGE_KEY_StopNextMin, &v)) s->next_min = (int16_t)v;
         hb_find_window_refresh_stops();
       }
       return;
     }
 
-    int c = (int)t_cnt->value->int32;
-    if (c > HB_MAX_STOPS) c = HB_MAX_STOPS;
-    if (idx == 0) g_app.stop_count = (uint8_t)c;
-    if (idx >= 0 && idx < HB_MAX_STOPS) {
-      HbStop *s = &g_app.stops[idx];
+    if (cnt > HB_MAX_STOPS) cnt = HB_MAX_STOPS;
+    if (stop_idx == 0) g_app.stop_count = (uint8_t)cnt;
+    if (stop_idx >= 0 && stop_idx < HB_MAX_STOPS) {
+      HbStop *s = &g_app.stops[stop_idx];
       memset(s, 0, sizeof(*s));
-      Tuple *t_name = dict_find(iter, MESSAGE_KEY_StopName);
-      Tuple *t_dist = dict_find(iter, MESSAGE_KEY_StopDist);
+      if (has_id) s->id = sid;
+      read_str(iter, MESSAGE_KEY_StopName, s->name, sizeof(s->name), false);
+      if (read_i32(iter, MESSAGE_KEY_StopDist, &v)) s->dist_m = (int16_t)v;
+      if (read_i32(iter, MESSAGE_KEY_StopDir, &v)) s->dir = (uint8_t)v;
+      read_str(iter, MESSAGE_KEY_StopNextRoute, s->next_route, sizeof(s->next_route), false);
+      s->next_min = read_i32(iter, MESSAGE_KEY_StopNextMin, &v) ? (int16_t)v : -1;
 
-      if (t_id) s->id = t_id->value->int32;
-      if (t_name) hb_strcopy(s->name, sizeof(s->name), t_name->value->cstring);
-      if (t_dist) s->dist_m = (int16_t)t_dist->value->int32;
-      if (t_dir) s->dir = (uint8_t)t_dir->value->int32;
-      if (t_nr) hb_strcopy(s->next_route, sizeof(s->next_route), t_nr->value->cstring);
-      s->next_min = t_nm ? (int16_t)t_nm->value->int32 : -1;
-
-      if (idx + 1 >= g_app.stop_count) {
+      if (stop_idx + 1 >= g_app.stop_count) {
         g_app.stops_loading = false;
         hb_find_window_on_stops_ready();
       }
@@ -204,31 +204,20 @@ static void inbox_received_cb(DictionaryIterator *iter, void *ctx) {
   }
 
   // Incoming live ETA item for active stop (or resolved GPS-dynamic saved route)
-  Tuple *t_eta_idx = dict_find(iter, MESSAGE_KEY_EtaIdx);
-  Tuple *t_eta_cnt = dict_find(iter, MESSAGE_KEY_EtaCount);
-  if (t_eta_cnt || t_eta_idx) {
-    Tuple *t_sid = dict_find(iter, MESSAGE_KEY_EtaStopId);
-    Tuple *t_sname = dict_find(iter, MESSAGE_KEY_EtaStopName);
-    Tuple *t_sdir = dict_find(iter, MESSAGE_KEY_EtaStopDir);
-    Tuple *t_poll = dict_find(iter, MESSAGE_KEY_PollSec);
-    Tuple *t_sroutes = dict_find(iter, MESSAGE_KEY_StopRoutes);
+  int32_t eta_idx = 0, eta_cnt = 0;
+  bool has_eta_idx = read_i32(iter, MESSAGE_KEY_EtaIdx, &eta_idx);
+  bool has_eta_cnt = read_i32(iter, MESSAGE_KEY_EtaCount, &eta_cnt);
+  if (has_eta_cnt || has_eta_idx) {
+    if (read_i32(iter, MESSAGE_KEY_EtaStopId, &v)) g_app.active_stop_id = v;
+    read_str(iter, MESSAGE_KEY_EtaStopName, g_app.active_stop_name, sizeof(g_app.active_stop_name), true);
+    if (read_i32(iter, MESSAGE_KEY_EtaStopDir, &v)) g_app.active_stop_dir = (uint8_t)v;
+    if (read_i32(iter, MESSAGE_KEY_PollSec, &v) && v >= 10) g_app.poll_sec = (int16_t)v;
+    read_str(iter, MESSAGE_KEY_StopRoutes, g_app.active_stop_routes, sizeof(g_app.active_stop_routes), false);
 
-    if (t_sid) g_app.active_stop_id = t_sid->value->int32;
-    if (t_sname) {
-      const char *sn = t_sname->value->cstring;
-      if (sn[0]) hb_strcopy(g_app.active_stop_name, sizeof(g_app.active_stop_name), sn);
-    }
-    if (t_sdir) g_app.active_stop_dir = (uint8_t)t_sdir->value->int32;
-    if (t_poll && t_poll->value->int32 >= 10) g_app.poll_sec = (int16_t)t_poll->value->int32;
-    if (t_sroutes) {
-      hb_strcopy(g_app.active_stop_routes, sizeof(g_app.active_stop_routes), t_sroutes->value->cstring);
-    }
-
-    int cnt = t_eta_cnt ? (int)t_eta_cnt->value->int32 : g_app.eta_count;
+    int cnt = has_eta_cnt ? (int)eta_cnt : g_app.eta_count;
     if (cnt > HB_MAX_ETAS) cnt = HB_MAX_ETAS;
     if (cnt == 0) {
-      Tuple *t_reason = dict_find(iter, MESSAGE_KEY_EtaDir);
-      g_app.active_stop_empty_reason = t_reason ? (uint8_t)t_reason->value->int32 : HB_EMPTY_CLOSED;
+      g_app.active_stop_empty_reason = read_i32(iter, MESSAGE_KEY_EtaDir, &v) ? (uint8_t)v : HB_EMPTY_CLOSED;
       g_app.eta_count = 0;
       g_app.tracker_loading = false;
       g_app.last_eta_sync = time(NULL);
@@ -242,25 +231,18 @@ static void inbox_received_cb(DictionaryIterator *iter, void *ctx) {
       return;
     }
 
-    int idx = t_eta_idx ? (int)t_eta_idx->value->int32 : 0;
+    int idx = has_eta_idx ? (int)eta_idx : 0;
     if (idx == 0) g_app.eta_count = (uint8_t)cnt;
 
     if (idx >= 0 && idx < HB_MAX_ETAS) {
       HbBusEta *b = &g_app.etas[idx];
       memset(b, 0, sizeof(*b));
-      Tuple *t_rt = dict_find(iter, MESSAGE_KEY_EtaRoute);
-      Tuple *t_dst = dict_find(iter, MESSAGE_KEY_EtaDest);
-      Tuple *t_sec = dict_find(iter, MESSAGE_KEY_EtaSec);
-      Tuple *t_dir = dict_find(iter, MESSAGE_KEY_EtaDir);
-      Tuple *t_od = dict_find(iter, MESSAGE_KEY_EtaOutDest);
-      Tuple *t_id2 = dict_find(iter, MESSAGE_KEY_EtaInDest);
-
-      if (t_rt) hb_strcopy(b->route, sizeof(b->route), t_rt->value->cstring);
-      if (t_dst) hb_strcopy(b->dest, sizeof(b->dest), t_dst->value->cstring);
-      if (t_sec) b->sec_left = (int16_t)t_sec->value->int32;
-      if (t_dir) b->dir = (uint8_t)t_dir->value->int32;
-      if (t_od) hb_strcopy(b->out_dest, sizeof(b->out_dest), t_od->value->cstring);
-      if (t_id2) hb_strcopy(b->in_dest, sizeof(b->in_dest), t_id2->value->cstring);
+      read_str(iter, MESSAGE_KEY_EtaRoute, b->route, sizeof(b->route), false);
+      read_str(iter, MESSAGE_KEY_EtaDest, b->dest, sizeof(b->dest), false);
+      if (read_i32(iter, MESSAGE_KEY_EtaSec, &v)) b->sec_left = (int16_t)v;
+      if (read_i32(iter, MESSAGE_KEY_EtaDir, &v)) b->dir = (uint8_t)v;
+      read_str(iter, MESSAGE_KEY_EtaOutDest, b->out_dest, sizeof(b->out_dest), false);
+      read_str(iter, MESSAGE_KEY_EtaInDest, b->in_dest, sizeof(b->in_dest), false);
 
       // Update cached terminus & last stop for saved routes if matched
       int sidx = hb_saved_find(b->route);
@@ -308,7 +290,11 @@ void hb_comm_init(void) {
   });
   app_message_register_inbox_received(inbox_received_cb);
   app_message_register_outbox_failed(outbox_failed_cb);
+#ifdef PBL_PLATFORM_APLITE
+  app_message_open(352, 160);
+#else
   app_message_open(512, 256);
+#endif
 }
 
 void hb_comm_deinit(void) {
