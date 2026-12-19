@@ -881,7 +881,8 @@ function parseEtaPayload(data) {
         sec: sec,
         dir: e.dir || 1,
         outDest: shortenDestName(e.outDest || ''),
-        inDest: shortenDestName(e.inDest || '')
+        inDest: shortenDestName(e.inDest || ''),
+        scheduled: Boolean(e.scheduled)
       });
     }
     rich.sort(function (a, b) { return a.sec - b.sec; });
@@ -905,7 +906,8 @@ function parseEtaPayload(data) {
         sec: rSec,
         dir: parsed.dir,
         outDest: outD,
-        inDest: inD
+        inDest: inD,
+        scheduled: Boolean(row.scheduled)
       });
     }
     list.sort(function (a, b) { return a.sec - b.sec; });
@@ -935,7 +937,8 @@ function fetchStopEtasLive(city, stationId, isInternal, cb, bypassCache) {
         sec: Math.max(0, item.sec - ageSec),
         dir: item.dir,
         outDest: item.outDest,
-        inDest: item.inDest
+        inDest: item.inDest,
+        scheduled: Boolean(item.scheduled)
       });
     }
     cb(null, adjusted, cached.vbRoutes || []);
@@ -1068,11 +1071,62 @@ function sendStopPreviewPatch(idx, stop) {
   });
 }
 
+// Keep one soonest bus per unique (route, dir) so busy stops show every serving route
+// without duplicate route badges crowding out 90/107. On single-route stops, include 1
+// follow-up bus spaced >= 90s later so commuters still see the backup bus.
+function selectWatchEtas(etas, filterRoute, maxCount) {
+  var cap = maxCount || 10;
+  if (!Array.isArray(etas) || etas.length === 0) return [];
+  var sorted = etas.slice(0);
+  sorted.sort(function (a, b) {
+    var d = (a.sec || 0) - (b.sec || 0);
+    if (d !== 0) return d;
+    return (a.scheduled ? 1 : 0) - (b.scheduled ? 1 : 0);
+  });
+
+  var seen = {};
+  var lastSecByKey = {};
+  var primary = [];
+  var extras = [];
+  for (var i = 0; i < sorted.length; i++) {
+    var e = sorted[i];
+    if (!e || !e.route) continue;
+    var key = String(e.route).trim().toUpperCase() + '|' + (e.dir || 1);
+    if (!seen[key]) {
+      seen[key] = true;
+      lastSecByKey[key] = e.sec || 0;
+      primary.push(e);
+    } else if ((e.sec || 0) - lastSecByKey[key] >= 90) {
+      lastSecByKey[key] = e.sec || 0;
+      extras.push(e);
+    }
+  }
+
+  // Guarantee a saved/filtered route makes the watch cut even at a 13+ route hub
+  var fNorm = filterRoute ? String(filterRoute).trim().toUpperCase() : '';
+  if (fNorm) {
+    for (var j = 1; j < primary.length; j++) {
+      if (String(primary[j].route).trim().toUpperCase() === fNorm) {
+        var hit = primary.splice(j, 1)[0];
+        primary.unshift(hit);
+        break;
+      }
+    }
+  }
+
+  var out = primary.slice(0, cap);
+  if (out.length === 1 && extras.length > 0 && cap >= 2) {
+    out.push(extras[0]);
+  }
+  return out;
+}
+
 function sendEtasToWatch(city, stopId, stopName, stopDir, etas, stopRoutes, filterRoute, vbRoutes) {
-  var count = Math.min(etas.length, 10);
+  var selected = selectWatchEtas(etas, filterRoute, 10);
+  var count = selected.length;
   var pollSec = 60;
   if (count > 0) {
-    var lead = etas[0].sec;
+    var lead = selected[0].sec;
     if (lead <= 180) pollSec = 15;
     else if (lead <= 600) pollSec = 30;
     else pollSec = 45;
@@ -1092,7 +1146,7 @@ function sendEtasToWatch(city, stopId, stopName, stopDir, etas, stopRoutes, filt
     return;
   }
   for (var i = 0; i < count; i++) {
-    var b = etas[i];
+    var b = selected[i];
     enqueueMessage({
       Status: 0,
       EtaStopId: stopId,

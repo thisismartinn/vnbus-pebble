@@ -1,5 +1,5 @@
 /**
- * TimBuyt — Unified Cloudflare Worker for Hanoi & Ho Chi Minh City (v6.1)
+ * TimBuyt — Unified Cloudflare Worker for Hanoi & Ho Chi Minh City (v6.2)
  *
  * Serves both regions from one Worker endpoint:
  *   - Hanoi (hn): 4,584 stops & 181 routes (TimBus + VinBus HN, 153 merged VB aliases)
@@ -9,11 +9,12 @@
  *   - Primary (HN & HCMC): VinBus API (https://vbservice-api.vinbus.vn, HTTPS-native,
  *     zero Cloudflare blocking, AES-256-CBC decrypted in-Worker, 15s edge cache).
  *     Queries primary stop + any merged `VB:<id>` aliases in parallel & deduplicates live buses.
+ *     Includes next scheduled terminus departure (`type: 1`) when a route has no live bus en route yet.
  *   - Automatic fallback: TimBus (timbus.vn) for Hanoi; EBMS (apicms.ebms.vn) for HCMC
  *     (skipped overnight 00:30–04:30 ICT when VinBus confirms no service).
  *
  * Endpoints:
- *   GET /                                              -> health check (version: 6.1)
+ *   GET /                                              -> health check (version: 6.2)
  *   GET /nearby?lat=...&lng=...&dis=1500[&city=auto|hn|hcm][&route=...]
  *                                                      -> GPS nearby stops (auto-detects city)
  *   GET /eta?stationId=...[&city=hn|hcm][&internal=0|1][&source=auto|vinbus|legacy][&compact=1]
@@ -25,7 +26,7 @@
  */
 
 const RAW_BASE = 'https://raw.githubusercontent.com/thisismartinn/vnbus-pebble/main/data';
-const CACHE_VER = 'timbuyt-v6.1';
+const CACHE_VER = 'timbuyt-v6.2';
 
 const TIMBUS_BASE = 'http://timbus.vn/Engine/Business';
 const EBMS_BASE = 'https://apicms.ebms.vn';
@@ -637,7 +638,50 @@ export async function decryptVinbusHex(hex) {
   }
 }
 
-export function normalizeVinbusGrouped(grouped, routeIndex) {
+export function parseVinbusScheduledSec(b, nowMs = Date.now()) {
+  if (!b || typeof b !== 'object') return null;
+  if (b.time !== undefined && b.time !== null && b.time !== '') {
+    const t = Math.round(Number(b.time));
+    if (Number.isFinite(t) && t >= 0) return t;
+  }
+  const info = String(b.info || '').trim();
+  if (info) {
+    if (/^<\s*1\s*(?:m|min|phút)/i.test(info) || /sắp\s+đến|arriving/i.test(info)) {
+      return 30;
+    }
+    const hm = info.match(/(\d+)\s*(?:hours|hour|hrs|hr|giờ|h)(?:\s+(\d+)\s*(?:minutes|minute|mins|min|phút|m))?/i);
+    if (hm) {
+      const hrs = parseInt(hm[1], 10);
+      const mins = hm[2] ? parseInt(hm[2], 10) : 0;
+      if (Number.isFinite(hrs) && Number.isFinite(mins)) return hrs * 3600 + mins * 60;
+    }
+    const mm = info.match(/(\d+)\s*(?:minutes|minute|mins|min|phút|m)\b/i);
+    if (mm) {
+      const mins = parseInt(mm[1], 10);
+      if (Number.isFinite(mins) && mins >= 0) return mins * 60;
+    }
+    const sm = info.match(/(\d+)\s*(?:seconds|second|secs|sec|giây|s)\b/i);
+    if (sm) {
+      const secs = parseInt(sm[1], 10);
+      if (Number.isFinite(secs) && secs >= 0) return secs;
+    }
+  }
+  const st = String(b.status || '').trim();
+  const tm = st.match(/^(\d{1,2}):(\d{2})$/);
+  if (tm) {
+    const h = parseInt(tm[1], 10);
+    const m = parseInt(tm[2], 10);
+    if (h >= 0 && h < 24 && m >= 0 && m < 60) {
+      const curIctMin = (((Math.floor(nowMs / 60000) + 420) % 1440) + 1440) % 1440;
+      let diffMin = h * 60 + m - curIctMin;
+      if (diffMin < -720) diffMin += 1440;
+      if (diffMin >= 0 && diffMin <= 180) return diffMin * 60;
+    }
+  }
+  return null;
+}
+
+export function normalizeVinbusGrouped(grouped, routeIndex, nowMs = Date.now()) {
   const etas = [];
   const routes = [];
   if (!Array.isArray(grouped)) {
@@ -662,7 +706,7 @@ export function normalizeVinbusGrouped(grouped, routeIndex) {
     const routeNo = (rMeta && rMeta.no) || aliasNo || rawNo;
     if (!routeNo) continue;
 
-    const nameParts = String(g.routeName || '').normalize('NFC').split(/\s+-\s+/);
+    const nameParts = String(g.routeName || '').normalize('NFC').split(/\s+[-–—]\s+/);
     const fallbackIn = nameParts.length >= 2 ? shortenDestName(nameParts[0]) : '';
     const fallbackOut = nameParts.length >= 2 ? shortenDestName(nameParts[nameParts.length - 1]) : '';
 
@@ -680,10 +724,10 @@ export function normalizeVinbusGrouped(grouped, routeIndex) {
     for (let j = 0; j < items.length; j++) {
       const b = items[j];
       if (!b) continue;
-      const sec = Math.round(Number(b.time));
-      if (!Number.isFinite(sec) || sec < 0) continue;
 
       if (b.type === 0) {
+        const sec = Math.round(Number(b.time));
+        if (!Number.isFinite(sec) || sec < 0) continue;
         const bDir = (b.direction ?? gDir) === 1 || !inDest ? 1 : 2;
         const bDest = bDir === 2 && inDest ? inDest : outDest || fallbackOut || fallbackIn;
         liveVehicles.push({
@@ -697,9 +741,12 @@ export function normalizeVinbusGrouped(grouped, routeIndex) {
           dist: Math.round(Number(b.distance) || 0),
           speed: Math.round(Number(b.speed) || 0),
           plate: String(b.vehicleNumber || b.busId || '').trim(),
-          lastUpdateTime: b.lastUpdateTime || null
+          lastUpdateTime: b.lastUpdateTime || null,
+          scheduled: false
         });
       } else if (b.type === 1) {
+        const sec = parseVinbusScheduledSec(b, nowMs);
+        if (sec === null || !Number.isFinite(sec) || sec < 0) continue;
         scheduled.push({
           sec,
           min: Math.max(0, Math.round(sec / 60)),
@@ -712,10 +759,32 @@ export function normalizeVinbusGrouped(grouped, routeIndex) {
     liveVehicles.sort((a, b) => a.sec - b.sec);
     scheduled.sort((a, b) => a.sec - b.sec);
 
-    for (let j = 0; j < liveVehicles.length; j++) {
-      liveVehicles[j].afterSeconds =
-        j + 1 < liveVehicles.length ? liveVehicles[j + 1].sec : null;
-      etas.push(liveVehicles[j]);
+    if (liveVehicles.length > 0) {
+      for (let j = 0; j < liveVehicles.length; j++) {
+        liveVehicles[j].afterSeconds =
+          j + 1 < liveVehicles.length ? liveVehicles[j + 1].sec : null;
+        etas.push(liveVehicles[j]);
+      }
+    } else if (scheduled.length > 0 && scheduled[0].sec <= 5400) {
+      // Terminus-adjacent stops (e.g. 311 Kim Ma for routes 90 & 107) often have no GPS bus en route yet;
+      // promote the next scheduled departure within 90 min so the route stays visible continuously.
+      const s0 = scheduled[0];
+      etas.push({
+        route: routeNo,
+        routeId: rMeta ? rMeta.id : rawRouteId,
+        dir,
+        dest,
+        outDest,
+        inDest,
+        sec: s0.sec,
+        dist: 0,
+        speed: -1,
+        plate: '',
+        lastUpdateTime: null,
+        scheduled: true,
+        departureTime: s0.departureTime || null,
+        afterSeconds: scheduled.length > 1 ? scheduled[1].sec : null
+      });
     }
 
     routes.push({
@@ -732,7 +801,7 @@ export function normalizeVinbusGrouped(grouped, routeIndex) {
     });
   }
 
-  etas.sort((a, b) => a.sec - b.sec);
+  etas.sort((a, b) => a.sec - b.sec || (a.scheduled ? 1 : 0) - (b.scheduled ? 1 : 0));
 
   const dt = etas.map((e) => ({
     Fleet: e.route,
@@ -743,7 +812,8 @@ export function normalizeVinbusGrouped(grouped, routeIndex) {
     BienKiemSoat: e.plate,
     dir: e.dir,
     outDest: e.outDest,
-    inDest: e.inDest
+    inDest: e.inDest,
+    scheduled: Boolean(e.scheduled)
   }));
 
   return { etas, dt, routes };
@@ -756,6 +826,7 @@ export function mergeVinbusOutputs(outputs) {
 
   const etaMap = new Map();
   const routeMap = new Map();
+  const liveGroups = new Set();
 
   for (let o = 0; o < valid.length; o++) {
     const out = valid[o];
@@ -764,10 +835,14 @@ export function mergeVinbusOutputs(outputs) {
       const e = outEtas[i];
       if (!e || !e.route) continue;
       const rKey = String(e.route).trim().toUpperCase();
+      const gk = `${rKey}|${e.dir || 1}`;
+      if (!e.scheduled) liveGroups.add(gk);
       const plateKey = e.plate ? String(e.plate).trim().toUpperCase() : '';
-      const dedupeKey = plateKey
-        ? `${rKey}|${e.dir}|P:${plateKey}`
-        : `${rKey}|${e.dir}|T:${Math.round(Number(e.sec || 0) / 15)}`;
+      const dedupeKey = e.scheduled
+        ? `${gk}|SCHED`
+        : plateKey
+          ? `${gk}|P:${plateKey}`
+          : `${gk}|T:${Math.round(Number(e.sec || 0) / 15)}`;
       const prev = etaMap.get(dedupeKey);
       if (!prev || Number(e.sec) < Number(prev.sec)) {
         etaMap.set(dedupeKey, { ...e });
@@ -802,7 +877,11 @@ export function mergeVinbusOutputs(outputs) {
     }
   }
 
-  const etas = [...etaMap.values()].sort((a, b) => a.sec - b.sec);
+  // Drop scheduled fallback entries whenever another merged pole has a live GPS vehicle for the same route+dir
+  const etas = [...etaMap.values()]
+    .filter((e) => !e.scheduled || !liveGroups.has(`${String(e.route).trim().toUpperCase()}|${e.dir || 1}`))
+    .sort((a, b) => a.sec - b.sec || (a.scheduled ? 1 : 0) - (b.scheduled ? 1 : 0));
+
   const byGroup = new Map();
   for (let i = 0; i < etas.length; i++) {
     const gk = `${String(etas[i].route).trim().toUpperCase()}|${etas[i].dir || 1}`;
@@ -824,7 +903,8 @@ export function mergeVinbusOutputs(outputs) {
     BienKiemSoat: e.plate,
     dir: e.dir,
     outDest: e.outDest,
-    inDest: e.inDest
+    inDest: e.inDest,
+    scheduled: Boolean(e.scheduled)
   }));
 
   return { etas, dt, routes: [...routeMap.values()] };
@@ -1109,7 +1189,7 @@ async function resolveSingleStationEta({
       if (!vb || !vb.ok) continue;
       anyOk = true;
       if (vb.data.length > 0) {
-        normalizedList.push(normalizeVinbusGrouped(vb.data, routeIndex));
+        normalizedList.push(normalizeVinbusGrouped(vb.data, routeIndex, nowMs));
       }
     }
 
@@ -1482,7 +1562,7 @@ export default {
         return new Response(
           JSON.stringify({
             city,
-            version: '6.1',
+            version: '6.2',
             results
           }),
           { headers: corsHeaders('public, max-age=15') }
@@ -1493,7 +1573,7 @@ export default {
         JSON.stringify({
           service: 'timbuyt-proxy',
           ok: true,
-          version: '6.1',
+          version: '6.2',
           cities: ['hn', 'hcm'],
           endpoints: ['/nearby', '/eta', '/etas', '/stops', '/routes'],
           upstreams: ['vbservice-api.vinbus.vn', 'timbus.vn', 'apicms.ebms.vn']
