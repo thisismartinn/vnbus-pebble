@@ -13,6 +13,9 @@ static GFont     s_title_font;
 static int16_t   s_title_tw = 0;
 static int16_t   s_title_arrow_x = 0;
 static int16_t   s_title_arrow_y = 0;
+static bool      s_title_is_opp = false;
+static int16_t   s_title_opp_x = 0;
+static int16_t   s_title_opp_y = 0;
 static int16_t   s_marquee_offset = 0;
 static int16_t   s_marquee_max = 0;
 static uint8_t   s_marquee_phase = 0; // 0=hold start, 1=scrolling, 2=hold end
@@ -22,9 +25,11 @@ static int s_focus_idx = 0;
 
 // Smooth stock Pebble Animation for hero <-> compact multi-route collapse (0..100)
 static int16_t s_collapse_pct = 0;
+#ifndef PBL_PLATFORM_APLITE
 static int16_t s_collapse_from = 0;
 static int16_t s_collapse_to = 0;
 static Animation *s_collapse_anim;
+#endif
 
 // Alert & poll tracking
 static bool s_alert_2m_fired = false;
@@ -32,6 +37,8 @@ static bool s_alert_0m_fired = false;
 static bool s_pin_requested = false;
 static int16_t s_poll_elapsed = 0;
 static int16_t s_arrived_hold_sec = 0;
+static char s_dismissed_route[10];
+static time_t s_dismissed_ts = 0;
 
 // Native ActionMenu + Stock Result Window ("Pinned" / "Saved")
 static ActionMenu *s_trk_am;
@@ -108,6 +115,7 @@ static void format_eta_short(int16_t sec, char *buf, size_t len) {
 // Stock Pebble Animation for Hero <-> Compact Multi-Route Transition
 // =============================================================================
 
+#ifndef PBL_PLATFORM_APLITE
 static void collapse_anim_update(Animation *anim, const AnimationProgress progress) {
   (void)anim;
   int32_t delta = (int32_t)(s_collapse_to - s_collapse_from);
@@ -126,13 +134,14 @@ static const AnimationImplementation s_collapse_impl = {
   .update = collapse_anim_update,
   .teardown = collapse_anim_teardown
 };
+#endif
 
 static void animate_collapse_to(int16_t target_pct) {
 #ifdef PBL_PLATFORM_APLITE
   s_collapse_pct = target_pct;
   if (s_trk_layer) layer_mark_dirty(s_trk_layer);
   return;
-#endif
+#else
   if (s_collapse_anim) {
     animation_unschedule(s_collapse_anim);
     animation_destroy(s_collapse_anim);
@@ -149,6 +158,7 @@ static void animate_collapse_to(int16_t target_pct) {
   animation_set_curve(s_collapse_anim, AnimationCurveEaseOut);
   animation_set_implementation(s_collapse_anim, &s_collapse_impl);
   animation_schedule(s_collapse_anim);
+#endif
 }
 
 // =============================================================================
@@ -288,10 +298,11 @@ static void setup_title_marquee(void) {
   GFont tf_small = hb_is_large() ? g_app.f_18_bold : g_app.f_14_bold;
 
   const char *disp = g_app.active_stop_name;
-  hb_strip_opposite_prefix(g_app.active_stop_name, &disp);
+  s_title_is_opp = hb_strip_opposite_prefix(g_app.active_stop_name, &disp);
 
-  int16_t arrow_sz = hb_is_large() ? 12 : 10;
-  int16_t arrow_adv = arrow_sz + 4;
+  int16_t arrow_sz = hb_is_large() ? 15 : 13;
+  int16_t opp_w = hb_is_large() ? 16 : 12;
+  int16_t prefix_w = arrow_sz + 4 + (s_title_is_opp ? (opp_w + 4) : 0);
   int16_t clip_x, clip_y, clip_w, clip_h;
 
 #if defined(PBL_ROUND)
@@ -300,8 +311,8 @@ static void setup_title_marquee(void) {
   // Real circular chord width at text cap-height so arrow + title never touch the bezel
   int16_t safe_inset = hb_round_inset(ty_big + 5, b);
   int16_t avail_w = b.size.w - 2 * safe_inset;
-  int16_t max_tw = avail_w - arrow_adv;
-  if (max_tw < 48) max_tw = 48;
+  int16_t max_tw = avail_w - prefix_w;
+  if (max_tw < 44) max_tw = 44;
 
   GSize sz = graphics_text_layout_get_content_size(
       disp, tf_big, GRect(0, 0, 500, 32),
@@ -311,7 +322,8 @@ static void setup_title_marquee(void) {
     s_title_tw = sz.w;
     clip_y = ty_big;
     clip_h = hb_is_large() ? 27 : 21;
-    s_title_arrow_y = ty_big + (hb_is_large() ? 9 : 6);
+    s_title_arrow_y = ty_big + (hb_is_large() ? 7 : 4);
+    s_title_opp_y   = ty_big + (hb_is_large() ? 8 : 5);
   } else {
     s_title_font = tf_small;
     sz = graphics_text_layout_get_content_size(
@@ -320,25 +332,31 @@ static void setup_title_marquee(void) {
     s_title_tw = sz.w;
     clip_y = ty_small;
     clip_h = hb_is_large() ? 22 : 18;
-    s_title_arrow_y = ty_small + (hb_is_large() ? 6 : 4);
+    s_title_arrow_y = ty_small + (hb_is_large() ? 4 : 2);
+    s_title_opp_y   = ty_small + (hb_is_large() ? 5 : 3);
   }
 
   if (s_title_tw <= max_tw) {
-    int16_t total_w = arrow_adv + s_title_tw;
+    int16_t total_w = prefix_w + s_title_tw;
     int16_t sx = (b.size.w - total_w) / 2;
     s_title_arrow_x = sx;
-    clip_x = sx + arrow_adv;
+    s_title_opp_x = sx + arrow_sz + 4;
+    clip_x = sx + prefix_w;
     clip_w = s_title_tw + 2;
   } else {
     s_title_arrow_x = safe_inset;
-    clip_x = safe_inset + arrow_adv;
+    s_title_opp_x = safe_inset + arrow_sz + 4;
+    clip_x = safe_inset + prefix_w;
     clip_w = max_tw;
     s_marquee_max = s_title_tw - max_tw + 4;
   }
 #else
+  int16_t opp_h = hb_is_large() ? 14 : 12;
   s_title_arrow_x = 5;
   s_title_arrow_y = (bar_h - arrow_sz) / 2;
-  clip_x = 5 + arrow_adv;
+  s_title_opp_x = 5 + arrow_sz + 4;
+  s_title_opp_y = (bar_h - opp_h) / 2;
+  clip_x = 5 + prefix_w;
   int16_t max_tw = b.size.w - clip_x - 20; // 20px right for mini bus icon
 
   GSize sz = graphics_text_layout_get_content_size(
@@ -398,8 +416,11 @@ static void draw_top_bar(GContext *ctx, GRect b, int16_t bar_h, GColor bar_bg, G
 #else
   hb_draw_mini_bus(ctx, GPoint(b.size.w - 15, (bar_h - 12) / 2), bar_fg);
 #endif
-  hb_draw_arrow(ctx, GPoint(s_title_arrow_x, s_title_arrow_y), hb_is_large() ? 12 : 10,
+  hb_draw_arrow(ctx, GPoint(s_title_arrow_x, s_title_arrow_y), hb_is_large() ? 15 : 13,
                 g_app.active_stop_dir != 0, bar_fg);
+  if (s_title_is_opp) {
+    hb_draw_opposite_icon(ctx, GPoint(s_title_opp_x, s_title_opp_y), bar_fg);
+  }
 }
 
 static void draw_loading_skeleton(GContext *ctx, GRect b, int16_t bar_h, int16_t div_y) {
@@ -421,7 +442,7 @@ static void draw_loading_skeleton(GContext *ctx, GRect b, int16_t bar_h, int16_t
                      GRect(b.size.w - inset - 68, bar_h + (hb_is_large() ? 6 : 4), 68, 22),
                      GTextOverflowModeTrailingEllipsis, GTextAlignmentRight, NULL);
 
-  int16_t rad = PBL_IF_ROUND_ELSE(hb_is_large() ? 34 : 22, hb_is_large() ? 29 : 22);
+  int16_t rad = PBL_IF_ROUND_ELSE(hb_is_large() ? 34 : 22, hb_is_large() ? 33 : 22);
   int16_t cy = PBL_IF_ROUND_ELSE(hb_is_large() ? 113 : 83, hb_is_large() ? 90 : 69);
   int16_t cx = inset + rad + 8;
   graphics_context_set_fill_color(ctx, hero_fg);
@@ -540,9 +561,11 @@ static void tracker_draw(Layer *layer, GContext *ctx) {
       format_eta_hero(g_app.etas[0].sec_left, eta_txt, sizeof(eta_txt));
       snprintf(dest_txt, sizeof(dest_txt), "to %s", g_app.etas[0].dest);
     }
+    bool arrived = (!is_miss && g_app.eta_count > 0 && g_app.etas[0].sec_left <= 30);
 
     int16_t p = s_collapse_pct; // 0 = full hero, 100 = compact multi-route
-    int16_t rad_full = PBL_IF_ROUND_ELSE(hb_is_large() ? 34 : 22, hb_is_large() ? 29 : 22);
+    int16_t rad_full = PBL_IF_ROUND_ELSE(hb_is_large() ? 34 : 22, hb_is_large() ? 33 : 22);
+    int16_t badge_hw = hb_hero_badge_half_w(rad_full, h_route);
     int16_t cy_full  = PBL_IF_ROUND_ELSE(hb_is_large() ? 113 : 83, hb_is_large() ? 90 : 69);
     int16_t cy_cmp   = bar_h + (hb_is_large() ? 37 : 31);
     int16_t hero_gap = hb_is_large() ? 12 : 8;
@@ -550,23 +573,26 @@ static void tracker_draw(Layer *layer, GContext *ctx) {
     // On Round, center the entire [Badge + ETA/Dest] hero pair horizontally (matching Figma concept)
     GFont ef_full = hb_is_large() ? g_app.f_28_bold : g_app.f_24_bold;
     GFont df_full = hb_is_large() ? g_app.f_24 : g_app.f_18;
-    int16_t cx_full = list_x + rad_full;
+    int16_t cx_full = list_x + badge_hw;
 #if defined(PBL_ROUND)
     int16_t safe_side = hb_round_inset(cy_full, b) + 4;
     int16_t max_block_w = b.size.w - safe_side * 2;
     GSize e_meas = graphics_text_layout_get_content_size(eta_txt, ef_full, GRect(0, 0, 140, 36),
                                                          GTextOverflowModeFill, GTextAlignmentLeft);
-    GSize d_meas = graphics_text_layout_get_content_size(dest_txt, df_full, GRect(0, 0, 160, 28),
-                                                         GTextOverflowModeFill, GTextAlignmentLeft);
-    int16_t right_w = (e_meas.w > d_meas.w) ? e_meas.w : d_meas.w;
-    int16_t max_right_w = max_block_w - rad_full * 2 - hero_gap;
+    int16_t right_w = e_meas.w;
+    if (!arrived) {
+      GSize d_meas = graphics_text_layout_get_content_size(dest_txt, df_full, GRect(0, 0, 160, 28),
+                                                           GTextOverflowModeFill, GTextAlignmentLeft);
+      if (d_meas.w > right_w) right_w = d_meas.w;
+    }
+    int16_t max_right_w = max_block_w - badge_hw * 2 - hero_gap;
     if (right_w > max_right_w) right_w = max_right_w;
     if (right_w < 54) right_w = 54;
-    int16_t block_w = rad_full * 2 + hero_gap + right_w;
-    cx_full = (b.size.w - block_w) / 2 + rad_full;
-    if (cx_full - rad_full < safe_side) cx_full = safe_side + rad_full;
+    int16_t block_w = badge_hw * 2 + hero_gap + right_w;
+    cx_full = (b.size.w - block_w) / 2 + badge_hw;
+    if (cx_full - badge_hw < safe_side) cx_full = safe_side + badge_hw;
 #else
-    cx_full = 6 + rad_full;
+    cx_full = 6 + badge_hw;
 #endif
 
 #ifndef PBL_PLATFORM_APLITE
@@ -593,7 +619,7 @@ static void tracker_draw(Layer *layer, GContext *ctx) {
                          GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
       int16_t dx = ex + esz.w + (hb_is_large() ? 5 : 4);
       int16_t dw = b.size.w - dx - list_x;
-      if (dw > 16) {
+      if (!arrived && dw > 16) {
         int16_t dy_off = hb_is_large() ? 16 : 8;
         int16_t dh = hb_is_large() ? 26 : 16;
         if (hb_is_large()) {
@@ -613,11 +639,10 @@ static void tracker_draw(Layer *layer, GContext *ctx) {
       // Settled Enlarged Full Hero (track1, track2, arrived, pinned, saved, save-miss)
       hb_draw_route_badge_hero(ctx, GPoint(cx_full, cy_full), rad_full, h_route, badge_bg, badge_fg);
 
-      int16_t tx = cx_full + rad_full + hero_gap;
+      int16_t tx = cx_full + badge_hw + hero_gap;
       int16_t right_edge = PBL_IF_ROUND_ELSE(b.size.w - hb_round_inset(cy_full, b) - 4, b.size.w - 4);
       int16_t tw = right_edge - tx;
       graphics_context_set_text_color(ctx, hero_fg);
-      bool arrived = (!is_miss && g_app.etas[0].sec_left <= 30);
       int16_t ey = arrived ? (cy_full - (hb_is_large() ? 18 : 15)) : (cy_full - (hb_is_large() ? 29 : 23));
       graphics_draw_text(ctx, eta_txt, ef_full, GRect(tx, ey, tw, hb_is_large() ? 34 : 28),
                          GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
@@ -652,10 +677,10 @@ static void tracker_draw(Layer *layer, GContext *ctx) {
                          : (hb_is_large() ? g_app.f_28_bold : g_app.f_24_bold);
       GFont df = hb_is_large() ? g_app.f_18 : g_app.f_14;
 
-      int16_t tx_full = cx_full + rad_full + hero_gap;
+      int16_t tx_full = cx_full + badge_hw + hero_gap;
       int16_t tx_cmp  = cx_cmp + rad_cmp + 6;
       int16_t ex = tx_full + (int16_t)(((int32_t)(tx_cmp - tx_full) * p) / 100);
-      int16_t ey_full = cy_full - (hb_is_large() ? 29 : 23);
+      int16_t ey_full = arrived ? (cy_full - (hb_is_large() ? 18 : 15)) : (cy_full - (hb_is_large() ? 29 : 23));
       int16_t ey_cmp  = cy_cmp  - (hb_is_large() ? 16 : 12);
       int16_t ey = ey_full + (int16_t)(((int32_t)(ey_cmp - ey_full) * p) / 100);
 
@@ -671,7 +696,7 @@ static void tracker_draw(Layer *layer, GContext *ctx) {
       graphics_draw_text(ctx, eta_txt, ef, GRect(ex, ey, b.size.w - ex - 4, 34),
                          GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
       int16_t dw = b.size.w - dx - list_x;
-      if (dw > 16) {
+      if (!arrived && dw > 16) {
         graphics_draw_text(ctx, dest_txt, df, GRect(dx, dy, dw, hb_is_large() ? 20 : 16),
                            GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
       }
@@ -929,6 +954,9 @@ static void trk_select_click(ClickRecognizerRef rec, void *ctx) {
     s_alert_2m_fired = false;
     s_alert_0m_fired = false;
     s_pin_requested = false;
+    s_arrived_hold_sec = 0;
+    s_dismissed_route[0] = '\0';
+    s_dismissed_ts = 0;
     animate_collapse_to(0);
     return;
   }
@@ -980,12 +1008,12 @@ static void trk_win_load(Window *w) {
 static void trk_win_unload(Window *w) {
   (void)w;
   marquee_stop();
+#ifndef PBL_PLATFORM_APLITE
   if (s_collapse_anim) {
     animation_unschedule(s_collapse_anim);
     animation_destroy(s_collapse_anim);
     s_collapse_anim = NULL;
   }
-#ifndef PBL_PLATFORM_APLITE
   // Update subtle AppGlance subtitle in Launcher on exit (Timeline Pin is ONLY created when user explicitly taps Pin)
   if (g_app.eta_count > 0 && !is_pin_or_save_miss() && g_app.etas[0].sec_left > 60) {
     hb_strcopy(g_app.glance_route, sizeof(g_app.glance_route), g_app.etas[0].route);
@@ -1026,6 +1054,8 @@ void hb_tracker_window_push(int32_t stop_id, const char *stop_name, uint8_t stop
   s_pin_requested = false;
   s_poll_elapsed = 0;
   s_arrived_hold_sec = 0;
+  s_dismissed_route[0] = '\0';
+  s_dismissed_ts = 0;
 
   if (!s_trk_win) {
     s_trk_win = window_create();
@@ -1053,6 +1083,9 @@ void hb_tracker_open_from_checking(int32_t stop_id, const char *stop_name, uint8
   s_alert_0m_fired = false;
   s_pin_requested = false;
   s_poll_elapsed = 0;
+  s_arrived_hold_sec = 0;
+  s_dismissed_route[0] = '\0';
+  s_dismissed_ts = 0;
 
   if (!s_trk_win) {
     s_trk_win = window_create();
@@ -1081,6 +1114,22 @@ void hb_tracker_on_eta_update(void) {
     }
     hb_error_window_push(err, true);
     return;
+  }
+
+  // Suppress a just-departed bus from flashing back as "Arrived" on the next poll
+  if (s_dismissed_route[0] && g_app.eta_count > 1) {
+    time_t now = time(NULL);
+    if (now - s_dismissed_ts < 35) {
+      for (int i = 0; i < g_app.eta_count; i++) {
+        if (strcmp(g_app.etas[i].route, s_dismissed_route) == 0 && g_app.etas[i].sec_left <= 30) {
+          for (int j = i; j < g_app.eta_count - 1; j++) g_app.etas[j] = g_app.etas[j + 1];
+          g_app.eta_count--;
+          break;
+        }
+      }
+    } else {
+      s_dismissed_route[0] = '\0';
+    }
   }
 
   // Promote pinned or saved-filter route to index 0 automatically
@@ -1127,7 +1176,7 @@ void hb_tracker_on_second_tick(void) {
     }
   }
 
-  // Haptic arrival cues on hero bus
+  // Haptic arrival cues on hero bus + auto-advance after 12s showing "Arrived"
   if (g_app.eta_count > 0 && !is_pin_or_save_miss()) {
     int16_t sec = g_app.etas[0].sec_left;
     int16_t lead_sec = (int16_t)(g_app.alert_lead_min * 60);
@@ -1140,16 +1189,24 @@ void hb_tracker_on_second_tick(void) {
       VibePattern pat = { .durations = s_arrived_pattern, .num_segments = 5 };
       vibes_enqueue_custom_pattern(pat);
     }
-    if (sec <= 0) {
+    if (sec <= 30) {
       s_arrived_hold_sec++;
-      if (s_arrived_hold_sec >= 45 && g_app.eta_count > 1) {
-        // Auto-roll to next bus after 45s at stop
+      if (s_arrived_hold_sec >= 12 && g_app.eta_count > 1) {
+        // Auto-roll to the next upcoming bus after 12s showing "Arrived"
+        hb_strcopy(s_dismissed_route, sizeof(s_dismissed_route), g_app.etas[0].route);
+        s_dismissed_ts = now;
         for (int i = 0; i < g_app.eta_count - 1; i++) g_app.etas[i] = g_app.etas[i + 1];
         g_app.eta_count--;
+        if (s_focus_idx > 0) {
+          s_focus_idx--;
+          if (s_focus_idx == 0) animate_collapse_to(0);
+        }
         s_alert_2m_fired = false;
         s_alert_0m_fired = false;
         s_arrived_hold_sec = 0;
       }
+    } else {
+      s_arrived_hold_sec = 0;
     }
   }
 

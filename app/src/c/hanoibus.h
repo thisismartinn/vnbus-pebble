@@ -223,12 +223,14 @@ void hb_saved_remove_all(const char *route);
 int16_t hb_round_inset(int16_t y, GRect bounds);
 void hb_draw_arrow(GContext *ctx, GPoint origin, int16_t size, bool down, GColor color);
 void hb_draw_both_arrows(GContext *ctx, GPoint origin, GColor color);
+void hb_draw_opposite_icon(GContext *ctx, GPoint origin, GColor color);
 void hb_draw_mini_bus(GContext *ctx, GPoint origin, GColor color);
 void hb_draw_hero_bus(GContext *ctx, GPoint center, GColor fg, GColor bg, bool alert_badge);
 void hb_draw_search_icon(GContext *ctx, GPoint center, int16_t radius, GColor color);
 void hb_draw_checking_icon(GContext *ctx, GPoint center, GColor color);
 void hb_draw_flag_icon(GContext *ctx, GPoint center, GColor color, bool mini);
 void hb_draw_save_icon(GContext *ctx, GPoint center, GColor color, bool mini);
+int16_t hb_hero_badge_half_w(int16_t radius, const char *route);
 void hb_draw_route_badge_small(GContext *ctx, int16_t x, int16_t cy, const char *route, GColor bg, GColor fg, int16_t *out_w);
 void hb_draw_route_badge_hero(GContext *ctx, GPoint center, int16_t radius, const char *route, GColor bg, GColor fg);
 

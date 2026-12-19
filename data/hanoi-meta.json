@@ -2,7 +2,7 @@
   "schemaVersion": "1.0",
   "city": "HN",
   "source": "timbus.vn + vbservice-api.vinbus.vn",
-  "generatedAt": "2026-12-18T18:14:28Z",
+  "generatedAt": "2026-12-19T05:56:29Z",
   "stopsTupleSchema": [
     "id",
     "name",
@@ -48,12 +48,12 @@
   },
   "sha256": {
     "hanoi-stops.json": "4d5099a7a151a49a54e0be1cb73f0b9ea62b735b45917cf7315b0c95cb8d8b19",
-    "hanoi-routes.json": "e1b450cb6cb0766b14b41b2da14cdfd7b35ff177e23139de4259acff84dd374c",
+    "hanoi-routes.json": "ff47756767568d0ed7afd97e5adf7e7bc0d908a8a5d7ca7fe0a8092ccac399b3",
     "hanoi-route-stops.json": "da5ec945700ae7bc7986b91ccd3cad3bef9a6d856c18ea1b71d2627d9f339042"
   },
   "bytes": {
     "hanoi-stops.json": 421086,
-    "hanoi-routes.json": 49183,
+    "hanoi-routes.json": 49236,
     "hanoi-route-stops.json": 2706
   }
 }

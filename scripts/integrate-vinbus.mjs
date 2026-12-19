@@ -709,7 +709,7 @@ async function runHanoi({ dataDir, outDir, delay }) {
   for (const vr of vbRoutesAll) {
     const rno = cleanText(vr.routeNo);
     const rName = cleanText(vr.routeName);
-    const parts = rName.split(/\s+-\s+/);
+    const parts = rName.split(/\s+[-–—]\s+/);
     const inDest = parts.length >= 2 ? parts[0].trim() : '';
     const outDest = parts.length >= 2 ? parts[parts.length - 1].trim() : '';
     const rec = {

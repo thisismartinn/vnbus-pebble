@@ -196,6 +196,13 @@ var TRANSIT_ABBREV_RULES = [
   [/Sân\s+bay\s+Nội\s+Bài/gi, 'SB Nội Bài'],
   [/Làng\s+văn\s+hóa(?:\s+du\s+lịch)?(?:\s+các\s+dân\s+tộc(?:\s+VN|\s+Việt\s+Nam)?)?/gi, 'Làng VH'],
   [/Sân\s+vận\s+động\s+Quốc\s+gia/gi, 'SVĐ QG'],
+  [/Văn\s+phòng\s+(?:công\s+ty|Cty)\s+xe\s+buýt/gi, 'VP'],
+  [/Nhà\s+ở\s+an\s+sinh\s+xã\s+hội/gi, 'NOXH'],
+  [/Khu\s+du\s+lịch(?:\s+sinh\s+thái)?/gi, 'KDL'],
+  [/Khu\s+Tái\s+[Đđ]ịnh\s+[Cc]ư/gi, 'KTĐC'],
+  [/Khu\s+Liên\s+cơ\s+quan/gi, 'Khu LCQ'],
+  [/Cụm\s+Công\s+nghiệp/gi, 'CCN'],
+  [/Công\s+viên\s+phần\s+mềm/gi, 'CVPM'],
   [/Khu\s+công\s+nghệ\s+cao/gi, 'KCNC'],
   [/Khu\s+chế\s+xuất\s+/gi, 'KCX '],
   [/Khu\s+công\s+nghiệp/gi, 'KCN'],
@@ -211,15 +218,20 @@ var TRANSIT_ABBREV_RULES = [
   [/Giáo\s+dục\s+thường\s+xuyên/gi, 'GDTX'],
   [/Tòa\s+án\s+Nhân\s+dân/gi, 'TAND'],
   [/Kinh\s+doanh\s+và\s+Công\s+nghệ/gi, 'KD&CN'],
+  [/chính\s+sách\s+và\s+phát\s+triển/gi, 'CS&PT'],
+  [/Tài\s+nguyên\s+và\s+môi\s+trường/gi, 'TN&MT'],
   [/Trường\s+Đại\s+học/gi, 'ĐH'],
   [/Đại\s+học/gi, 'ĐH'],
   [/Trường\s+Cao\s+đẳng/gi, 'CĐ'],
   [/Cao\s+đẳng/gi, 'CĐ'],
   [/Học\s+viện/gi, 'HV'],
+  [/Trường\s+Trung\s+học\s+Phổ\s+thông/gi, 'THPT'],
+  [/Trường\s+Trung\s+học\s+cơ\s+sở/gi, 'THCS'],
   [/Trường\s+THPT/gi, 'THPT'],
   [/Trường\s+THCS/gi, 'THCS'],
   [/Trường\s+Tiểu\s+học/gi, 'TH'],
   [/Trường\s+Mầm\s+non/gi, 'MN'],
+  [/Bệnh\s+viện\s+Bệnh\s+Nhiệt\s+đới/gi, 'BV Nhiệt đới'],
   [/Bệnh\s+viện/gi, 'BV'],
   [/Phòng\s+khám\s+đa\s+khoa/gi, 'PKĐK'],
   [/Công\s+viên/gi, 'CV'],
@@ -235,6 +247,8 @@ var TRANSIT_ABBREV_RULES = [
   [/Khách\s+sạn/gi, 'KS'],
   [/Chung\s+cư/gi, 'CC'],
   [/Bưu\s+điện/gi, 'BĐ'],
+  [/Trung\s+ương/gi, 'TW'],
+  [/\bcơ\s+sở\s+(\d+)/gi, 'CS$1'],
   [/Trung\s+tâm/gi, 'TT'],
   [/Quốc\s+lộ/gi, 'QL'],
   [/Tỉnh\s+lộ/gi, 'TL'],
@@ -245,6 +259,7 @@ var TRANSIT_ABBREV_RULES = [
   [/^ĐD\s+/i, '↔ '],
   [/Cửa\s+hàng/gi, 'CH'],
   [/Của\s+hàng/gi, 'CH'],
+  [/Thành\s+phố\s+Thủ\s+Đức/gi, 'Thủ Đức'],
   [/Thành\s+phố/gi, 'TP'],
   [/Hồ\s+Chí\s+Minh/gi, 'HCM'],
   [/Hà\s+Nội/gi, 'HN'],
@@ -259,14 +274,34 @@ function shortenDestName(dest) {
   var s = String(dest);
   if (s.normalize) s = s.normalize('NFC');
   s = s.replace(/\s+/g, ' ').trim();
-  s = s.replace(/\s*\([^)]*\)/g, '').replace(/\s*\([^)]*$/g, '');
-  s = s.replace(/^(?:Bến\s+xe(?:\s+buýt)?|BX)\s+/i, '');
+  if (/^Lượt\s+(?:đi|về)\s*:\s*/i.test(s)) {
+    s = s.replace(/^Lượt\s+(?:đi|về)\s*:\s*/i, '').trim();
+    var lparts = s.split(/\s+[-–—]\s+/);
+    if (lparts.length >= 2) s = lparts[lparts.length - 1].trim();
+  }
+  if (/Ga\s+Hàng\s+Không\s+Quốc\s+Nội/i.test(s)) return 'Nhà ga T1';
+  if (/Ga\s+Hàng\s+Không\s+Quốc\s+Tế/i.test(s)) return 'Nhà ga T2';
+  if (/^Trung\s+tâm\s+thành\s+phố$/i.test(s)) return 'Trung tâm TP';
+
+  s = s.replace(/\s*\([^)]*\)/g, '').replace(/\s*\([^)]*$/g, '').trim();
+  s = s
+    .replace(/^(?:Điểm\s+đỗ\s+xe(?:\s+buýt)?|Bãi\s+đỗ\s+xe(?:\s+buýt)?|BĐX|Bến\s+trả|Điểm\s+đầu\s+cuối|ĐĐC|Bến\s+xe(?:\s+buýt)?|BX|Nội\s+khu|Đường)\s+/i, '')
+    .replace(/^Phân\s+khu\s+/i, 'PK ')
+    .replace(/^(?:Trung\s+tâm\s+Thương\s+mại|TTTM)\s+(?=Aeon\s+Mall)/i, '');
   for (var i = 0; i < TRANSIT_ABBREV_RULES.length; i++) {
     s = s.replace(TRANSIT_ABBREV_RULES[i][0], TRANSIT_ABBREV_RULES[i][1]);
   }
-  s = s.replace(/\s+/g, ' ').trim();
-  if (s.length > 22 && s.indexOf(' - ') !== -1) {
-    s = s.split(' - ')[0].trim();
+  s = s
+    .replace(/Kinh\s+tế\s+Quốc\s+dân/gi, 'KTQD')
+    .replace(/Quản\s+lý\s+và\s+Công\s+nghệ/gi, 'QL&CN')
+    .replace(/^(?:BX|ĐĐC|BĐX)\s+/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (s.length > 20 && /\s+[-–—]\s+/.test(s)) {
+    s = s.split(/\s+[-–—]\s+/)[0].trim();
+  }
+  if (s.length > 0) {
+    s = s.charAt(0).toUpperCase() + s.slice(1);
   }
   return sliceUtf8(s, 30);
 }
@@ -320,7 +355,7 @@ function sliceUtf8(str, maxBytes) {
     var sp = out.lastIndexOf(' ');
     if (sp > out.length * 0.55) out = out.slice(0, sp).trim();
   }
-  return out.replace(/[,-]\s*$/, '').trim();
+  return out.replace(/[,–—-]\s*$/, '').trim();
 }
 
 function shortenStopName(name) {

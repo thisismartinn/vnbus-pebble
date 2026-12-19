@@ -58,24 +58,40 @@ void hb_draw_both_arrows(GContext *ctx, GPoint origin, GColor color) {
   hb_draw_arrow(ctx, GPoint(origin.x, origin.y + gap), sz, true, color);
 }
 
+// Option A — Stacked opposite-road ⇄ icon (16x14 large / 12x12 small), pixel-crisp & zero-heap
+void hb_draw_opposite_icon(GContext *ctx, GPoint o, GColor color) {
+  static const uint8_t s_opp_rects[][4] = {
+#if PBL_DISPLAY_WIDTH >= 200
+    // Top right-pointing arrow (16x14)
+    { 0, 2, 14, 3 }, { 14, 3, 1, 1 }, { 10, 0, 2, 1 }, { 10, 1, 3, 1 }, { 10, 5, 3, 1 }, { 10, 6, 2, 1 },
+    // Bottom left-pointing arrow
+    { 2, 9, 14, 3 }, { 1, 10, 1, 1 }, { 4, 7, 2, 1 }, { 3, 8, 3, 1 }, { 3, 12, 3, 1 }, { 4, 13, 2, 1 }
+#else
+    // Top right-pointing arrow (12x12)
+    { 0, 2, 12, 2 }, { 7, 0, 2, 1 }, { 8, 1, 3, 1 }, { 8, 4, 3, 1 }, { 7, 5, 2, 1 },
+    // Bottom left-pointing arrow
+    { 0, 8, 12, 2 }, { 3, 6, 2, 1 }, { 1, 7, 3, 1 }, { 1, 10, 3, 1 }, { 3, 11, 2, 1 }
+#endif
+  };
+  graphics_context_set_fill_color(ctx, color);
+  for (size_t i = 0; i < sizeof(s_opp_rects) / sizeof(s_opp_rects[0]); i++) {
+    graphics_fill_rect(ctx, GRect(o.x + s_opp_rects[i][0], o.y + s_opp_rects[i][1],
+                                  s_opp_rects[i][2], s_opp_rects[i][3]), 0, GCornerNone);
+  }
+}
+
 // Exact 10x12 pixel-sharp bus icon traced from HanoiBus asterix/light track1
 void hb_draw_mini_bus(GContext *ctx, GPoint o, GColor color) {
+  static const uint8_t s_bus_rects[][4] = {
+    { 0, 0, 10, 1 }, { 0, 10, 10, 1 }, { 0, 0, 1, 11 }, { 9, 0, 1, 11 },
+    { 2, 2, 2, 3 },  { 5, 2, 3, 3 },   { 2, 7, 6, 1 },  { 2, 8, 1, 1 },
+    { 7, 8, 1, 1 },  { 1, 11, 2, 1 },  { 7, 11, 2, 1 }
+  };
   graphics_context_set_fill_color(ctx, color);
-  // Outer 10x11 frame (1px border)
-  graphics_fill_rect(ctx, GRect(o.x, o.y, 10, 1), 0, GCornerNone);
-  graphics_fill_rect(ctx, GRect(o.x, o.y + 10, 10, 1), 0, GCornerNone);
-  graphics_fill_rect(ctx, GRect(o.x, o.y, 1, 11), 0, GCornerNone);
-  graphics_fill_rect(ctx, GRect(o.x + 9, o.y, 1, 11), 0, GCornerNone);
-  // Split windshields
-  graphics_fill_rect(ctx, GRect(o.x + 2, o.y + 2, 2, 3), 0, GCornerNone);
-  graphics_fill_rect(ctx, GRect(o.x + 5, o.y + 2, 3, 3), 0, GCornerNone);
-  // Lower bumper/grill
-  graphics_fill_rect(ctx, GRect(o.x + 2, o.y + 7, 6, 1), 0, GCornerNone);
-  graphics_fill_rect(ctx, GRect(o.x + 2, o.y + 8, 1, 1), 0, GCornerNone);
-  graphics_fill_rect(ctx, GRect(o.x + 7, o.y + 8, 1, 1), 0, GCornerNone);
-  // Two wheels
-  graphics_fill_rect(ctx, GRect(o.x + 1, o.y + 11, 2, 1), 0, GCornerNone);
-  graphics_fill_rect(ctx, GRect(o.x + 7, o.y + 11, 2, 1), 0, GCornerNone);
+  for (size_t i = 0; i < sizeof(s_bus_rects) / sizeof(s_bus_rects[0]); i++) {
+    graphics_fill_rect(ctx, GRect(o.x + s_bus_rects[i][0], o.y + s_bus_rects[i][1],
+                                  s_bus_rects[i][2], s_bus_rects[i][3]), 0, GCornerNone);
+  }
 }
 
 // Sharp 90-degree front-view bus icon for error / nobus screens
@@ -379,9 +395,9 @@ void hb_draw_route_badge_small(GContext *ctx, int16_t x, int16_t cy, const char 
 
   if (len > 3) {
     GFont bf = hb_is_large() ? g_app.f_18_bold : g_app.f_14_bold;
-    int16_t bw = (int16_t)(len * (hb_is_large() ? 9 : 7) + 10);
+    int16_t bw = (int16_t)(len * (hb_is_large() ? 9 : 6) + (hb_is_large() ? 10 : 8));
     int16_t bh = hb_is_large() ? 24 : 18;
-    if (bw < (hb_is_large() ? 46 : 38)) bw = hb_is_large() ? 46 : 38;
+    if (bw < (hb_is_large() ? 46 : 34)) bw = hb_is_large() ? 46 : 34;
     graphics_fill_rect(ctx, GRect(x, cy - bh / 2, bw, bh), 0, GCornerNone);
     int16_t ty = hb_is_large() ? (cy - 12) : (cy - 9);
     graphics_draw_text(ctx, route, bf, GRect(x, ty, bw, bh + 4),
@@ -405,6 +421,13 @@ void hb_draw_route_badge_small(GContext *ctx, int16_t x, int16_t cy, const char 
   }
 }
 
+int16_t hb_hero_badge_half_w(int16_t radius, const char *route) {
+  if (route && strlen(route) > 3) {
+    return radius + (hb_is_large() ? 7 : 4);
+  }
+  return radius;
+}
+
 // Hero route badge: bold PebbleOS Bitham 42 Bold / 30 Black numerals inside circle (<=3 chars) or sharp rectangle (4+ chars)
 void hb_draw_route_badge_hero(GContext *ctx, GPoint center, int16_t radius,
                               const char *route, GColor bg, GColor fg) {
@@ -413,13 +436,74 @@ void hb_draw_route_badge_hero(GContext *ctx, GPoint center, int16_t radius,
   graphics_context_set_text_color(ctx, fg);
 
   if (len > 3) {
-    int16_t bw = radius * 2 + (hb_is_large() ? 10 : 6);
-    int16_t bh = (radius * 12) / 10;
-    graphics_fill_rect(ctx, GRect(center.x - bw / 2, center.y - bh / 2, bw, bh), 0, GCornerNone);
-    GFont bf = hb_is_large() ? g_app.f_24_bold : g_app.f_18_bold;
-    int16_t ty = center.y - (hb_is_large() ? 16 : 12);
+    int16_t half_w = hb_hero_badge_half_w(radius, route);
+    int16_t bw = half_w * 2;
+    int16_t bh = (radius * 13) / 10;
+    graphics_fill_rect(ctx, GRect(center.x - half_w, center.y - bh / 2, bw, bh), 0, GCornerNone);
+
+    // Pick the largest bold font that fits comfortably inside the sharp hero rectangle
+    GFont bf;
+    int16_t ty;
+    int16_t th;
+#if PBL_DISPLAY_WIDTH >= 200
+    int16_t max_w = bw - 6;
+    GSize sz = graphics_text_layout_get_content_size(
+        route, g_app.f_28_bold, GRect(0, 0, 140, 36),
+        GTextOverflowModeFill, GTextAlignmentLeft);
+    if (sz.w <= max_w) {
+      bf = g_app.f_28_bold;
+      ty = center.y - 18;
+      th = 34;
+    } else {
+      sz = graphics_text_layout_get_content_size(
+          route, g_app.f_24_bold, GRect(0, 0, 140, 32),
+          GTextOverflowModeFill, GTextAlignmentLeft);
+      if (sz.w <= max_w) {
+        bf = g_app.f_24_bold;
+        ty = center.y - 15;
+        th = 30;
+      } else {
+        bf = g_app.f_18_bold;
+        ty = center.y - 12;
+        th = 24;
+      }
+    }
+#elif defined(PBL_PLATFORM_APLITE)
+    if (len <= 4) {
+      bf = g_app.f_24_bold;
+      ty = center.y - 15;
+      th = 28;
+    } else {
+      bf = g_app.f_18_bold;
+      ty = center.y - 12;
+      th = 24;
+    }
+#else
+    int16_t max_w = bw - 4;
+    GSize sz = graphics_text_layout_get_content_size(
+        route, g_app.f_24_bold, GRect(0, 0, 100, 30),
+        GTextOverflowModeFill, GTextAlignmentLeft);
+    if (sz.w <= max_w) {
+      bf = g_app.f_24_bold;
+      ty = center.y - 15;
+      th = 28;
+    } else {
+      sz = graphics_text_layout_get_content_size(
+          route, g_app.f_18_bold, GRect(0, 0, 100, 24),
+          GTextOverflowModeFill, GTextAlignmentLeft);
+      if (sz.w <= max_w) {
+        bf = g_app.f_18_bold;
+        ty = center.y - 12;
+        th = 24;
+      } else {
+        bf = g_app.f_14_bold;
+        ty = center.y - 9;
+        th = 18;
+      }
+    }
+#endif
     graphics_draw_text(ctx, route, bf,
-                       GRect(center.x - bw / 2, ty, bw, 30),
+                       GRect(center.x - half_w, ty, bw, th),
                        GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
   } else {
     graphics_fill_circle(ctx, center, radius);
@@ -428,6 +512,7 @@ void hb_draw_route_badge_hero(GContext *ctx, GPoint center, int16_t radius,
     int16_t th;
 #if PBL_DISPLAY_WIDTH >= 200
     // Round 2 (260x260) & Time 2 (200x228): big bold Bitham 42 for 2-digit numeric routes (e.g. 32, 90)
+    // and Bitham 30 Black for 3-char routes (e.g. E05, 09A, 107) when they fit cleanly inside the circle
     bool digits = (len > 0);
     for (size_t i = 0; i < len; i++) {
       if (route[i] < '0' || route[i] > '9') { digits = false; break; }
@@ -438,12 +523,21 @@ void hb_draw_route_badge_hero(GContext *ctx, GPoint center, int16_t radius,
       ty = center.y - 26;
     } else if (len <= 2) {
       f = g_app.f_bitham_30;
-      th = 36;
-      ty = center.y - 19;
+      th = 38;
+      ty = center.y - 21;
     } else {
-      f = g_app.f_28_bold;
-      th = 34;
-      ty = center.y - 19;
+      GSize sz = graphics_text_layout_get_content_size(
+          route, g_app.f_bitham_30, GRect(0, 0, 120, 40),
+          GTextOverflowModeFill, GTextAlignmentLeft);
+      if (sz.w > 0 && sz.w <= radius * 2 - 2) {
+        f = g_app.f_bitham_30;
+        th = 38;
+        ty = center.y - 21;
+      } else {
+        f = g_app.f_28_bold;
+        th = 34;
+        ty = center.y - 19;
+      }
     }
 #else
     // Pebble 2 Duo / Basalt / Chalk / Diorite / Aplite hero
