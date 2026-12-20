@@ -2,7 +2,7 @@
 
 **Live Hanoi & Ho Chi Minh City bus arrivals on PebbleOS** — a standalone `.pbw` inside the official Pebble mobile app (iOS & Android, zero separate companion app).
 
-Light-mode-only UI matching [`figma/HanoiBus.fig`](figma/HanoiBus.fig), built with native PebbleOS Gothic & Bitham typography (full Vietnamese language-pack support), crisp vector `⇄` opposite-side & `pebble-dev` Flag/Floppy icons, native `ActionMenu`, and stock animations across all 7 Pebble platforms (`flint`, `emery`, `gabbro`, `aplite`, `basalt`, `chalk`, `diorite`).
+Designed with native PebbleOS language in mind across all 7 Pebble platforms (`flint`, `emery`, `gabbro`, `aplite`, `basalt`, `chalk`, `diorite`).
 
 ![TimBuyt real Pebble QEMU emulator screenshots across all platforms](store/screenshots-overview.png)
 
