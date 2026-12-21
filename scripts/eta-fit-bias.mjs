@@ -2,7 +2,7 @@
 // Fits the HCMC ETA bias-correction table from one or more eta-log.jsonl files.
 //   node scripts/eta-fit-bias.mjs a.jsonl [b.jsonl ...] [--out data/hcmc-eta-bias.json] [--src vb]
 // Same track/actual-arrival derivation as eta-backtest.mjs. For each *predicted* horizon band we take the
-// median of actual/predicted, shrink it toward 1 by n/(n+20), clamp to [0.8, 1.4]. Per-route entries
+// ratio r that minimises the median absolute error |r*pred - actual| (grid 0.80-1.60), shrunk toward 1 by n/(n+20), clamped to [0.8, 1.4]. Per-route entries
 // need n >= 30 samples from >= 12 distinct tracks in that band, otherwise the route falls back to the all-routes curve.
 import { readFileSync, writeFileSync } from 'node:fs';
 const args = process.argv.slice(2);
@@ -34,13 +34,15 @@ for (const obs of tracks.values()) {
   }
 }
 const med = (a) => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
+// Optimal for absolute error, not just the median ratio (the two differ when error spread grows with horizon).
+const bestRatio = (g) => { let best = 1, bm = Infinity; for (let r = 0.8; r <= 1.6001; r += 0.02) { const m = med(g.map((x) => Math.abs(r * x.pred - x.pred * x.ratio))); if (m < bm) { bm = m; best = r; } } return best; };
 const shrink = (r, n) => Math.min(1.4, Math.max(0.8, 1 + (r - 1) * (n / (n + 20))));
 const curve = (list, minN, minTracks = 0) => {
   const pts = [];
   for (const [a, b] of BANDS) {
     const g = list.filter((s) => s.pred >= a && s.pred < b);
     if (g.length < minN || new Set(g.map((s) => s.trk)).size < minTracks) { pts.push(null); continue; }
-    pts.push({ sec: Math.round(med(g.map((s) => s.pred))), ratio: +shrink(med(g.map((s) => s.ratio)), g.length).toFixed(3), n: g.length });
+    pts.push({ sec: Math.round(med(g.map((s) => s.pred))), ratio: +shrink(bestRatio(g), g.length).toFixed(3), n: g.length });
   }
   return pts;
 };
