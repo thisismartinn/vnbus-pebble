@@ -51,37 +51,18 @@ void hb_draw_arrow(GContext *ctx, GPoint origin, int16_t size, bool down, GColor
   }
 }
 
-// Stop direction marker. dir byte: bit0 = legacy down flag; bits1-4 = compass octant+1
-// (0=N..7=NW) of the travel direction, 0 = unknown -> legacy triangle.
+// Stop lane marker: plain up/down triangle. The dir byte carries bit0 = legacy down flag and bits1-4 =
+// compass octant+1 of the travel direction at the stop (0=N..7=NW, 0 = unknown). With a bearing the
+// octant is folded to up (NW,N,NE,E) or down (SE,S,SW,W), so two stops facing each other across a road
+// always get one up and one down, whatever route serves them. Unknown bearing -> legacy flag.
 void hb_draw_stop_dir(GContext *ctx, GPoint origin, int16_t size, uint8_t dir, GColor color) {
   uint8_t br = (dir >> 1) & 0x0F;
-#ifdef PBL_PLATFORM_APLITE
-  br = 0;  // aplite: 24 KB RAM budget - keep the legacy triangle
-#endif
-  if (br < 1 || br > 8) {
-    hb_draw_arrow(ctx, origin, size, (dir & 1) != 0, color);
-    return;
+  bool down = (dir & 1) != 0;
+  if (br >= 1 && br <= 8) {
+    uint8_t oct = br - 1;
+    down = !(oct == 7 || oct <= 2);
   }
-  int32_t ang = (int32_t)(br - 1) * (TRIG_MAX_ANGLE / 8);
-  int32_t sn = sin_lookup(ang), cs = cos_lookup(ang);
-  static const int8_t base[7][2] = {{0,-100},{85,0},{27,0},{27,100},{-27,100},{-27,0},{-85,0}};
-  int16_t sz = size + 2;
-  int16_t cx = origin.x + size / 2, cy = origin.y + size / 2;
-  GPoint pts[7];
-  for (int i = 0; i < 7; i++) {
-    int32_t bx = base[i][0], by = base[i][1];
-    // clockwise rotation on screen (y down)
-    int32_t rx = (bx * cs - by * sn) / TRIG_MAX_RATIO;
-    int32_t ry = (bx * sn + by * cs) / TRIG_MAX_RATIO;
-    pts[i] = GPoint(cx + (int16_t)((rx * sz) / 200), cy + (int16_t)((ry * sz) / 200));
-  }
-  graphics_context_set_fill_color(ctx, color);
-  GPathInfo info = { .num_points = 7, .points = pts };
-  GPath *p = gpath_create(&info);
-  if (p) {
-    gpath_draw_filled(ctx, p);
-    gpath_destroy(p);
-  }
+  hb_draw_arrow(ctx, GPoint(origin.x - 1, origin.y - 1), size + 2, down, color);
 }
 
 static bool s_chip_ring = false;
