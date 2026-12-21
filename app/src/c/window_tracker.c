@@ -43,11 +43,11 @@ static time_t s_dismissed_ts = 0;
 static int32_t s_last_stop_id = -1;
 
 #ifndef PBL_PLATFORM_APLITE
-// Brief top-bar confirmation: the bus icon flips to an inverted tile (quick refresh / opposite-stop jump)
+// Brief top-bar confirmation: the bus icon flips to an inverted tile (opposite-stop jump)
 static bool s_flash = false;
 static AppTimer *s_flash_timer = NULL;
 static time_t s_last_quick = 0;
-// Shortcuts (quick refresh / opposite stop) only fire when the list rests at the top ("Upcoming") or the
+// The opposite-stop shortcut only fire when the list rests at the top ("Upcoming") or the
 // bottom of "Next up", and not within 700 ms of a scroll step, so fast scrolling can't trigger them.
 static bool s_scroll_settle = false;
 static AppTimer *s_settle_timer = NULL;
@@ -1039,26 +1039,9 @@ static void trk_select_click(ClickRecognizerRef rec, void *ctx) {
 #ifndef PBL_PLATFORM_APLITE
 // UP/DOWN use repeating clicks (instant scroll, hold-to-scroll) and the shortcuts are detected by hand so
 // scrolling never waits for a double-tap / long-press timeout:
-//  - double-tap UP while resting at the top        -> quick refresh (3 s guard)
 //  - hold UP at the top / hold DOWN at the bottom   -> jump to the opposite-side stop (2 s guard)
 // A hold only counts if it STARTED at that edge, so holding to scroll to the end never fires it.
 static bool s_hold_edge = false;
-static uint32_t s_last_up_tap_ms = 0;
-
-static uint32_t now_ms(void) {
-  uint16_t ms;
-  time_t sec = time_ms(NULL, &ms);
-  return (uint32_t)sec * 1000u + ms;
-}
-
-static void do_quick_refresh(void) {
-  time_t now = time(NULL);
-  if (now - s_last_quick < 3) return;
-  s_last_quick = now;
-  s_poll_elapsed = 0;
-  hb_comm_request_stop_eta(g_app.active_stop_id, true);
-  flash_start();
-}
 
 static void do_opposite_stop(void) {
   time_t now = time(NULL);
@@ -1097,21 +1080,8 @@ static void btn_timer_start(ButtonId id) {
 
 static void trk_up_down(ClickRecognizerRef rec, void *ctx) {
   (void)rec; (void)ctx;
-  bool at_top = shortcut_allowed() && s_focus_idx == 0;
-  s_hold_edge = at_top;
-  int before = s_focus_idx;
+  s_hold_edge = shortcut_allowed() && s_focus_idx == 0;
   trk_up_click(NULL, NULL);
-  if (at_top && before == s_focus_idx) {
-    uint32_t t = now_ms();
-    if (s_last_up_tap_ms && t - s_last_up_tap_ms < 400) {
-      s_last_up_tap_ms = 0;
-      do_quick_refresh();
-    } else {
-      s_last_up_tap_ms = t;
-    }
-  } else {
-    s_last_up_tap_ms = 0;
-  }
   btn_timer_start(BUTTON_ID_UP);
 }
 
