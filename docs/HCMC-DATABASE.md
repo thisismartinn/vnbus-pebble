@@ -36,7 +36,7 @@ Indexes `[0..4]` are a 1:1 drop-in match for `data/hanoi-stops.json`; indexes `[
 | `3` | `lng` | `float` | Longitude rounded to 6 d.p. |
 | `4` | `routes` | `string` | Comma-separated sorted route numbers (all `<= 9` UTF-8 bytes) |
 | `5` | `code` | `string` | Official stop pole code (e.g. `"Q1 137"`, `"BX14"`, `"BTN"`), optional `\|VB:<id>` merged VinBus alias(es) (e.g. `"Q1 025\|VB:139589"` or `"VB:111213"` in Hanoi), or `"VB-INT"` for standalone VinBus stations |
-| `6` | `dirMask` | `int` | Bitmask from `crossRefs` + `variants` (refined by VinBus where unambiguous): `1` = Outbound (`Đi`), `2` = Inbound (`Về`), `3` = Both |
+| `6` | `dirMask` | `int` | Bitmask from `crossRefs` + `variants` (refined by VinBus where unambiguous): `1` = Forward (`Đi`), `2` = Return (`Về`), `3` = Both |
 | `7` | `addr` | `string` | Address / bay number (`""` when identical to raw stop name) |
 | `8` | `street` | `string` | Street name (`""` when identical to raw stop name) |
 
@@ -86,3 +86,8 @@ All watchapp & serverless integration steps are complete on `main`:
 2. **Watchapp C (`app/src/c/`):** Stores `active_city` and partitions `Saved routes` independently for Hanoi and HCMC in watch persistent storage, tagged in the `Saved routes` header and synced via `ConfigCity`.
 3. **PebbleKit JS (`app/src/pkjs/index.js`):** Auto-detects `hn` vs `hcm` on launch via GPS (with `5 min / 40 m` `/nearby` geo-caching and Settings override `Auto / Hanoi / Ho Chi Minh City`), pre-filters closed/non-GPS stops locally from `SCHEDULES`, fetches open previews via 2 `/etas` batch waves (auto-falling back to `/eta` for older Workers), adapts tracker `PollSec` (`15/30/45/60 s`), and keeps nearby stops strictly sorted by distance (only soft-demoting unscheduled `No live GPS` stops).
 
+
+## Stop bearing (10th catalog column) & ETA bias table
+
+- `data/*-stops.json` rows may carry a 10th element: compass octant (0 = N … 7 = NW) of the travel direction at the stop, computed by `scripts/compute-stop-bearings.mjs` from `*-route-stops.json` (HCMC ≈ 96 % coverage, Hanoi ≈ 6 % — others fall back to the legacy ▲/▼). The Worker/PKJS pack it into the `StopDir` byte: bit 0 = legacy down flag, bits 1–4 = octant + 1.
+- `data/hcmc-eta-bias.json` is fitted by `scripts/eta-fit-bias.mjs` from `scripts/eta-logger.mjs` logs (VinBus is optimistic, growing with horizon). The Worker multiplies live VinBus seconds by an interpolated ratio (identity ≤ 90 s, clamp 0.8–1.4); a missing file means no correction. Refit with more peak/off-peak logs before trusting it further.

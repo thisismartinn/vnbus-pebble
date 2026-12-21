@@ -244,10 +244,11 @@ const STOP_ABBREV_RULES = [
   [/Trường\s+Trung\s+học\s+cơ\s+sở/gi, 'THCS'],
   [/Trường\s+THPT/gi, 'THPT'],
   [/Trường\s+THCS/gi, 'THCS'],
+  [/Tr[uư]+ờng\s+THCS/gi, 'THCS'],  // catalog typo "Truường"
   [/Trường\s+Tiểu\s+học/gi, 'TH'],
   [/Trường\s+Mầm\s+non/gi, 'MN'],
   [/Bệnh\s+viện\s+Bệnh\s+Nhiệt\s+đới/gi, 'BV Nhiệt đới'],
-  [/Bệnh\s+viện/gi, 'BV'],
+  [/B[ệe]n[h]?\s+vi[ệêe]n/gi, 'BV'],  // typo-tolerant (catalog has "Bện viện", "Bệnh viên")
   [/Phòng\s+khám\s+đa\s+khoa/gi, 'PKĐK'],
   [/Công\s+viên/gi, 'CV'],
   [/Nhà\s+văn\s+hóa/gi, 'NVH'],
@@ -409,7 +410,7 @@ export function shortenDestName(dest, maxBytes = 32) {
 export function unpackCompactStops(raw) {
   if (!Array.isArray(raw)) return [];
   return raw.map((row) => {
-    const [id, name, lat, lng, fleet, code, dirMask, addr, street] = row;
+    const [id, name, lat, lng, fleet, code, dirMask, addr, street, bearing] = row;
     const dm = typeof dirMask === 'number' ? dirMask : 3;
     const cd = code || '';
     let cleanCode = cd;
@@ -430,7 +431,8 @@ export function unpackCompactStops(raw) {
       vbIds,
       isInternal: cleanCode === 'VB-INT' || Number(id) >= 100000,
       dirMask: dm,
-      dir: dm === 2 ? 1 : 0,
+      // dir byte: bit0 = legacy down flag; bits1-4 = bearing octant+1 (0 = unknown)
+      dir: (dm === 2 ? 1 : 0) | (Number.isInteger(bearing) && bearing >= 0 && bearing < 8 ? (bearing + 1) << 1 : 0),
       addr: addr || '',
       street: street || ''
     };
@@ -685,7 +687,41 @@ export function parseVinbusScheduledSec(b, nowMs = Date.now()) {
   return null;
 }
 
-export function normalizeVinbusGrouped(grouped, routeIndex, nowMs = Date.now()) {
+// ---- HCMC ETA bias correction (data/hcmc-eta-bias.json, fitted by scripts/eta-fit-bias.mjs) ----
+// VinBus predictions run optimistic (bus arrives later) and the gap grows with horizon. The table holds
+// median(actual / predicted) per predicted-horizon band; missing/empty table = no change.
+let ETA_BIAS = null;
+let etaBiasTs = 0;
+export function setEtaBias(t) { ETA_BIAS = t && Array.isArray(t.all) ? t : null; }
+export function applyEtaBias(routeNo, sec) {
+  if (!ETA_BIAS || !(sec > 90)) return sec; // close to the stop: leave untouched (alerts / "Arrived")
+  const own = ETA_BIAS.routes && ETA_BIAS.routes[routeNo];
+  const pts = [{ sec: 0, ratio: 1 }, { sec: 90, ratio: 1 }];
+  for (let i = 0; i < ETA_BIAS.all.length; i++) {
+    const p = (own && own[i]) || ETA_BIAS.all[i];
+    if (p && Number.isFinite(p.sec) && Number.isFinite(p.ratio) && p.sec > pts[pts.length - 1].sec) pts.push(p);
+  }
+  let r = pts[pts.length - 1].ratio;
+  for (let i = 1; i < pts.length; i++) {
+    if (sec <= pts[i].sec) {
+      const a = pts[i - 1], b = pts[i];
+      r = a.ratio + ((b.ratio - a.ratio) * (sec - a.sec)) / (b.sec - a.sec);
+      break;
+    }
+  }
+  r = Math.min(1.4, Math.max(0.8, r));
+  return Math.round(sec * r);
+}
+async function loadEtaBias() {
+  if (Date.now() - etaBiasTs < CATALOG_TTL_MS) return;
+  etaBiasTs = Date.now();
+  try {
+    const res = await fetch(`${RAW_BASE}/hcmc-eta-bias.json`, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(4000) });
+    if (res.ok) setEtaBias(await res.json());
+  } catch {}
+}
+
+export function normalizeVinbusGrouped(grouped, routeIndex, nowMs = Date.now(), isHcmcBias = false) {
   const etas = [];
   const routes = [];
   if (!Array.isArray(grouped)) {
@@ -743,6 +779,7 @@ export function normalizeVinbusGrouped(grouped, routeIndex, nowMs = Date.now()) 
             }
           }
         }
+        if (isHcmcBias) sec = applyEtaBias(routeNo, sec);
         const bDir = (b.direction ?? gDir) === 1 || !inDest ? 1 : 2;
         const bDest = bDir === 2 && inDest ? inDest : outDest || fallbackOut || fallbackIn;
         liveVehicles.push({
@@ -1400,7 +1437,8 @@ async function resolveSingleStationEta({
     );
     const tbPromise = doFuse ? fetchTimbusEta(stationId, 2000).catch(() => null) : Promise.resolve(undefined);
 
-    const [vbResults, tbRes] = await Promise.all([vbPromise, tbPromise]);
+    const biasPromise = city === 'hcm' ? loadEtaBias().catch(() => {}) : Promise.resolve();
+    const [vbResults, tbRes] = await Promise.all([vbPromise, tbPromise, biasPromise]);
     prefetchedTb = tbRes;
 
     let anyOk = false;
@@ -1410,7 +1448,7 @@ async function resolveSingleStationEta({
       if (!vb || !vb.ok) continue;
       anyOk = true;
       if (vb.data.length > 0) {
-        normalizedList.push(normalizeVinbusGrouped(vb.data, routeIndex, nowMs));
+        normalizedList.push(normalizeVinbusGrouped(vb.data, routeIndex, nowMs, city === 'hcm'));
       }
     }
 

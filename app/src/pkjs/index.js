@@ -5,7 +5,7 @@
 // Features:
 //   - Unified Hanoi (4,584 stops) & Ho Chi Minh City (5,990 stops) catalogs
 //   - Auto-detects active city from GPS on launch with manual Settings override
-//   - GPS-dynamic Saved Routes partitioned per city (Outbound / Inbound)
+//   - GPS-dynamic Saved Routes partitioned per city (Forward / Return)
 //   - Live VinBus primary + TimBus / EBMS fallback ETAs via HTTPS worker
 //   - Local Timeline Pin reminders using bundled BUS_PIN icon
 // =============================================================================
@@ -229,10 +229,11 @@ var TRANSIT_ABBREV_RULES = [
   [/Trường\s+Trung\s+học\s+cơ\s+sở/gi, 'THCS'],
   [/Trường\s+THPT/gi, 'THPT'],
   [/Trường\s+THCS/gi, 'THCS'],
+  [/Tr[uư]+ờng\s+THCS/gi, 'THCS'],  // catalog typo "Truường"
   [/Trường\s+Tiểu\s+học/gi, 'TH'],
   [/Trường\s+Mầm\s+non/gi, 'MN'],
   [/Bệnh\s+viện\s+Bệnh\s+Nhiệt\s+đới/gi, 'BV Nhiệt đới'],
-  [/Bệnh\s+viện/gi, 'BV'],
+  [/B[ệe]n[h]?\s+vi[ệêe]n/gi, 'BV'],  // typo-tolerant (catalog has "Bện viện", "Bệnh viên")
   [/Phòng\s+khám\s+đa\s+khoa/gi, 'PKĐK'],
   [/Công\s+viên/gi, 'CV'],
   [/Nhà\s+văn\s+hóa/gi, 'NVH'],
@@ -308,14 +309,14 @@ function shortenDestName(dest) {
 
 // Parse TimBus FleetCode e.g. "32 (Về Bến xe Giáp Bát)" -> { dir: 2, dest: "Giáp Bát" }
 function parseFleetCode(fleetCode) {
-  var dir = 1; // Outbound (Đi)
+  var dir = 1; // Forward (Đi)
   var dest = '';
   if (!fleetCode) return { dir: dir, dest: dest };
   var m = fleetCode.match(/\((.+)\)/);
   if (m && m[1]) {
     var inner = m[1].trim();
     if (/^Về\s/i.test(inner)) {
-      dir = 2; // Inbound (Về)
+      dir = 2; // Return (Về)
       inner = inner.replace(/^Về\s+/i, '');
     } else if (/^Đi\s/i.test(inner)) {
       dir = 1;
@@ -611,7 +612,8 @@ function unpackStopRow(row) {
     routes: routes,
     code: code,
     isInternal: (code === 'VB-INT') || (Number(id) >= 100000),
-    dir: (dm === 2) ? 1 : 0
+    // dir byte: bit0 = legacy down flag; bits1-4 = bearing octant+1 (0 = unknown)
+    dir: ((dm === 2) ? 1 : 0) | ((typeof row[9] === 'number' && row[9] >= 0 && row[9] < 8) ? ((row[9] + 1) << 1) : 0)
   };
 }
 
@@ -1407,7 +1409,7 @@ function handleFindStops() {
             if (etas.length > 0) {
               stopObj.nextRoute = etas[0].route;
               stopObj.nextMin = (etas[0].sec <= 30) ? 0 : Math.max(1, Math.round(etas[0].sec / 60));
-              stopObj.dir = (etas[0].dir === 2) ? 1 : 0;
+              if (!(stopObj.dir & 0x1E)) stopObj.dir = (etas[0].dir === 2) ? 1 : 0;
             } else {
               var cls = classifyEmptyStop(city, stopObj.routes, '', vbRoutes);
               stopObj.nextMin = cls.nextMin; // -3=closed, -2=no GPS, -4=no bus now
@@ -1436,7 +1438,7 @@ function handleFindStops() {
             if (res.r && typeof res.s === 'number' && res.s >= 0) {
               stopObj.nextRoute = res.r;
               stopObj.nextMin = (res.s <= 30) ? 0 : Math.max(1, Math.round(res.s / 60));
-              stopObj.dir = (res.d === 2) ? 1 : 0;
+              if (!(stopObj.dir & 0x1E)) stopObj.dir = (res.d === 2) ? 1 : 0;
             } else {
               var vbRoutes = [];
               var lr = Array.isArray(res.liveRoutes) ? res.liveRoutes : [];
