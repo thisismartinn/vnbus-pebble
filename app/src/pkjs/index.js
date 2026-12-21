@@ -1608,11 +1608,18 @@ function handleFindSavedRoute(route, dirMask) {
 }
 
 // Long-press UP/DOWN on the watch: find the stop on the other side of the road and open it.
-// Opposite = within 90 m, shares a route, travel bearing differs by >= 135 deg (falls back to the
-// legacy up/down flag within 60 m when a bearing is unknown).
+// Opposite = within 160 m (Hanoi's opposite-lane stops are often 90-160 m apart), shares a route, travel
+// bearing differs by >= 135 deg; an exact 180 deg match beats a slightly nearer 135 deg one. Falls back to
+// the legacy up/down flag within 100 m when a bearing is unknown.
 function handleOppositeStop(stopId) {
   var city = lastNearbyCity || activeCityCode();
-  var cat = lastCatalog[city] || [];
+  // fetchAllStops answers from memory when the catalog is already loaded, otherwise downloads it first
+  fetchAllStops(city, function (err, catalog) {
+    findOppositeStop(city, stopId, (!err && catalog) ? catalog : (lastCatalog[city] || []));
+  });
+}
+
+function findOppositeStop(city, stopId, cat) {
   var me = null;
   var k;
   for (k = 0; k < cat.length; k++) { if (cat[k].id === stopId) { me = cat[k]; break; } }
@@ -1623,7 +1630,7 @@ function handleOppositeStop(stopId) {
     var c = cat[k];
     if (c.id === me.id) continue;
     var d = haversineMeters(me.lat, me.lng, c.lat, c.lng);
-    if (d > 90 || d >= bestD) continue;
+    if (d > 160) continue;
     var shared = false;
     for (var a = 0; a < c.routes.length && !shared; a++) {
       for (var b2 = 0; b2 < me.routes.length; b2++) { if (c.routes[a] === me.routes[b2]) { shared = true; break; } }
@@ -1635,10 +1642,11 @@ function handleOppositeStop(stopId) {
       var diff = Math.abs(myBr - cBr);
       if (diff > 4) diff = 8 - diff;
       ok = diff >= 3;
+      if (ok && diff === 3) d += 40;
     } else {
-      ok = d <= 60 && ((c.dir & 1) !== (me.dir & 1));
+      ok = d <= 100 && ((c.dir & 1) !== (me.dir & 1));
     }
-    if (ok) { best = c; bestD = d; }
+    if (ok && d < bestD) { best = c; bestD = d; }
   }
   if (!best) { enqueueMessage({ Status: 6 }); return; }
   handleFetchStopEta(best.id, true);
