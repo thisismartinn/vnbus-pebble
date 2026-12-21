@@ -12,6 +12,7 @@ static GFont     s_title_font;
 static int16_t   s_title_tw = 0;
 static int16_t   s_title_arrow_x = 0;
 static int16_t   s_title_arrow_y = 0;
+static int16_t   s_title_arrow_sz = 13;  // drawn size, matched to the title font's cap height
 static bool      s_title_is_opp = false;
 static int16_t   s_title_opp_x = 0;
 static int16_t   s_title_opp_y = 0;
@@ -375,7 +376,8 @@ static void setup_title_marquee(void) {
     s_title_tw = sz.w;
     clip_y = ty_big;
     clip_h = hb_is_large() ? 27 : 21;
-    s_title_arrow_y = ty_big + (hb_is_large() ? 7 : 4);
+    s_title_arrow_sz = arrow_sz;
+    s_title_arrow_y = ty_big + (hb_is_large() ? 14 : 10) - s_title_arrow_sz / 2;
     s_title_opp_y   = ty_big + (hb_is_large() ? 8 : 5);
   } else {
     s_title_font = tf_small;
@@ -385,19 +387,20 @@ static void setup_title_marquee(void) {
     s_title_tw = sz.w;
     clip_y = ty_small;
     clip_h = hb_is_large() ? 22 : 18;
-    s_title_arrow_y = ty_small + (hb_is_large() ? 4 : 2);
+    s_title_arrow_sz = hb_is_large() ? 12 : 10;
+    s_title_arrow_y = ty_small + (hb_is_large() ? 11 : 8) - s_title_arrow_sz / 2;
     s_title_opp_y   = ty_small + (hb_is_large() ? 5 : 3);
   }
 
   if (s_title_tw <= max_tw) {
     int16_t total_w = prefix_w + s_title_tw;
     int16_t sx = (b.size.w - total_w) / 2;
-    s_title_arrow_x = sx;
+    s_title_arrow_x = sx + (arrow_sz - s_title_arrow_sz) / 2;
     s_title_opp_x = sx + arrow_sz + 4;
     clip_x = sx + prefix_w;
     clip_w = s_title_tw + 2;
   } else {
-    s_title_arrow_x = safe_inset;
+    s_title_arrow_x = safe_inset + (arrow_sz - s_title_arrow_sz) / 2;
     s_title_opp_x = safe_inset + arrow_sz + 4;
     clip_x = safe_inset + prefix_w;
     clip_w = max_tw;
@@ -406,6 +409,7 @@ static void setup_title_marquee(void) {
 #else
   int16_t opp_h = hb_is_large() ? 14 : 12;
   s_title_arrow_x = 5;
+  s_title_arrow_sz = arrow_sz;
   s_title_arrow_y = (bar_h - arrow_sz) / 2;
   s_title_opp_x = 5 + arrow_sz + 4;
   s_title_opp_y = (bar_h - opp_h) / 2;
@@ -422,6 +426,9 @@ static void setup_title_marquee(void) {
     clip_h = bar_h;
   } else {
     s_title_font = tf_small;
+    s_title_arrow_sz = hb_is_large() ? 12 : 10;
+    s_title_arrow_x = 5 + (arrow_sz - s_title_arrow_sz) / 2;
+    s_title_arrow_y = (bar_h - s_title_arrow_sz) / 2 + (hb_is_large() ? 1 : 0);
     sz = graphics_text_layout_get_content_size(
         disp, tf_small, GRect(0, 0, 500, 28),
         GTextOverflowModeFill, GTextAlignmentLeft);
@@ -481,7 +488,9 @@ static void draw_top_bar(GContext *ctx, GRect b, int16_t bar_h, GColor bar_bg, G
 #ifdef PBL_PLATFORM_APLITE
   const char *disp = g_app.active_stop_name;
   bool opp = hb_strip_opposite_prefix(g_app.active_stop_name, &disp);
-  hb_draw_stop_dir(ctx, GPoint(5, (bar_h - 13) / 2), 13, g_app.active_stop_dir, bar_fg);
+  bool short_nm = (strlen(disp) <= 10);
+  int16_t asz = short_nm ? 13 : 10;
+  hb_draw_stop_dir(ctx, GPoint(5 + (13 - asz) / 2, (bar_h - asz) / 2 + (short_nm ? 0 : 1)), asz - 2, g_app.active_stop_dir, bar_fg);
   if (opp) {
     hb_draw_opposite_icon(ctx, GPoint(22, (bar_h - 12) / 2), bar_fg);
   }
@@ -494,7 +503,7 @@ static void draw_top_bar(GContext *ctx, GRect b, int16_t bar_h, GColor bar_bg, G
                        GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
   }
 #else
-  hb_draw_stop_dir(ctx, GPoint(s_title_arrow_x, s_title_arrow_y), hb_is_large() ? 15 : 13,
+  hb_draw_stop_dir(ctx, GPoint(s_title_arrow_x, s_title_arrow_y), s_title_arrow_sz - 2,
                    g_app.active_stop_dir, bar_fg);
   if (s_title_is_opp) {
     hb_draw_opposite_icon(ctx, GPoint(s_title_opp_x, s_title_opp_y), bar_fg);
