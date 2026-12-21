@@ -1037,10 +1037,22 @@ static void trk_select_click(ClickRecognizerRef rec, void *ctx) {
 }
 
 #ifndef PBL_PLATFORM_APLITE
-// Double-tap UP: quick refresh (3 s guard against repeats)
-static void trk_up_double(ClickRecognizerRef rec, void *ctx) {
-  (void)rec; (void)ctx;
-  if (!shortcut_allowed()) return;
+// UP/DOWN use repeating clicks (instant scroll, hold-to-scroll) and the shortcuts are detected by hand so
+// scrolling never waits for a double-tap / long-press timeout:
+//  - double-tap UP while resting at the top        -> quick refresh (3 s guard)
+//  - hold UP at the top / hold DOWN at the bottom   -> jump to the opposite-side stop (2 s guard)
+// A hold only counts if it STARTED at that edge, so holding to scroll to the end never fires it.
+static bool s_hold_edge = false;
+static uint32_t s_last_up_tap_ms = 0;
+#define HOLD_FIRE_COUNT 3  // initial 500 ms delay + 2 repeats ~ 0.8 s
+
+static uint32_t now_ms(void) {
+  uint16_t ms;
+  time_t sec = time_ms(NULL, &ms);
+  return (uint32_t)sec * 1000u + ms;
+}
+
+static void do_quick_refresh(void) {
   time_t now = time(NULL);
   if (now - s_last_quick < 3) return;
   s_last_quick = now;
@@ -1049,10 +1061,7 @@ static void trk_up_double(ClickRecognizerRef rec, void *ctx) {
   flash_start();
 }
 
-// Long-press UP or DOWN: jump to the stop on the opposite side of the road
-static void trk_long_opposite(ClickRecognizerRef rec, void *ctx) {
-  (void)rec; (void)ctx;
-  if (!shortcut_allowed()) return;
+static void do_opposite_stop(void) {
   time_t now = time(NULL);
   if (now - s_last_quick < 2) return;
   s_last_quick = now;
@@ -1060,17 +1069,54 @@ static void trk_long_opposite(ClickRecognizerRef rec, void *ctx) {
   flash_start();
 }
 
+static void trk_up_repeat(ClickRecognizerRef rec, void *ctx) {
+  uint8_t cnt = click_number_of_clicks_counted(rec);
+  if (cnt <= 1) {
+    bool at_top = shortcut_allowed() && s_focus_idx == 0;
+    s_hold_edge = at_top;
+    int8_t before = s_focus_idx;
+    trk_up_click(rec, ctx);
+    if (at_top && before == s_focus_idx) {
+      uint32_t t = now_ms();
+      if (s_last_up_tap_ms && t - s_last_up_tap_ms < 350) {
+        s_last_up_tap_ms = 0;
+        do_quick_refresh();
+      } else {
+        s_last_up_tap_ms = t;
+      }
+    } else {
+      s_last_up_tap_ms = 0;
+    }
+  } else if (s_hold_edge) {
+    if (cnt == HOLD_FIRE_COUNT) do_opposite_stop();
+  } else {
+    trk_up_click(rec, ctx);
+  }
+}
+
+static void trk_down_repeat(ClickRecognizerRef rec, void *ctx) {
+  uint8_t cnt = click_number_of_clicks_counted(rec);
+  if (cnt <= 1) {
+    s_hold_edge = shortcut_allowed() && s_focus_idx >= g_app.eta_count - 1;
+    trk_down_click(rec, ctx);
+  } else if (s_hold_edge) {
+    if (cnt == HOLD_FIRE_COUNT) do_opposite_stop();
+  } else {
+    trk_down_click(rec, ctx);
+  }
+}
+
 #endif
 
 static void trk_click_config(void *ctx) {
   (void)ctx;
 #ifndef PBL_PLATFORM_APLITE  // aplite: 24 KB RAM budget, keep the original button map
-  window_multi_click_subscribe(BUTTON_ID_UP, 2, 2, 300, true, trk_up_double);
-  window_long_click_subscribe(BUTTON_ID_UP, 600, trk_long_opposite, NULL);
-  window_long_click_subscribe(BUTTON_ID_DOWN, 600, trk_long_opposite, NULL);
-#endif
+  window_single_repeating_click_subscribe(BUTTON_ID_UP, 150, trk_up_repeat);
+  window_single_repeating_click_subscribe(BUTTON_ID_DOWN, 150, trk_down_repeat);
+#else
   window_single_click_subscribe(BUTTON_ID_UP, trk_up_click);
   window_single_click_subscribe(BUTTON_ID_DOWN, trk_down_click);
+#endif
   window_single_click_subscribe(BUTTON_ID_SELECT, trk_select_click);
 }
 

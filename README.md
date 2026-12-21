@@ -43,7 +43,7 @@ Settings in the Pebble phone app expose **City** and **Arrival alert lead time**
 | **Saved routes** | Browse `Find nearby...` & saved routes | Locate nearest bay / find nearby | Remove Forward / Return / Route |
 | **Bus stops** | Browse nearby stops & live previews | Open live tracker | — |
 | **Upcoming** | Collapse hero & scroll `Next up` | Open `ActionMenu` (or promote focused bus) | — |
-| **Upcoming** (not Pebble Classic) | Double-tap `UP` = quick refresh; long-press `UP`/`DOWN` = jump to the opposite-side stop (only when the list rests at the top or bottom, not mid-scroll) | — | — |
+| **Upcoming** (not Pebble Classic) | Hold `UP`/`DOWN` = fast scroll. At the top, double-tap `UP` = quick refresh and hold `UP` (~1 s) = jump to the opposite-side stop; at the bottom, hold `DOWN` does the same jump (only when the list is resting there, not mid-scroll) | — | — |
 | **Offline / Empty** | — | `Retry` / `Saved routes` | — |
 
 ## Repo Map
