@@ -1044,7 +1044,6 @@ static void trk_select_click(ClickRecognizerRef rec, void *ctx) {
 // A hold only counts if it STARTED at that edge, so holding to scroll to the end never fires it.
 static bool s_hold_edge = false;
 static uint32_t s_last_up_tap_ms = 0;
-#define HOLD_FIRE_COUNT 3  // initial 500 ms delay + 2 repeats ~ 0.8 s
 
 static uint32_t now_ms(void) {
   uint16_t ms;
@@ -1069,41 +1068,63 @@ static void do_opposite_stop(void) {
   flash_start();
 }
 
-static void trk_up_repeat(ClickRecognizerRef rec, void *ctx) {
-  uint8_t cnt = click_number_of_clicks_counted(rec);
-  if (cnt <= 1) {
-    bool at_top = shortcut_allowed() && s_focus_idx == 0;
-    s_hold_edge = at_top;
-    int8_t before = s_focus_idx;
-    trk_up_click(rec, ctx);
-    if (at_top && before == s_focus_idx) {
-      uint32_t t = now_ms();
-      if (s_last_up_tap_ms && t - s_last_up_tap_ms < 350) {
-        s_last_up_tap_ms = 0;
-        do_quick_refresh();
-      } else {
-        s_last_up_tap_ms = t;
-      }
-    } else {
-      s_last_up_tap_ms = 0;
-    }
-  } else if (s_hold_edge) {
-    if (cnt == HOLD_FIRE_COUNT) do_opposite_stop();
-  } else {
-    trk_up_click(rec, ctx);
+// Raw press/release events (the SDK's click counter is shared across quick presses, so it can't tell a
+// second tap from a hold). One timer drives hold-to-scroll (first step after 500 ms, then every 150 ms) or,
+// for a hold that began at the right edge, the opposite-stop jump after 800 ms.
+static AppTimer *s_btn_timer = NULL;
+static ButtonId s_btn_id = BUTTON_ID_UP;
+
+static void btn_timer_cb(void *d) {
+  (void)d;
+  s_btn_timer = NULL;
+  if (s_hold_edge) {
+    do_opposite_stop();
+    return;
   }
+  if (s_btn_id == BUTTON_ID_UP) trk_up_click(NULL, NULL); else trk_down_click(NULL, NULL);
+  s_btn_timer = app_timer_register(150, btn_timer_cb, NULL);
 }
 
-static void trk_down_repeat(ClickRecognizerRef rec, void *ctx) {
-  uint8_t cnt = click_number_of_clicks_counted(rec);
-  if (cnt <= 1) {
-    s_hold_edge = shortcut_allowed() && s_focus_idx >= g_app.eta_count - 1;
-    trk_down_click(rec, ctx);
-  } else if (s_hold_edge) {
-    if (cnt == HOLD_FIRE_COUNT) do_opposite_stop();
+static void btn_timer_stop(void) {
+  if (s_btn_timer) { app_timer_cancel(s_btn_timer); s_btn_timer = NULL; }
+}
+
+static void btn_timer_start(ButtonId id) {
+  btn_timer_stop();
+  s_btn_id = id;
+  s_btn_timer = app_timer_register(s_hold_edge ? 800 : 500, btn_timer_cb, NULL);
+}
+
+static void trk_up_down(ClickRecognizerRef rec, void *ctx) {
+  (void)rec; (void)ctx;
+  bool at_top = shortcut_allowed() && s_focus_idx == 0;
+  s_hold_edge = at_top;
+  int before = s_focus_idx;
+  trk_up_click(NULL, NULL);
+  if (at_top && before == s_focus_idx) {
+    uint32_t t = now_ms();
+    if (s_last_up_tap_ms && t - s_last_up_tap_ms < 400) {
+      s_last_up_tap_ms = 0;
+      do_quick_refresh();
+    } else {
+      s_last_up_tap_ms = t;
+    }
   } else {
-    trk_down_click(rec, ctx);
+    s_last_up_tap_ms = 0;
   }
+  btn_timer_start(BUTTON_ID_UP);
+}
+
+static void trk_down_down(ClickRecognizerRef rec, void *ctx) {
+  (void)rec; (void)ctx;
+  s_hold_edge = shortcut_allowed() && s_focus_idx >= g_app.eta_count - 1;
+  trk_down_click(NULL, NULL);
+  btn_timer_start(BUTTON_ID_DOWN);
+}
+
+static void trk_btn_up(ClickRecognizerRef rec, void *ctx) {
+  (void)rec; (void)ctx;
+  btn_timer_stop();
 }
 
 #endif
@@ -1111,8 +1132,8 @@ static void trk_down_repeat(ClickRecognizerRef rec, void *ctx) {
 static void trk_click_config(void *ctx) {
   (void)ctx;
 #ifndef PBL_PLATFORM_APLITE  // aplite: 24 KB RAM budget, keep the original button map
-  window_single_repeating_click_subscribe(BUTTON_ID_UP, 150, trk_up_repeat);
-  window_single_repeating_click_subscribe(BUTTON_ID_DOWN, 150, trk_down_repeat);
+  window_raw_click_subscribe(BUTTON_ID_UP, trk_up_down, trk_btn_up, NULL);
+  window_raw_click_subscribe(BUTTON_ID_DOWN, trk_down_down, trk_btn_up, NULL);
 #else
   window_single_click_subscribe(BUTTON_ID_UP, trk_up_click);
   window_single_click_subscribe(BUTTON_ID_DOWN, trk_down_click);
@@ -1139,6 +1160,9 @@ static void trk_win_appear(Window *w) {
 
 static void trk_win_disappear(Window *w) {
   (void)w;
+#ifndef PBL_PLATFORM_APLITE
+  btn_timer_stop();
+#endif
   hb_tick_set_active(false);
   marquee_stop();
 }
