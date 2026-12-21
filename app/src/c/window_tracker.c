@@ -135,9 +135,11 @@ static void format_clock(char *buf, size_t len) {
   }
 }
 
-// Data is old (no fresh poll for a while) -> show "~" before minutes
+// Data is old (offline or poll is 30 s overdue) -> show "~" before minutes
+static bool s_last_stale = false;
 static bool eta_is_stale(void) {
-  return g_app.offline_failed || (time(NULL) - g_app.last_eta_sync) > 45;
+  int16_t poll = g_app.poll_sec >= 10 ? g_app.poll_sec : 20;
+  return g_app.offline_failed || (time(NULL) - g_app.last_eta_sync) > (poll + 30);
 }
 
 static void format_eta_hero(int16_t sec, char *buf, size_t len) {
@@ -1132,6 +1134,11 @@ static void trk_win_disappear(Window *w) {
   (void)w;
 #ifndef PBL_PLATFORM_APLITE
   btn_timer_stop();
+  if (s_flash_timer) { app_timer_cancel(s_flash_timer); s_flash_timer = NULL; }
+  if (s_settle_timer) { app_timer_cancel(s_settle_timer); s_settle_timer = NULL; }
+  s_flash = false;
+  s_scroll_settle = false;
+  s_hold_edge = false;
 #endif
   hb_tick_set_active(false);
   marquee_stop();
@@ -1161,6 +1168,12 @@ static void trk_win_unload(Window *w) {
   hb_tick_set_active(false);
   marquee_stop();
 #ifndef PBL_PLATFORM_APLITE
+  btn_timer_stop();
+  if (s_flash_timer) { app_timer_cancel(s_flash_timer); s_flash_timer = NULL; }
+  if (s_settle_timer) { app_timer_cancel(s_settle_timer); s_settle_timer = NULL; }
+  s_flash = false;
+  s_scroll_settle = false;
+  s_hold_edge = false;
   if (s_collapse_anim) {
     animation_unschedule(s_collapse_anim);
     animation_destroy(s_collapse_anim);
@@ -1203,6 +1216,7 @@ static void tracker_open_common(int32_t stop_id, const char *stop_name, uint8_t 
   s_dismissed_route[0] = '\0';
   s_dismissed_ts = 0;
   s_last_clock_min = -1;
+  s_last_stale = false;
   s_hero_confirmed_near = false;
 
   if (!s_trk_win) {
@@ -1255,6 +1269,22 @@ void hb_tracker_on_eta_update(void) {
     return;
   }
 
+  if (g_app.active_stop_id != s_last_stop_id) {
+    // Jumped to a different stop (opposite side): reset per-stop alert/focus state
+    // before s_dismissed_route filtering so an arriving bus on the new stop is never hidden
+    if (s_last_stop_id != -1) {
+      s_focus_idx = 0;
+      s_collapse_pct = 0;
+      s_alert_2m_fired = false;
+      s_alert_0m_fired = false;
+      s_pin_requested = false;
+      s_arrived_hold_sec = 0;
+      s_dismissed_route[0] = '\0';
+      s_dismissed_ts = 0;
+    }
+    s_last_stop_id = g_app.active_stop_id;
+  }
+
   // Suppress a just-departed bus from flashing back as "Arrived" on the next poll
   if (s_dismissed_route[0] && g_app.eta_count > 1) {
     time_t now = time(NULL);
@@ -1285,22 +1315,8 @@ void hb_tracker_on_eta_update(void) {
     }
   }
 
-  if (g_app.active_stop_id != s_last_stop_id) {
-    // Jumped to a different stop (opposite side): reset per-stop alert/focus state
-    if (s_last_stop_id != -1) {
-      s_focus_idx = 0;
-      s_collapse_pct = 0;
-      s_alert_2m_fired = false;
-      s_alert_0m_fired = false;
-      s_pin_requested = false;
-      s_arrived_hold_sec = 0;
-      s_dismissed_route[0] = '\0';
-      s_dismissed_ts = 0;
-    }
-    s_last_stop_id = g_app.active_stop_id;
-  }
-
   s_hero_confirmed_near = (g_app.eta_count > 0 && g_app.etas[0].sec_left <= 45);
+  s_last_stale = eta_is_stale();
 
   if (s_focus_idx >= g_app.eta_count) {
     s_focus_idx = 0;
@@ -1328,6 +1344,11 @@ void hb_tracker_on_second_tick(void) {
   }
 
   bool need_redraw = false;
+  bool stale = eta_is_stale();
+  if (stale != s_last_stale) {
+    s_last_stale = stale;
+    need_redraw = true;
+  }
   struct tm *t = localtime(&now);
   if (t && t->tm_min != s_last_clock_min) {
     s_last_clock_min = (int8_t)t->tm_min;

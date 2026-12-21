@@ -12,18 +12,31 @@ const out = opt('--out', 'data/hcmc-eta-bias.json');
 const srcSel = opt('--src', 'vb');
 const BANDS = [[30, 120], [120, 300], [300, 600], [600, 1080]];
 const rows = files.flatMap((f) => readFileSync(f, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)));
-const tracks = new Map();
+const normPlate = (p) => String(p || '').replace(/[^A-Z0-9]/gi, '').toUpperCase();
+const rawTracks = new Map();
 for (const r of rows) {
   if (r.src !== srcSel) continue;
-  const k = [r.stop, r.route, r.dir, r.plate].join('|');
-  if (!tracks.has(k)) tracks.set(k, []);
-  tracks.get(k).push(r);
+  const k = [r.stop, r.route, r.dir, normPlate(r.plate)].join('|');
+  if (!rawTracks.has(k)) rawTracks.set(k, []);
+  rawTracks.get(k).push(r);
 }
-const samples = []; // {route, pred, ratio}
-for (const obs of tracks.values()) {
+const trips = [];
+for (const obs of rawTracks.values()) {
   obs.sort((a, b) => a.ts - b.ts);
+  let cur = [obs[0]];
+  for (let i = 1; i < obs.length; i++) {
+    const prev = obs[i - 1], o = obs[i];
+    if ((o.ts - prev.ts) > 600000 || (prev.sec <= 60 && o.sec > 300)) { trips.push(cur); cur = [o]; }
+    else cur.push(o);
+  }
+  trips.push(cur);
+}
+const samples = []; // {route, trk, pred, ratio}
+const arrivedTracks = new Set();
+for (const obs of trips) {
   const last = obs[obs.length - 1];
   if (last.m > 150 && last.sec > 45) continue;
+  arrivedTracks.add(obs);
   const arrive = last.ts + Math.min(last.sec, 25) * 1000;
   let lastTs = 0;
   for (const o of obs) {
@@ -54,7 +67,7 @@ for (const [r, list] of byRoute) {
   const c = curve(list, 30, 12); // per-route needs >= 12 distinct tracks (samples within a track are correlated)
   if (c.some(Boolean)) routes[r] = c;
 }
-writeFileSync(out, JSON.stringify({ version: 1, fitted: new Date().toISOString().slice(0, 10), samples: samples.length, tracks: tracks.size, all, routes }) + '\n');
-console.log(`samples=${samples.length} tracks=${tracks.size}`);
+writeFileSync(out, JSON.stringify({ version: 1, fitted: new Date().toISOString().slice(0, 10), samples: samples.length, tracks: arrivedTracks.size, all, routes }) + '\n');
+console.log(`samples=${samples.length} tracks=${arrivedTracks.size}`);
 console.log('all:', JSON.stringify(all));
 console.log('routes with own curve:', Object.keys(routes).join(',') || '(none)');

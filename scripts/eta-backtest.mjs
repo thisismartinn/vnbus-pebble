@@ -8,19 +8,30 @@ import { readFileSync } from 'node:fs';
 const file = process.argv[2];
 const srcSel = process.argv.includes('--src') ? process.argv[process.argv.indexOf('--src') + 1] : null;
 const rows = readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
-const tracks = new Map();
+const normPlate = (p) => String(p || '').replace(/[^A-Z0-9]/gi, '').toUpperCase();
+const rawTracks = new Map();
 for (const r of rows) {
   if (srcSel && r.src !== srcSel) continue;
-  const k = [r.src, r.stop, r.route, r.dir, r.plate].join('|');
-  if (!tracks.has(k)) tracks.set(k, []);
-  tracks.get(k).push(r);
+  const k = [r.src, r.stop, r.route, r.dir, normPlate(r.plate)].join('|');
+  if (!rawTracks.has(k)) rawTracks.set(k, []);
+  rawTracks.get(k).push(r);
+}
+const tracks = [];
+for (const obs of rawTracks.values()) {
+  obs.sort((a, b) => a.ts - b.ts);
+  let cur = [obs[0]];
+  for (let i = 1; i < obs.length; i++) {
+    const prev = obs[i - 1], o = obs[i];
+    if ((o.ts - prev.ts) > 600000 || (prev.sec <= 60 && o.sec > 300)) { tracks.push(cur); cur = [o]; }
+    else cur.push(o);
+  }
+  tracks.push(cur);
 }
 const buckets = [[0, 120], [120, 300], [300, 600], [600, 900]];
 const err = buckets.map(() => []);
 const byHour = {};
 let used = 0;
-for (const obs of tracks.values()) {
-  obs.sort((a, b) => a.ts - b.ts);
+for (const obs of tracks) {
   const last = obs[obs.length - 1];
   if (last.m > 150 && last.sec > 45) continue; // never arrived within range
   const arrive = last.ts + Math.min(last.sec, 25) * 1000;
@@ -39,7 +50,7 @@ for (const obs of tracks.values()) {
   }
 }
 const q = (a, p) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.min(s.length - 1, Math.floor(p * s.length))] : NaN; };
-console.log(`tracks=${tracks.size} observations=${used}  (err = predicted - actual, seconds)`);
+console.log(`tracks=${tracks.length} observations=${used}  (err = predicted - actual, seconds)`);
 console.log('horizon      n   median|e|   P90|e|   bias(median e)');
 buckets.forEach(([a, b], i) => {
   const e = err[i], ab = e.map(Math.abs);

@@ -617,7 +617,7 @@ static void stops_draw_row_rect(GContext *ctx, GRect b, uint16_t row) {
   }
 
   // Draw big bold direction triangle + inline opposite-road ⇄ icon ON TOP of the clean left column
-  hb_draw_stop_dir(ctx, GPoint(arrow_x, y0 + (b.size.h - arrow_sz) / 2), arrow_sz, s->dir, fg);
+  hb_draw_stop_dir(ctx, GPoint(arrow_x, y0 + (b.size.h - arrow_sz) / 2), arrow_sz - 1, s->dir, fg);
   if (is_opp) {
     int16_t opp_y;
     if (sel) {

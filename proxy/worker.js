@@ -712,13 +712,32 @@ export function applyEtaBias(routeNo, sec) {
   r = Math.min(1.4, Math.max(0.8, r));
   return Math.round(sec * r);
 }
+const ETA_BIAS_RETRY_MS = 5 * 60 * 1000;
+let etaBiasPromise = null;
+let etaBiasRetryAfter = 0;
 async function loadEtaBias() {
-  if (Date.now() - etaBiasTs < CATALOG_TTL_MS) return;
-  etaBiasTs = Date.now();
-  try {
-    const res = await fetch(`${RAW_BASE}/hcmc-eta-bias.json`, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(4000) });
-    if (res.ok) setEtaBias(await res.json());
-  } catch {}
+  const now = Date.now();
+  if (ETA_BIAS && now - etaBiasTs < CATALOG_TTL_MS) return;
+  if (!ETA_BIAS && now < etaBiasRetryAfter) return;
+  if (now - etaBiasTs < CATALOG_TTL_MS && now < etaBiasRetryAfter) return;
+  if (etaBiasPromise) return etaBiasPromise;
+  etaBiasPromise = (async () => {
+    try {
+      const res = await fetch(`${RAW_BASE}/hcmc-eta-bias.json`, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(4000) });
+      if (res.ok) {
+        setEtaBias(await res.json());
+        etaBiasTs = Date.now();
+        etaBiasRetryAfter = 0;
+        return;
+      }
+      etaBiasRetryAfter = Date.now() + ETA_BIAS_RETRY_MS;
+    } catch {
+      etaBiasRetryAfter = Date.now() + ETA_BIAS_RETRY_MS;
+    } finally {
+      etaBiasPromise = null;
+    }
+  })();
+  return etaBiasPromise;
 }
 
 export function normalizeVinbusGrouped(grouped, routeIndex, nowMs = Date.now(), isHcmcBias = false) {
