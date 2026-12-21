@@ -1,5 +1,5 @@
 /**
- * TimBuyt — Unified Cloudflare Worker for Hanoi & Ho Chi Minh City (v6.4)
+ * TimBuyt — Unified Cloudflare Worker for Hanoi & Ho Chi Minh City (v6.5)
  *
  * Serves both regions from one Worker endpoint:
  *   - Hanoi (hn): 4,584 stops & 181 routes (TimBus + VinBus HN, 153 merged VB aliases)
@@ -17,7 +17,7 @@
  *     (skipped overnight 00:30–04:30 ICT when VinBus confirms no service).
  *
  * Endpoints:
- *   GET /                                              -> health check (version: 6.4)
+ *   GET /                                              -> health check (version: 6.5)
  *   GET /nearby?lat=...&lng=...&dis=1500[&city=auto|hn|hcm][&route=...]
  *                                                      -> GPS nearby stops (auto-detects city)
  *   GET /eta?stationId=...[&city=hn|hcm][&internal=0|1][&source=auto|vinbus|legacy][&compact=1]
@@ -29,7 +29,7 @@
  */
 
 const RAW_BASE = 'https://raw.githubusercontent.com/thisismartinn/vnbus-pebble/main/data';
-const CACHE_VER = 'timbuyt-v6.4';
+const CACHE_VER = 'timbuyt-v6.5';
 const ETA_CACHE_TTL_SEC = 10;
 
 const TIMBUS_BASE = 'http://timbus.vn/Engine/Business';
@@ -1857,7 +1857,7 @@ export default {
         return new Response(
           JSON.stringify({
             city,
-            version: '6.4',
+            version: '6.5',
             results
           }),
           { headers: corsHeaders(`public, max-age=${ETA_CACHE_TTL_SEC}`) }
@@ -1868,7 +1868,7 @@ export default {
         JSON.stringify({
           service: 'timbuyt-proxy',
           ok: true,
-          version: '6.4',
+          version: '6.5',
           cities: ['hn', 'hcm'],
           endpoints: ['/nearby', '/eta', '/etas', '/stops', '/routes'],
           upstreams: ['vbservice-api.vinbus.vn', 'timbus.vn', 'apicms.ebms.vn']
