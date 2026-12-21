@@ -46,6 +46,20 @@ static int32_t s_last_stop_id = -1;
 static bool s_flash = false;
 static AppTimer *s_flash_timer = NULL;
 static time_t s_last_quick = 0;
+// Shortcuts (quick refresh / opposite stop) only fire when the list rests at the top ("Upcoming") or the
+// bottom of "Next up", and not within 700 ms of a scroll step, so fast scrolling can't trigger them.
+static bool s_scroll_settle = false;
+static AppTimer *s_settle_timer = NULL;
+static void settle_cb(void *d) { (void)d; s_scroll_settle = false; s_settle_timer = NULL; }
+static void scroll_touched(void) {
+  s_scroll_settle = true;
+  if (s_settle_timer) app_timer_cancel(s_settle_timer);
+  s_settle_timer = app_timer_register(700, settle_cb, NULL);
+}
+static bool shortcut_allowed(void) {
+  if (g_app.tracker_loading || s_scroll_settle) return false;
+  return s_focus_idx == 0 || s_focus_idx >= g_app.eta_count - 1;
+}
 
 static void flash_off_cb(void *d) {
   (void)d;
@@ -970,6 +984,9 @@ static void trk_down_click(ClickRecognizerRef rec, void *ctx) {
   if (g_app.tracker_loading || g_app.eta_count <= 1) return;
   if (s_focus_idx < g_app.eta_count - 1) {
     s_focus_idx++;
+#ifndef PBL_PLATFORM_APLITE
+    scroll_touched();
+#endif
     animate_collapse_to(100);
   }
 }
@@ -979,6 +996,9 @@ static void trk_up_click(ClickRecognizerRef rec, void *ctx) {
   if (g_app.tracker_loading) return;
   if (s_focus_idx > 0) {
     s_focus_idx--;
+#ifndef PBL_PLATFORM_APLITE
+    scroll_touched();
+#endif
     animate_collapse_to(s_focus_idx == 0 ? 0 : 100);
   }
 }
@@ -1011,7 +1031,7 @@ static void trk_select_click(ClickRecognizerRef rec, void *ctx) {
 // Double-tap UP: quick refresh (3 s guard against repeats)
 static void trk_up_double(ClickRecognizerRef rec, void *ctx) {
   (void)rec; (void)ctx;
-  if (g_app.tracker_loading) return;
+  if (!shortcut_allowed()) return;
   time_t now = time(NULL);
   if (now - s_last_quick < 3) return;
   s_last_quick = now;
@@ -1023,7 +1043,7 @@ static void trk_up_double(ClickRecognizerRef rec, void *ctx) {
 // Long-press UP or DOWN: jump to the stop on the opposite side of the road
 static void trk_long_opposite(ClickRecognizerRef rec, void *ctx) {
   (void)rec; (void)ctx;
-  if (g_app.tracker_loading) return;
+  if (!shortcut_allowed()) return;
   time_t now = time(NULL);
   if (now - s_last_quick < 2) return;
   s_last_quick = now;
