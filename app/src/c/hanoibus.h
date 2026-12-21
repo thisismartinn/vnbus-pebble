@@ -198,6 +198,7 @@ void hb_saved_remove_all(const char *route);
 // ui_draw.c
 int16_t hb_round_inset(int16_t y, GRect bounds);
 void hb_draw_stop_dir(GContext *ctx, GPoint origin, int16_t size, uint8_t dir, GColor color);
+bool hb_stop_dir_is_down(uint8_t dir);
 void hb_chip_ring(bool ring);  // next badge draw: hollow ring (Return) instead of solid (Forward)
 void hb_draw_arrow(GContext *ctx, GPoint origin, int16_t size, bool down, GColor color);
 void hb_draw_both_arrows(GContext *ctx, GPoint origin, GColor color);

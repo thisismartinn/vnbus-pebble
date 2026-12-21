@@ -503,7 +503,7 @@ static void draw_top_bar(GContext *ctx, GRect b, int16_t bar_h, GColor bar_bg, G
                        GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
   }
 #else
-  hb_draw_stop_dir(ctx, GPoint(s_title_arrow_x, s_title_arrow_y), s_title_arrow_sz - 2,
+  hb_draw_stop_dir(ctx, GPoint(s_title_arrow_x, s_title_arrow_y + (hb_stop_dir_is_down(g_app.active_stop_dir) ? 1 : 0)), s_title_arrow_sz - 2,
                    g_app.active_stop_dir, bar_fg);
   if (s_title_is_opp) {
     hb_draw_opposite_icon(ctx, GPoint(s_title_opp_x, s_title_opp_y), bar_fg);

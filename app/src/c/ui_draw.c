@@ -55,13 +55,17 @@ void hb_draw_arrow(GContext *ctx, GPoint origin, int16_t size, bool down, GColor
 // compass octant+1 of the travel direction at the stop (0=N..7=NW, 0 = unknown). With a bearing the
 // octant is folded to up (NW,N,NE,E) or down (SE,S,SW,W), so two stops facing each other across a road
 // always get one up and one down, whatever route serves them. Unknown bearing -> legacy flag.
-void hb_draw_stop_dir(GContext *ctx, GPoint origin, int16_t size, uint8_t dir, GColor color) {
+bool hb_stop_dir_is_down(uint8_t dir) {
   uint8_t br = (dir >> 1) & 0x0F;
-  bool down = (dir & 1) != 0;
   if (br >= 1 && br <= 8) {
     uint8_t oct = br - 1;
-    down = !(oct == 7 || oct <= 2);
+    return !(oct == 7 || oct <= 2);
   }
+  return (dir & 1) != 0;
+}
+
+void hb_draw_stop_dir(GContext *ctx, GPoint origin, int16_t size, uint8_t dir, GColor color) {
+  bool down = hb_stop_dir_is_down(dir);
   hb_draw_arrow(ctx, GPoint(origin.x - 1, origin.y - 1), size + 2, down, color);
 }
 
