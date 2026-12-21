@@ -280,7 +280,7 @@ void hb_am_add_remove_route_items(const HbSavedRoute *sr, HbMenuActionCb cb,
 #if PBL_DISPLAY_WIDTH <= 144
     snprintf(s_am_out, sizeof(s_am_out), "Remove Out (%.10s)", sr->out_dest[0] ? sr->out_dest : "Out");
 #else
-    snprintf(s_am_out, sizeof(s_am_out), "Remove Outbound (%.16s)", sr->out_dest[0] ? sr->out_dest : "Out");
+    snprintf(s_am_out, sizeof(s_am_out), "Remove Forward (%.16s)", sr->out_dest[0] ? sr->out_dest : "Out");
 #endif
     hb_am_add(s_am_out, cb, act_out);
   }
@@ -288,7 +288,7 @@ void hb_am_add_remove_route_items(const HbSavedRoute *sr, HbMenuActionCb cb,
 #if PBL_DISPLAY_WIDTH <= 144
     snprintf(s_am_in, sizeof(s_am_in), "Remove In (%.11s)", sr->in_dest[0] ? sr->in_dest : "In");
 #else
-    snprintf(s_am_in, sizeof(s_am_in), "Remove Inbound (%.17s)", sr->in_dest[0] ? sr->in_dest : "In");
+    snprintf(s_am_in, sizeof(s_am_in), "Remove Return (%.17s)", sr->in_dest[0] ? sr->in_dest : "In");
 #endif
     hb_am_add(s_am_in, cb, act_in);
   }

@@ -92,13 +92,18 @@ static void format_clock(char *buf, size_t len) {
   }
 }
 
+// Data is old (no fresh poll for a while) -> show "~" before minutes
+static bool eta_is_stale(void) {
+  return g_app.offline_failed || (time(NULL) - g_app.last_eta_sync) > 45;
+}
+
 static void format_eta_hero(int16_t sec, char *buf, size_t len) {
   if (sec <= 30) {
     snprintf(buf, len, "Arrived");
   } else {
     int mins = (sec + 30) / 60;
     if (mins < 1) mins = 1;
-    snprintf(buf, len, "in %dm", mins);
+    snprintf(buf, len, "in %s%dm", eta_is_stale() ? "~" : "", mins);
   }
 }
 
@@ -424,7 +429,7 @@ static void draw_top_bar(GContext *ctx, GRect b, int16_t bar_h, GColor bar_bg, G
 #ifdef PBL_PLATFORM_APLITE
   const char *disp = g_app.active_stop_name;
   bool opp = hb_strip_opposite_prefix(g_app.active_stop_name, &disp);
-  hb_draw_arrow(ctx, GPoint(5, (bar_h - 13) / 2), 13, g_app.active_stop_dir != 0, bar_fg);
+  hb_draw_stop_dir(ctx, GPoint(5, (bar_h - 13) / 2), 13, g_app.active_stop_dir, bar_fg);
   if (opp) {
     hb_draw_opposite_icon(ctx, GPoint(22, (bar_h - 12) / 2), bar_fg);
   }
@@ -437,8 +442,8 @@ static void draw_top_bar(GContext *ctx, GRect b, int16_t bar_h, GColor bar_bg, G
                        GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
   }
 #else
-  hb_draw_arrow(ctx, GPoint(s_title_arrow_x, s_title_arrow_y), hb_is_large() ? 15 : 13,
-                g_app.active_stop_dir != 0, bar_fg);
+  hb_draw_stop_dir(ctx, GPoint(s_title_arrow_x, s_title_arrow_y), hb_is_large() ? 15 : 13,
+                   g_app.active_stop_dir, bar_fg);
   if (s_title_is_opp) {
     hb_draw_opposite_icon(ctx, GPoint(s_title_opp_x, s_title_opp_y), bar_fg);
   }
@@ -537,6 +542,10 @@ static void tracker_draw(Layer *layer, GContext *ctx) {
   format_clock(clk, sizeof(clk));
 
   const char *h_route = hero_route_code();
+  bool hero_ring = false;
+  for (uint8_t hi = 0; hi < g_app.eta_count; hi++) {
+    if (strcmp(g_app.etas[hi].route, h_route) == 0) { hero_ring = (g_app.etas[hi].dir == HB_DIR_INBOUND); break; }
+  }
   bool is_pinned = (g_app.pinned_route[0] != '\0' && strcmp(g_app.pinned_route, h_route) == 0);
   bool is_saved  = (hb_saved_find(h_route) >= 0);
   bool is_miss   = is_pin_or_save_miss();
@@ -637,6 +646,7 @@ static void tracker_draw(Layer *layer, GContext *ctx) {
     if (p == 100) {
       // Settled Compact 1-line hero (busstops/multi-route)
       int16_t bw = 0;
+      hb_chip_ring(hero_ring);
       hb_draw_route_badge_small(ctx, list_x, cy_cmp, h_route, GColorBlack, GColorWhite, &bw);
       GFont ef = hb_is_large() ? g_app.f_24_bold : g_app.f_18_bold;
       GFont df = hb_is_large() ? g_app.f_24 : g_app.f_14;
@@ -667,6 +677,7 @@ static void tracker_draw(Layer *layer, GContext *ctx) {
       }
     } else if (p == 0) {
       // Settled Enlarged Full Hero (track1, track2, arrived, pinned, saved, save-miss)
+      hb_chip_ring(hero_ring);
       hb_draw_route_badge_hero(ctx, GPoint(cx_full, cy_full), rad_full, h_route, badge_bg, badge_fg);
 
       int16_t tx = cx_full + badge_hw + hero_gap;
@@ -698,8 +709,10 @@ static void tracker_draw(Layer *layer, GContext *ctx) {
       // Mid-transition morph frame (smoothly shrinks badge and glides ETA + destination into place)
       if (compact) {
         int16_t bw = 0;
+        hb_chip_ring(hero_ring);
         hb_draw_route_badge_small(ctx, cur_cx - cur_rad, cur_cy, h_route, badge_bg, badge_fg, &bw);
       } else {
+        hb_chip_ring(hero_ring);
         hb_draw_route_badge_hero(ctx, GPoint(cur_cx, cur_cy), cur_rad, h_route, badge_bg, badge_fg);
       }
 
@@ -797,6 +810,7 @@ static void tracker_draw(Layer *layer, GContext *ctx) {
     }
 
     int16_t bw = 0;
+    hb_chip_ring(g_app.etas[i].dir == HB_DIR_INBOUND);
     hb_draw_route_badge_small(ctx, list_x, row_cy, g_app.etas[i].route, bbg, bfg, &bw);
 
     const char *d_line = g_app.etas[i].dest;
@@ -861,10 +875,10 @@ static void trk_am_action_cb(uintptr_t act) {
       hb_am_set_result_window(create_result_window(false, "Pinned", "Timeline reminder\nset"));
     }
   } else if (act == 3) {
-    // Save this route (both ways: Outbound + Inbound)
+    // Save this route (both ways: Forward + Return)
     if (rt[0]) {
-      const char *od = (g_app.eta_count > 0 && g_app.etas[0].out_dest[0]) ? g_app.etas[0].out_dest : "Outbound";
-      const char *id = (g_app.eta_count > 0 && g_app.etas[0].in_dest[0])  ? g_app.etas[0].in_dest  : "Inbound";
+      const char *od = (g_app.eta_count > 0 && g_app.etas[0].out_dest[0]) ? g_app.etas[0].out_dest : "Forward";
+      const char *id = (g_app.eta_count > 0 && g_app.etas[0].in_dest[0])  ? g_app.etas[0].in_dest  : "Return";
       hb_saved_add_both(rt, od, id, g_app.active_stop_name);
       hb_am_set_result_window(create_result_window(true, "Saved", "Saved to Home\non both ways"));
     }

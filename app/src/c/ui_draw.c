@@ -51,6 +51,42 @@ void hb_draw_arrow(GContext *ctx, GPoint origin, int16_t size, bool down, GColor
   }
 }
 
+// Stop direction marker. dir byte: bit0 = legacy down flag; bits1-4 = compass octant+1
+// (0=N..7=NW) of the travel direction, 0 = unknown -> legacy triangle.
+void hb_draw_stop_dir(GContext *ctx, GPoint origin, int16_t size, uint8_t dir, GColor color) {
+  uint8_t br = (dir >> 1) & 0x0F;
+#ifdef PBL_PLATFORM_APLITE
+  br = 0;  // aplite: 24 KB RAM budget - keep the legacy triangle
+#endif
+  if (br < 1 || br > 8) {
+    hb_draw_arrow(ctx, origin, size, (dir & 1) != 0, color);
+    return;
+  }
+  int32_t ang = (int32_t)(br - 1) * (TRIG_MAX_ANGLE / 8);
+  int32_t sn = sin_lookup(ang), cs = cos_lookup(ang);
+  static const int8_t base[7][2] = {{0,-100},{85,0},{27,0},{27,100},{-27,100},{-27,0},{-85,0}};
+  int16_t sz = size + 2;
+  int16_t cx = origin.x + size / 2, cy = origin.y + size / 2;
+  GPoint pts[7];
+  for (int i = 0; i < 7; i++) {
+    int32_t bx = base[i][0], by = base[i][1];
+    // clockwise rotation on screen (y down)
+    int32_t rx = (bx * cs - by * sn) / TRIG_MAX_RATIO;
+    int32_t ry = (bx * sn + by * cs) / TRIG_MAX_RATIO;
+    pts[i] = GPoint(cx + (int16_t)((rx * sz) / 200), cy + (int16_t)((ry * sz) / 200));
+  }
+  graphics_context_set_fill_color(ctx, color);
+  GPathInfo info = { .num_points = 7, .points = pts };
+  GPath *p = gpath_create(&info);
+  if (p) {
+    gpath_draw_filled(ctx, p);
+    gpath_destroy(p);
+  }
+}
+
+static bool s_chip_ring = false;
+void hb_chip_ring(bool ring) { s_chip_ring = ring; }
+
 void hb_draw_both_arrows(GContext *ctx, GPoint origin, GColor color) {
   int16_t sz = hb_is_large() ? 11 : 9;
   int16_t gap = hb_is_large() ? 13 : 11;
@@ -399,6 +435,11 @@ void hb_draw_route_badge_small(GContext *ctx, int16_t x, int16_t cy, const char 
     int16_t bh = hb_is_large() ? 24 : 18;
     if (bw < (hb_is_large() ? 46 : 34)) bw = hb_is_large() ? 46 : 34;
     graphics_fill_rect(ctx, GRect(x, cy - bh / 2, bw, bh), 0, GCornerNone);
+    if (s_chip_ring) {
+      graphics_context_set_fill_color(ctx, fg);
+      graphics_fill_rect(ctx, GRect(x + 2, cy - bh / 2 + 2, bw - 4, bh - 4), 0, GCornerNone);
+      graphics_context_set_text_color(ctx, bg);
+    }
     int16_t ty = hb_is_large() ? (cy - 12) : (cy - 9);
     graphics_draw_text(ctx, route, bf, GRect(x, ty, bw, bh + 4),
                        GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
@@ -406,6 +447,11 @@ void hb_draw_route_badge_small(GContext *ctx, int16_t x, int16_t cy, const char 
   } else {
     int16_t r = hb_is_large() ? 15 : 11;
     graphics_fill_circle(ctx, GPoint(x + r, cy), r);
+    if (s_chip_ring) {
+      graphics_context_set_fill_color(ctx, fg);
+      graphics_fill_circle(ctx, GPoint(x + r, cy), r - 2);
+      graphics_context_set_text_color(ctx, bg);
+    }
     GFont bf;
     int16_t ty;
     if (hb_is_large()) {
@@ -419,6 +465,7 @@ void hb_draw_route_badge_small(GContext *ctx, int16_t x, int16_t cy, const char 
                        GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
     if (out_w) *out_w = r * 2;
   }
+  s_chip_ring = false;
 }
 
 int16_t hb_hero_badge_half_w(int16_t radius, const char *route) {
@@ -440,6 +487,11 @@ void hb_draw_route_badge_hero(GContext *ctx, GPoint center, int16_t radius,
     int16_t bw = half_w * 2;
     int16_t bh = (radius * 13) / 10;
     graphics_fill_rect(ctx, GRect(center.x - half_w, center.y - bh / 2, bw, bh), 0, GCornerNone);
+    if (s_chip_ring) {
+      graphics_context_set_fill_color(ctx, fg);
+      graphics_fill_rect(ctx, GRect(center.x - half_w + 3, center.y - bh / 2 + 3, bw - 6, bh - 6), 0, GCornerNone);
+      graphics_context_set_text_color(ctx, bg);
+    }
 
     // Pick the largest bold font that fits comfortably inside the sharp hero rectangle
     GFont bf;
@@ -507,6 +559,11 @@ void hb_draw_route_badge_hero(GContext *ctx, GPoint center, int16_t radius,
                        GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
   } else {
     graphics_fill_circle(ctx, center, radius);
+    if (s_chip_ring) {
+      graphics_context_set_fill_color(ctx, fg);
+      graphics_fill_circle(ctx, center, radius - 3);
+      graphics_context_set_text_color(ctx, bg);
+    }
     GFont f;
     int16_t ty;
     int16_t th;
@@ -555,4 +612,5 @@ void hb_draw_route_badge_hero(GContext *ctx, GPoint center, int16_t radius,
                        GRect(center.x - radius, ty, radius * 2, th),
                        GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
   }
+  s_chip_ring = false;
 }

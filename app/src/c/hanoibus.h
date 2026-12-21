@@ -25,7 +25,7 @@
 #define HB_ROUTES_LEN       36
 #endif
 
-// Direction bitmask for saved routes (Tuyen di = Outbound, Tuyen ve = Inbound)
+// Direction bitmask for saved routes (Tuyen di = Forward, Tuyen ve = Return)
 #define HB_DIR_OUTBOUND     0x01
 #define HB_DIR_INBOUND      0x02
 #define HB_DIR_BOTH         (HB_DIR_OUTBOUND | HB_DIR_INBOUND)
@@ -92,7 +92,7 @@ typedef struct {
   int32_t id;
   char name[HB_STOP_NAME_LEN];
   int16_t dist_m;
-  uint8_t dir;              // 0 = up/outbound arrow, 1 = down/inbound arrow
+  uint8_t dir;              // bit0 = legacy down flag; bits1-4 = bearing octant+1 (0=N..7=NW), 0 = unknown
   char next_route[10];
   int16_t next_min;         // -1 if unknown
 } HbStop;
@@ -195,6 +195,8 @@ void hb_saved_remove_all(const char *route);
 
 // ui_draw.c
 int16_t hb_round_inset(int16_t y, GRect bounds);
+void hb_draw_stop_dir(GContext *ctx, GPoint origin, int16_t size, uint8_t dir, GColor color);
+void hb_chip_ring(bool ring);  // next badge draw: hollow ring (Return) instead of solid (Forward)
 void hb_draw_arrow(GContext *ctx, GPoint origin, int16_t size, bool down, GColor color);
 void hb_draw_both_arrows(GContext *ctx, GPoint origin, GColor color);
 void hb_draw_opposite_icon(GContext *ctx, GPoint origin, GColor color);

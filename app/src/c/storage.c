@@ -111,12 +111,12 @@ bool hb_saved_add_both(const char *route, const char *out_dest, const char *in_d
   if (out_dest && out_dest[0]) {
     snprintf(g_app.saved[idx].out_dest, sizeof(g_app.saved[idx].out_dest), "%s", out_dest);
   } else if (g_app.saved[idx].out_dest[0] == '\0') {
-    snprintf(g_app.saved[idx].out_dest, sizeof(g_app.saved[idx].out_dest), "Outbound");
+    snprintf(g_app.saved[idx].out_dest, sizeof(g_app.saved[idx].out_dest), "Forward");
   }
   if (in_dest && in_dest[0]) {
     snprintf(g_app.saved[idx].in_dest, sizeof(g_app.saved[idx].in_dest), "%s", in_dest);
   } else if (g_app.saved[idx].in_dest[0] == '\0') {
-    snprintf(g_app.saved[idx].in_dest, sizeof(g_app.saved[idx].in_dest), "Inbound");
+    snprintf(g_app.saved[idx].in_dest, sizeof(g_app.saved[idx].in_dest), "Return");
   }
   if (stop_name && stop_name[0]) {
     snprintf(g_app.saved[idx].last_stop, sizeof(g_app.saved[idx].last_stop), "%s", stop_name);

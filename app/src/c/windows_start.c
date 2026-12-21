@@ -5,10 +5,10 @@
 // 1. SavedRoutesWindow (start/saved + start/action-menu)
 //    Shown on boot when >= 1 route is saved.
 //    Row 0: "Find nearby..." -> jumps to FindWindow (/find).
-//    Rows 1..N: Saved routes with Outbound/Inbound arrows.
+//    Rows 1..N: Saved routes with Forward/Return arrows.
 //      SELECT      -> CheckingWindow -> GPS-nearest stop for this route
 //      Long-SELECT -> Native ActionMenu:
-//                     Remove Outbound (<dest>) / Remove route <X> / Remove Inbound (<dest>)
+//                     Remove Forward (<dest>) / Remove route <X> / Remove Return (<dest>)
 // =============================================================================
 
 static Window *s_saved_win;
@@ -80,7 +80,7 @@ static void saved_draw_row_rect(GContext *ctx, GRect b, uint16_t row) {
   if (ridx < 0 || ridx >= g_app.saved_count) return;
   HbSavedRoute *sr = &g_app.saved[ridx];
 
-  // Direction indicator (Outbound ▲, Inbound ▼, or Both ▲▼)
+  // Direction indicator (Forward ▲, Return ▼, or Both ▲▼)
   int16_t ax = inset;
   if (sr->dir_mask == HB_DIR_BOTH) {
     int16_t bh = hb_is_large() ? 24 : 20;
@@ -617,7 +617,7 @@ static void stops_draw_row_rect(GContext *ctx, GRect b, uint16_t row) {
   }
 
   // Draw big bold direction triangle + inline opposite-road ⇄ icon ON TOP of the clean left column
-  hb_draw_arrow(ctx, GPoint(arrow_x, y0 + (b.size.h - arrow_sz) / 2), arrow_sz, s->dir != 0, fg);
+  hb_draw_stop_dir(ctx, GPoint(arrow_x, y0 + (b.size.h - arrow_sz) / 2), arrow_sz, s->dir, fg);
   if (is_opp) {
     int16_t opp_y;
     if (sel) {

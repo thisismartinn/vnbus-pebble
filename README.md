@@ -11,7 +11,7 @@ Designed with native PebbleOS language in mind across all 7 Pebble platforms (`f
 - **Dual-city auto-detection:** `Hanoi` (**4,584 stops · 181 routes**) & `HCMC` (**5,990 stops · 186 routes**, mainland + Côn Đảo) with `VB:<id>` alias merging and manual `Auto / Hanoi / Ho Chi Minh City` override in Settings.
 - **Accurate live ETAs:** VinBus primary (`vbservice-api.vinbus.vn`) + **Hanoi dual-feed fusion** with Transerco TimBus (`partremained`, `v6.3`) + `type: 1` scheduled terminus departures + PKJS per-vehicle velocity EWMA smoothing + `timbus.vn` / `apicms.ebms.vn` fallbacks.
 - **Low-data & battery-friendly:** `5 min / 40 m` `/nearby` cache, local overnight schedule precheck, VinBus-only `/etas` batch previews, elapsed-adjusted `10 s` edge cache, adaptive `15s/25s/45s/60s` polling, on-demand `SECOND_UNIT` tick, and dirty-only LCD redraws.
-- **Per-city Saved Routes & Timeline Pins:** Saves both directions (*Outbound* / *Inbound*) per city with GPS-dynamic nearest-bay lookup, explicit Timeline Pin reminders (`BUS_PIN` icon), and launcher `AppGlance` updates.
+- **Per-city Saved Routes & Timeline Pins:** Saves both directions (*Forward* / *Return*) per city with GPS-dynamic nearest-bay lookup, explicit Timeline Pin reminders (`BUS_PIN` icon), and launcher `AppGlance` updates.
 
 For full technical details (API flow, dual-feed math, EWMA smoothing, Cloudflare Free Tier & battery budgets), see [`docs/DATA-PIPELINE.md`](docs/DATA-PIPELINE.md).
 
@@ -40,7 +40,7 @@ Settings in the Pebble phone app expose **City** and **Arrival alert lead time**
 
 | Screen | `UP` / `DOWN` | `SELECT` | `Long-SELECT` |
 |---|---|---|---|
-| **Saved routes** | Browse `Find nearby...` & saved routes | Locate nearest bay / find nearby | Remove Outbound / Inbound / Route |
+| **Saved routes** | Browse `Find nearby...` & saved routes | Locate nearest bay / find nearby | Remove Forward / Return / Route |
 | **Bus stops** | Browse nearby stops & live previews | Open live tracker | — |
 | **Upcoming** | Collapse hero & scroll `Next up` | Open `ActionMenu` (or promote focused bus) | — |
 | **Offline / Empty** | — | `Retry` / `Saved routes` | — |
