@@ -377,7 +377,7 @@ static void setup_title_marquee(void) {
     clip_y = ty_big;
     clip_h = hb_is_large() ? 27 : 21;
     s_title_arrow_sz = arrow_sz;
-    s_title_arrow_y = ty_big + (hb_is_large() ? 16 : 12) - s_title_arrow_sz / 2;  // +2: measured ~2px high on a Time Round photo
+    s_title_arrow_y = ty_big + (hb_is_large() ? 15 : 11) - s_title_arrow_sz / 2;  // tuned against Time Round photos
     s_title_opp_y   = ty_big + (hb_is_large() ? 8 : 5);
   } else {
     s_title_font = tf_small;
@@ -388,7 +388,7 @@ static void setup_title_marquee(void) {
     clip_y = ty_small;
     clip_h = hb_is_large() ? 22 : 18;
     s_title_arrow_sz = hb_is_large() ? 12 : 10;
-    s_title_arrow_y = ty_small + (hb_is_large() ? 13 : 10) - s_title_arrow_sz / 2;
+    s_title_arrow_y = ty_small + (hb_is_large() ? 12 : 9) - s_title_arrow_sz / 2;
     s_title_opp_y   = ty_small + (hb_is_large() ? 5 : 3);
   }
 
