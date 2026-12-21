@@ -39,6 +39,34 @@ static int16_t s_poll_elapsed = 0;
 static int16_t s_arrived_hold_sec = 0;
 static char s_dismissed_route[10];
 static time_t s_dismissed_ts = 0;
+static int32_t s_last_stop_id = -1;
+
+#ifndef PBL_PLATFORM_APLITE
+// Brief top-bar confirmation: the bus icon flips to an inverted tile (quick refresh / opposite-stop jump)
+static bool s_flash = false;
+static AppTimer *s_flash_timer = NULL;
+static time_t s_last_quick = 0;
+
+static void flash_off_cb(void *d) {
+  (void)d;
+  s_flash = false;
+  s_flash_timer = NULL;
+  if (s_trk_layer) layer_mark_dirty(s_trk_layer);
+}
+static void flash_start(void) {
+  s_flash = true;
+  if (s_flash_timer) app_timer_cancel(s_flash_timer);
+  s_flash_timer = app_timer_register(700, flash_off_cb, NULL);
+  if (s_trk_layer) layer_mark_dirty(s_trk_layer);
+}
+void hb_tracker_notify_no_opposite(void) {
+  if (!s_trk_win || !window_stack_contains_window(s_trk_win)) return;
+  vibes_double_pulse();
+  flash_start();
+}
+#else
+void hb_tracker_notify_no_opposite(void) {}
+#endif
 static int8_t s_last_clock_min = -1;
 static bool s_hero_confirmed_near = false;
 
@@ -422,10 +450,20 @@ static void draw_top_bar(GContext *ctx, GRect b, int16_t bar_h, GColor bar_bg, G
   graphics_fill_rect(ctx, GRect(0, 0, b.size.w, bar_h), 0, GCornerNone);
 
 #if defined(PBL_ROUND)
-  hb_draw_mini_bus(ctx, GPoint(b.size.w / 2 - 5, 5), bar_fg);
+  GPoint bus_o = GPoint(b.size.w / 2 - 5, 5);
 #else
-  hb_draw_mini_bus(ctx, GPoint(b.size.w - 15, (bar_h - 12) / 2), bar_fg);
+  GPoint bus_o = GPoint(b.size.w - 15, (bar_h - 12) / 2);
 #endif
+#ifndef PBL_PLATFORM_APLITE
+  if (s_flash) {
+    graphics_context_set_fill_color(ctx, bar_fg);
+    graphics_fill_rect(ctx, GRect(bus_o.x - 3, bus_o.y - 2, 16, 16), 0, GCornerNone);
+    hb_draw_mini_bus(ctx, bus_o, bar_bg);
+  } else
+#endif
+  {
+    hb_draw_mini_bus(ctx, bus_o, bar_fg);
+  }
 #ifdef PBL_PLATFORM_APLITE
   const char *disp = g_app.active_stop_name;
   bool opp = hb_strip_opposite_prefix(g_app.active_stop_name, &disp);
@@ -969,8 +1007,39 @@ static void trk_select_click(ClickRecognizerRef rec, void *ctx) {
   open_tracker_action_menu();
 }
 
+#ifndef PBL_PLATFORM_APLITE
+// Double-tap UP: quick refresh (3 s guard against repeats)
+static void trk_up_double(ClickRecognizerRef rec, void *ctx) {
+  (void)rec; (void)ctx;
+  if (g_app.tracker_loading) return;
+  time_t now = time(NULL);
+  if (now - s_last_quick < 3) return;
+  s_last_quick = now;
+  s_poll_elapsed = 0;
+  hb_comm_request_stop_eta(g_app.active_stop_id, true);
+  flash_start();
+}
+
+// Long-press UP or DOWN: jump to the stop on the opposite side of the road
+static void trk_long_opposite(ClickRecognizerRef rec, void *ctx) {
+  (void)rec; (void)ctx;
+  if (g_app.tracker_loading) return;
+  time_t now = time(NULL);
+  if (now - s_last_quick < 2) return;
+  s_last_quick = now;
+  hb_comm_request_opposite_stop(g_app.active_stop_id);
+  flash_start();
+}
+
+#endif
+
 static void trk_click_config(void *ctx) {
   (void)ctx;
+#ifndef PBL_PLATFORM_APLITE  // aplite: 24 KB RAM budget, keep the original button map
+  window_multi_click_subscribe(BUTTON_ID_UP, 2, 2, 300, true, trk_up_double);
+  window_long_click_subscribe(BUTTON_ID_UP, 600, trk_long_opposite, NULL);
+  window_long_click_subscribe(BUTTON_ID_DOWN, 600, trk_long_opposite, NULL);
+#endif
   window_single_click_subscribe(BUTTON_ID_UP, trk_up_click);
   window_single_click_subscribe(BUTTON_ID_DOWN, trk_down_click);
   window_single_click_subscribe(BUTTON_ID_SELECT, trk_select_click);
@@ -1051,6 +1120,7 @@ static void trk_win_unload(Window *w) {
 
 static void tracker_open_common(int32_t stop_id, const char *stop_name, uint8_t stop_dir, const char *filter_route) {
   g_app.active_stop_id = stop_id;
+  s_last_stop_id = stop_id;
   hb_strcopy(g_app.active_stop_name, sizeof(g_app.active_stop_name), stop_name);
   g_app.active_stop_dir = stop_dir;
   hb_strcopy(g_app.active_filter_route, sizeof(g_app.active_filter_route), filter_route);
@@ -1144,6 +1214,21 @@ void hb_tracker_on_eta_update(void) {
         break;
       }
     }
+  }
+
+  if (g_app.active_stop_id != s_last_stop_id) {
+    // Jumped to a different stop (opposite side): reset per-stop alert/focus state
+    if (s_last_stop_id != -1) {
+      s_focus_idx = 0;
+      s_collapse_pct = 0;
+      s_alert_2m_fired = false;
+      s_alert_0m_fired = false;
+      s_pin_requested = false;
+      s_arrived_hold_sec = 0;
+      s_dismissed_route[0] = '\0';
+      s_dismissed_ts = 0;
+    }
+    s_last_stop_id = g_app.active_stop_id;
   }
 
   s_hero_confirmed_near = (g_app.eta_count > 0 && g_app.etas[0].sec_left <= 45);

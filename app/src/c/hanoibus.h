@@ -51,7 +51,8 @@ enum {
   HB_CMD_FIND_ROUTE     = 3,
   HB_CMD_FORCE_REFRESH  = 4,
   HB_CMD_TIMELINE_PIN   = 5,
-  HB_CMD_UNPIN_TIMELINE = 6
+  HB_CMD_UNPIN_TIMELINE = 6,
+  HB_CMD_OPPOSITE_STOP  = 7
 };
 
 // Status codes (Phone -> Watch)
@@ -61,7 +62,8 @@ enum {
   HB_STATUS_NO_GPS    = 2,
   HB_STATUS_NOT_HANOI = 3,
   HB_STATUS_NO_BUS    = 4,
-  HB_STATUS_CHECKING  = 5
+  HB_STATUS_CHECKING  = 5,
+  HB_STATUS_NO_OPPOSITE = 6
 };
 
 // Empty-stop reason codes carried in EtaDir when EtaCount == 0
@@ -215,6 +217,8 @@ void hb_comm_init(void);
 void hb_comm_deinit(void);
 void hb_comm_request_find_stops(void);
 void hb_comm_request_stop_eta(int32_t stop_id, bool force);
+void hb_comm_request_opposite_stop(int32_t stop_id);
+void hb_tracker_notify_no_opposite(void);
 void hb_comm_request_find_route(const char *route, uint8_t dir_mask);
 void hb_comm_request_timeline_pin(const char *route, const char *stop_name, const char *dest, int16_t eta_sec);
 void hb_comm_request_timeline_unpin(const char *route);

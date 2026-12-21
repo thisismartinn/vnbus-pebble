@@ -65,6 +65,14 @@ void hb_comm_request_stop_eta(int32_t stop_id, bool force) {
   send_dict(force ? HB_CMD_FORCE_REFRESH : HB_CMD_FETCH_STOP_ETA, stop_id, NULL, 0, NULL, NULL, 0);
 }
 
+void hb_comm_request_opposite_stop(int32_t stop_id) {
+  if (!g_app.bt_connected) {
+    g_app.offline_failed = true;
+    return;
+  }
+  send_dict(HB_CMD_OPPOSITE_STOP, stop_id, NULL, 0, NULL, NULL, 0);
+}
+
 void hb_comm_request_find_route(const char *route, uint8_t dir_mask) {
   s_waiting_checking = true;
   if (!g_app.bt_connected) {
@@ -105,6 +113,8 @@ static void handle_status(int status) {
     g_app.stops_loading = false;
     hb_checking_window_close();
     hb_error_window_push(HB_ERR_NOT_AVAILABLE, false);
+  } else if (status == HB_STATUS_NO_OPPOSITE) {
+    hb_tracker_notify_no_opposite();
   } else if (status == HB_STATUS_NO_BUS) {
     s_waiting_checking = false;
     g_app.stops_loading = false;

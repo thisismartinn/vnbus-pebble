@@ -1607,6 +1607,43 @@ function handleFindSavedRoute(route, dirMask) {
   );
 }
 
+// Long-press UP/DOWN on the watch: find the stop on the other side of the road and open it.
+// Opposite = within 90 m, shares a route, travel bearing differs by >= 135 deg (falls back to the
+// legacy up/down flag within 60 m when a bearing is unknown).
+function handleOppositeStop(stopId) {
+  var city = lastNearbyCity || activeCityCode();
+  var cat = lastCatalog[city] || [];
+  var me = null;
+  var k;
+  for (k = 0; k < cat.length; k++) { if (cat[k].id === stopId) { me = cat[k]; break; } }
+  if (!me) { enqueueMessage({ Status: 6 }); return; }
+  var myBr = ((me.dir >> 1) & 15) - 1;
+  var best = null, bestD = 1e9;
+  for (k = 0; k < cat.length; k++) {
+    var c = cat[k];
+    if (c.id === me.id) continue;
+    var d = haversineMeters(me.lat, me.lng, c.lat, c.lng);
+    if (d > 90 || d >= bestD) continue;
+    var shared = false;
+    for (var a = 0; a < c.routes.length && !shared; a++) {
+      for (var b2 = 0; b2 < me.routes.length; b2++) { if (c.routes[a] === me.routes[b2]) { shared = true; break; } }
+    }
+    if (!shared) continue;
+    var cBr = ((c.dir >> 1) & 15) - 1;
+    var ok;
+    if (myBr >= 0 && cBr >= 0) {
+      var diff = Math.abs(myBr - cBr);
+      if (diff > 4) diff = 8 - diff;
+      ok = diff >= 3;
+    } else {
+      ok = d <= 60 && ((c.dir & 1) !== (me.dir & 1));
+    }
+    if (ok) { best = c; bestD = d; }
+  }
+  if (!best) { enqueueMessage({ Status: 6 }); return; }
+  handleFetchStopEta(best.id, true);
+}
+
 function handleFetchStopEta(stopId, force) {
   var city = lastNearbyCity || activeCityCode();
   var stopName = '';
@@ -1736,6 +1773,8 @@ Pebble.addEventListener('appmessage', function (e) {
     handleScheduleTimelinePin(p.PinRoute || '32', p.PinStopName || fallbackStop, p.PinDest || '', p.PinEtaSec || 300);
   } else if (cmd === 6) {
     handleDeleteTimelinePin(p.PinRoute || '');
+  } else if (cmd === 7) {
+    handleOppositeStop(p.StopId || 0);
   }
 });
 
