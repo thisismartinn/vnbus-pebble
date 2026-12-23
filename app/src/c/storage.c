@@ -38,7 +38,9 @@ static void load_active_city_saved(void) {
 void hb_storage_load(void) {
   g_app.saved_count = 0;
   g_app.alert_lead_min = 2;
+#ifndef PBL_PLATFORM_APLITE
   g_app.resume_last_stop = true;
+#endif
   g_app.active_city = HB_CITY_HN;
 
   if (persist_exists(HB_PERSIST_ALERT_MIN)) {
@@ -48,9 +50,11 @@ void hb_storage_load(void) {
     }
   }
 
+#ifndef PBL_PLATFORM_APLITE
   if (persist_exists(HB_PERSIST_RESUME_LAST)) {
     g_app.resume_last_stop = (persist_read_int(HB_PERSIST_RESUME_LAST) != 0);
   }
+#endif
 
   if (persist_exists(HB_PERSIST_ACTIVE_CITY)) {
     int32_t c = persist_read_int(HB_PERSIST_ACTIVE_CITY);
@@ -66,7 +70,9 @@ void hb_storage_save(void) {
   persist_write_int(HB_PERSIST_VERSION, HB_SCHEMA_VER);
   persist_write_int(HB_PERSIST_ACTIVE_CITY, g_app.active_city);
   persist_write_int(HB_PERSIST_ALERT_MIN, g_app.alert_lead_min);
+#ifndef PBL_PLATFORM_APLITE
   persist_write_int(HB_PERSIST_RESUME_LAST, g_app.resume_last_stop ? 1 : 0);
+#endif
   uint32_t ckey = city_count_key();
   uint32_t bkey = city_base_key();
   persist_write_int(ckey, g_app.saved_count);
@@ -84,11 +90,14 @@ void hb_storage_set_city(uint8_t city) {
   g_app.active_city = city;
   persist_write_int(HB_PERSIST_ACTIVE_CITY, city);
   g_app.pinned_route[0] = '\0';
+#ifndef PBL_PLATFORM_APLITE
   hb_storage_clear_last_stop();
+#endif
   load_active_city_saved();
   hb_saved_window_on_city_changed();
 }
 
+#ifndef PBL_PLATFORM_APLITE
 void hb_storage_save_last_stop(int32_t stop_id, const char *stop_name, uint8_t stop_dir) {
   if (stop_id <= 0 || !stop_name || !stop_name[0]) return;
   HbLastStop ls;
@@ -115,6 +124,7 @@ void hb_storage_clear_last_stop(void) {
     persist_delete(HB_PERSIST_LAST_STOP);
   }
 }
+#endif
 
 int hb_saved_find(const char *route) {
   if (!route || route[0] == '\0') return -1;

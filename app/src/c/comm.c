@@ -218,11 +218,13 @@ static void inbox_received_cb(DictionaryIterator *iter, void *ctx) {
     hb_storage_save();
   }
 
+#ifndef PBL_PLATFORM_APLITE
   if (read_i32(iter, MESSAGE_KEY_ConfigResumeLast, &v)) {
     g_app.resume_last_stop = (v != 0);
     if (!g_app.resume_last_stop) hb_storage_clear_last_stop();
     hb_storage_save();
   }
+#endif
 
   if (read_i32(iter, MESSAGE_KEY_ConfigCity, &v)) {
     hb_storage_set_city((uint8_t)v);
@@ -375,7 +377,9 @@ static void inbox_received_cb(DictionaryIterator *iter, void *ctx) {
     if (cnt == 0) {
       g_app.active_stop_empty_reason = read_i32(iter, MESSAGE_KEY_EtaDir, &v) ? (uint8_t)v : HB_EMPTY_CLOSED;
       g_app.eta_count = 0;
+#ifndef PBL_PLATFORM_APLITE
       g_app.hero_next_sec = 0;
+#endif
       eta_batch_complete();
       return;
     }
@@ -383,7 +387,9 @@ static void inbox_received_cb(DictionaryIterator *iter, void *ctx) {
     int idx = has_eta_idx ? (int)eta_idx : 0;
     if (idx == 0) {
       g_app.eta_count = (uint8_t)cnt;
+#ifndef PBL_PLATFORM_APLITE
       g_app.hero_next_sec = read_i32(iter, MESSAGE_KEY_EtaNextSec, &v) ? (int16_t)v : 0;
+#endif
     }
 
     if (idx >= 0 && idx < HB_MAX_ETAS) {

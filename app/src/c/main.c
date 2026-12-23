@@ -323,13 +323,16 @@ static void init(void) {
   memset(&g_app, 0, sizeof(g_app));
   g_app.poll_sec = 20;
   g_app.alert_lead_min = 2;
+#ifndef PBL_PLATFORM_APLITE
   g_app.resume_last_stop = true;
+#endif
 
   load_fonts();
   hb_storage_load();
   hb_comm_init();
 
   // Boot routing: >= 1 saved route -> Saved Routes; 0 saved routes -> /find directly.
+#ifndef PBL_PLATFORM_APLITE
   // If enabled and reopened within 15 min of tracking a stop, resume that stop with zero GPS wait.
   HbLastStop last;
   time_t now = time(NULL);
@@ -346,6 +349,13 @@ static void init(void) {
   if (can_resume) {
     hb_tracker_window_push(last.stop_id, last.stop_name, last.stop_dir, NULL);
   }
+#else
+  if (hb_saved_has_any()) {
+    hb_saved_window_push(false);
+  } else {
+    hb_find_window_push(false);
+  }
+#endif
 }
 
 static void deinit(void) {

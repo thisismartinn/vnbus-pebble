@@ -752,19 +752,6 @@ static void find_aplite_click_cfg(void *ctx) {
   window_single_click_subscribe(BUTTON_ID_SELECT, find_aplite_select);
 }
 
-static bool s_find_deferred = false;
-static bool s_find_defer_push = false;
-
-static void find_win_appear(Window *w) {
-  (void)w;
-  if (s_find_defer_push) return;
-  if (s_find_deferred || (g_app.stop_count == 0 && !g_app.stops_loading)) {
-    s_find_deferred = false;
-    hb_comm_request_find_stops();
-    if (s_find_layer) layer_mark_dirty(s_find_layer);
-  }
-}
-
 static void find_win_load(Window *w) {
   Layer *root = window_get_root_layer(w);
   s_stops_sel_row = 0;
@@ -784,40 +771,22 @@ static void find_win_unload(Window *w) {
   s_find_win = NULL;
 }
 
-static void find_win_push_internal(bool defer_gps) {
+void hb_find_window_push(bool animated) {
+  (void)animated;
   g_app.gps_loc[0] = '\0';
   g_app.gps_acc_m = 0;
-  s_find_defer_push = defer_gps;
-  s_find_deferred = false;
-  if (defer_gps) {
-    g_app.stops_loading = false;
-  }
   if (!s_find_win) {
     s_find_win = window_create();
     window_set_background_color(s_find_win, GColorWhite);
     window_set_window_handlers(s_find_win, (WindowHandlers) {
       .load = find_win_load,
-      .appear = find_win_appear,
       .unload = find_win_unload
     });
   }
   if (!window_stack_contains_window(s_find_win)) {
     window_stack_push(s_find_win, false);
   }
-  s_find_defer_push = false;
-  s_find_deferred = defer_gps;
-  if (!defer_gps) {
-    hb_comm_request_find_stops();
-  }
-}
-
-void hb_find_window_push(bool animated) {
-  (void)animated;
-  find_win_push_internal(false);
-}
-
-void hb_find_window_push_deferred(void) {
-  find_win_push_internal(true);
+  hb_comm_request_find_stops();
 }
 
 bool hb_find_window_is_open(void) {

@@ -112,6 +112,7 @@ typedef struct {
   char in_dest[HB_TERM_LEN];
 } HbBusEta;
 
+#ifndef PBL_PLATFORM_APLITE
 typedef struct {
   int32_t stop_id;
   uint8_t stop_dir;
@@ -119,6 +120,7 @@ typedef struct {
   time_t  ts;
   char    stop_name[HB_STOP_NAME_LEN];
 } HbLastStop;
+#endif
 
 typedef struct {
   // Loaded fonts (System Gothic = exact Renaissance metrics + Pebble language pack support)
@@ -146,7 +148,9 @@ typedef struct {
   uint8_t saved_count;
   HbSavedRoute saved[HB_MAX_SAVED_ROUTES];
   uint8_t alert_lead_min;
+#ifndef PBL_PLATFORM_APLITE
   bool resume_last_stop;
+#endif
 
   // Session pinned route (empty = unpinned)
   char pinned_route[10];
@@ -166,7 +170,9 @@ typedef struct {
   char active_filter_route[10];  // non-empty if opened from Saved Routes
   uint8_t eta_count;
   HbBusEta etas[HB_MAX_ETAS];
+#ifndef PBL_PLATFORM_APLITE
   int16_t hero_next_sec;         // 2nd-bus ETA in seconds for hero route (0 = none)
+#endif
   int16_t poll_sec;
   time_t last_eta_sync;
   bool offline_failed;
@@ -203,9 +209,11 @@ bool hb_strip_opposite_prefix(const char *s, const char **out_rest);
 void hb_storage_load(void);
 void hb_storage_save(void);
 void hb_storage_set_city(uint8_t city);
+#ifndef PBL_PLATFORM_APLITE
 void hb_storage_save_last_stop(int32_t stop_id, const char *stop_name, uint8_t stop_dir);
 bool hb_storage_load_last_stop(HbLastStop *out);
 void hb_storage_clear_last_stop(void);
+#endif
 int  hb_saved_find(const char *route);
 bool hb_saved_has_any(void);
 bool hb_saved_add_both(const char *route, const char *out_dest, const char *in_dest, const char *stop_name);
@@ -226,7 +234,9 @@ void hb_draw_search_icon(GContext *ctx, GPoint center, int16_t radius, GColor co
 void hb_draw_checking_icon(GContext *ctx, GPoint center, GColor color);
 void hb_draw_flag_icon(GContext *ctx, GPoint center, GColor color, bool mini);
 void hb_draw_save_icon(GContext *ctx, GPoint center, GColor color, bool mini);
+#ifndef PBL_PLATFORM_APLITE
 void hb_draw_clock_icon(GContext *ctx, GPoint center, GColor color, bool mini);
+#endif
 int16_t hb_hero_badge_half_w(int16_t radius, const char *route);
 void hb_draw_route_badge_small(GContext *ctx, int16_t x, int16_t cy, const char *route, GColor bg, GColor fg, int16_t *out_w);
 void hb_draw_route_badge_hero(GContext *ctx, GPoint center, int16_t radius, const char *route, GColor bg, GColor fg);
@@ -248,7 +258,9 @@ void hb_saved_window_reload(void);
 void hb_saved_window_remove(void);
 void hb_saved_window_on_city_changed(void);
 void hb_find_window_push(bool animated);
+#ifndef PBL_PLATFORM_APLITE
 void hb_find_window_push_deferred(void);
+#endif
 bool hb_find_window_is_open(void);
 void hb_find_window_on_stops_ready(void);
 void hb_find_window_refresh_stops(void);
