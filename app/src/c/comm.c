@@ -23,6 +23,10 @@ static void send_dict(uint8_t cmd, int32_t stop_id, const char *route, uint8_t d
 
   DictionaryIterator *iter = NULL;
   if (app_message_outbox_begin(&iter) != APP_MSG_OK || !iter) {
+    s_pending_cmd = cmd;
+    s_pending_stop_id = stop_id;
+    s_pending_dir_mask = dir_mask;
+    if (route) snprintf(s_pending_route, sizeof(s_pending_route), "%s", route);
     return;
   }
   dict_write_uint8(iter, MESSAGE_KEY_Cmd, cmd);
@@ -214,6 +218,12 @@ static void inbox_received_cb(DictionaryIterator *iter, void *ctx) {
     hb_storage_save();
   }
 
+  if (read_i32(iter, MESSAGE_KEY_ConfigResumeLast, &v)) {
+    g_app.resume_last_stop = (v != 0);
+    if (!g_app.resume_last_stop) hb_storage_clear_last_stop();
+    hb_storage_save();
+  }
+
   if (read_i32(iter, MESSAGE_KEY_ConfigCity, &v)) {
     hb_storage_set_city((uint8_t)v);
   }
@@ -394,6 +404,16 @@ static void inbox_received_cb(DictionaryIterator *iter, void *ctx) {
   }
 }
 
+static void outbox_sent_cb(DictionaryIterator *iter, void *ctx) {
+  (void)iter;
+  (void)ctx;
+  if (g_app.js_ready && s_pending_cmd != 0) {
+    uint8_t cmd = s_pending_cmd;
+    s_pending_cmd = 0;
+    send_dict(cmd, s_pending_stop_id, s_pending_route, s_pending_dir_mask, NULL, NULL, 0);
+  }
+}
+
 static void outbox_failed_cb(DictionaryIterator *iter, AppMessageResult reason, void *ctx) {
   (void)iter;
   (void)reason;
@@ -414,6 +434,7 @@ void hb_comm_init(void) {
     .pebble_app_connection_handler = bt_connection_cb
   });
   app_message_register_inbox_received(inbox_received_cb);
+  app_message_register_outbox_sent(outbox_sent_cb);
   app_message_register_outbox_failed(outbox_failed_cb);
 #ifdef PBL_PLATFORM_APLITE
   app_message_open(352, 160);

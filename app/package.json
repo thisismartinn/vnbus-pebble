@@ -70,7 +70,8 @@
       "ConfigCity",
       "EtaNextSec",
       "EtaPack",
-      "StopPack"
+      "StopPack",
+      "ConfigResumeLast"
     ],
     "resources": {
       "media": [

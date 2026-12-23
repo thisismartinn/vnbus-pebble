@@ -323,16 +323,18 @@ static void init(void) {
   memset(&g_app, 0, sizeof(g_app));
   g_app.poll_sec = 20;
   g_app.alert_lead_min = 2;
+  g_app.resume_last_stop = true;
 
   load_fonts();
   hb_storage_load();
   hb_comm_init();
 
   // Boot routing: >= 1 saved route -> Saved Routes; 0 saved routes -> /find directly.
-  // If reopened within 15 min of tracking a stop, resume that stop with zero GPS wait.
+  // If enabled and reopened within 15 min of tracking a stop, resume that stop with zero GPS wait.
   HbLastStop last;
   time_t now = time(NULL);
-  bool can_resume = hb_storage_load_last_stop(&last) &&
+  bool can_resume = g_app.resume_last_stop &&
+                    hb_storage_load_last_stop(&last) &&
                     (now >= last.ts) && ((now - last.ts) <= 15 * 60);
   if (hb_saved_has_any()) {
     hb_saved_window_push(false);

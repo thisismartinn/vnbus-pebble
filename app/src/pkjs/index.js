@@ -27,6 +27,7 @@ var cfg = {
   proxyUrl: DEFAULT_PROXY_URL,
   demoMode: false,
   alertMin: 2,
+  resumeLastStop: true,
   cityMode: 'auto',   // 'auto' | 'hn' | 'hcm'
   detectedCity: 'hn'  // last GPS-detected city ('hn' | 'hcm')
 };
@@ -115,6 +116,7 @@ function loadConfig() {
       }
       if (typeof parsed.demoMode === 'boolean') cfg.demoMode = parsed.demoMode;
       if (typeof parsed.alertMin === 'number') cfg.alertMin = parsed.alertMin;
+      if (typeof parsed.resumeLastStop === 'boolean') cfg.resumeLastStop = parsed.resumeLastStop;
       if (parsed.cityMode === 'auto' || parsed.cityMode === 'hn' || parsed.cityMode === 'hcm') {
         cfg.cityMode = parsed.cityMode;
       }
@@ -1904,7 +1906,12 @@ Pebble.addEventListener('ready', function () {
   loadConfig();
   var cityInt = cityToInt(activeCityCode());
   lastSentWatchCity = cityInt;
-  enqueueMessage({ JSReady: 1, ConfigAlertMin: cfg.alertMin, ConfigCity: cityInt });
+  enqueueMessage({
+    JSReady: 1,
+    ConfigAlertMin: cfg.alertMin,
+    ConfigResumeLast: cfg.resumeLastStop ? 1 : 0,
+    ConfigCity: cityInt
+  });
 });
 
 Pebble.addEventListener('appmessage', function (e) {
@@ -1933,6 +1940,7 @@ Pebble.addEventListener('showConfiguration', function () {
   var uiCfg = {
     cityMode: cfg.cityMode,
     alertMin: cfg.alertMin,
+    resumeLastStop: cfg.resumeLastStop,
     proxyUrl: customProxy,
     demoMode: cfg.demoMode
   };
@@ -1954,6 +1962,8 @@ Pebble.addEventListener('showConfiguration', function () {
     '<div class="hint">Saved routes are kept separate per city.</div>' +
     '<label>Arrival alert lead time (minutes)</label>' +
     '<input id="alertMin" type="number" min="1" max="10" value="2">' +
+    '<label><input id="resumeLast" type="checkbox"> Resume last stop on reopen</label>' +
+    '<div class="hint">Reopen your last tracked stop if launched within 15 minutes.</div>' +
     '<details><summary>Advanced</summary>' +
     '<label>Custom Proxy URL</label>' +
     '<input id="proxy" type="url" placeholder="Insert custom proxy URL here">' +
@@ -1964,9 +1974,10 @@ Pebble.addEventListener('showConfiguration', function () {
     '<script>var c=JSON.parse(decodeURIComponent("' + state + '"));' +
     'document.getElementById("cityMode").value=c.cityMode||"auto";' +
     'document.getElementById("alertMin").value=c.alertMin||2;' +
+    'document.getElementById("resumeLast").checked=c.resumeLastStop!==false;' +
     'document.getElementById("proxy").value=c.proxyUrl||"";' +
     'document.getElementById("demo").checked=c.demoMode===true;' +
-    'document.getElementById("save").onclick=function(){var out={cityMode:document.getElementById("cityMode").value,alertMin:parseInt(document.getElementById("alertMin").value,10)||2,proxyUrl:document.getElementById("proxy").value.trim(),demoMode:document.getElementById("demo").checked};' +
+    'document.getElementById("save").onclick=function(){var out={cityMode:document.getElementById("cityMode").value,alertMin:parseInt(document.getElementById("alertMin").value,10)||2,resumeLastStop:document.getElementById("resumeLast").checked,proxyUrl:document.getElementById("proxy").value.trim(),demoMode:document.getElementById("demo").checked};' +
     'document.location="pebblejs://close#"+encodeURIComponent(JSON.stringify(out));};</script></body></html>';
   Pebble.openURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
 });
@@ -1984,12 +1995,17 @@ Pebble.addEventListener('webviewclosed', function (e) {
     }
     if (typeof next.demoMode === 'boolean') cfg.demoMode = next.demoMode;
     if (typeof next.alertMin === 'number') cfg.alertMin = Math.max(1, Math.min(10, next.alertMin));
+    if (typeof next.resumeLastStop === 'boolean') cfg.resumeLastStop = next.resumeLastStop;
     saveConfig();
     clearCachedNearby();
     etaCache = {};
     var cityInt = cityToInt(activeCityCode());
     lastSentWatchCity = cityInt;
-    enqueueMessage({ ConfigAlertMin: cfg.alertMin, ConfigCity: cityInt });
+    enqueueMessage({
+      ConfigAlertMin: cfg.alertMin,
+      ConfigResumeLast: cfg.resumeLastStop ? 1 : 0,
+      ConfigCity: cityInt
+    });
   } catch (err) {
     console.log('Config parse error: ' + err);
   }

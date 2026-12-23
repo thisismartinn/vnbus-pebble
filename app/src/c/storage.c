@@ -38,6 +38,7 @@ static void load_active_city_saved(void) {
 void hb_storage_load(void) {
   g_app.saved_count = 0;
   g_app.alert_lead_min = 2;
+  g_app.resume_last_stop = true;
   g_app.active_city = HB_CITY_HN;
 
   if (persist_exists(HB_PERSIST_ALERT_MIN)) {
@@ -45,6 +46,10 @@ void hb_storage_load(void) {
     if (m >= 1 && m <= 10) {
       g_app.alert_lead_min = (uint8_t)m;
     }
+  }
+
+  if (persist_exists(HB_PERSIST_RESUME_LAST)) {
+    g_app.resume_last_stop = (persist_read_int(HB_PERSIST_RESUME_LAST) != 0);
   }
 
   if (persist_exists(HB_PERSIST_ACTIVE_CITY)) {
@@ -61,6 +66,7 @@ void hb_storage_save(void) {
   persist_write_int(HB_PERSIST_VERSION, HB_SCHEMA_VER);
   persist_write_int(HB_PERSIST_ACTIVE_CITY, g_app.active_city);
   persist_write_int(HB_PERSIST_ALERT_MIN, g_app.alert_lead_min);
+  persist_write_int(HB_PERSIST_RESUME_LAST, g_app.resume_last_stop ? 1 : 0);
   uint32_t ckey = city_count_key();
   uint32_t bkey = city_base_key();
   persist_write_int(ckey, g_app.saved_count);

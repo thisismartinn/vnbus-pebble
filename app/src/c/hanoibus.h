@@ -41,6 +41,7 @@
 #define HB_PERSIST_SAVED_COUNT      10
 #define HB_PERSIST_SAVED_BASE       20   // 20..27 (Hanoi SavedRoute items)
 #define HB_PERSIST_ALERT_MIN        40
+#define HB_PERSIST_RESUME_LAST      41
 #define HB_PERSIST_SAVED_COUNT_HCM  50
 #define HB_PERSIST_SAVED_BASE_HCM   60   // 60..67 (HCMC SavedRoute items)
 #define HB_PERSIST_LAST_STOP        70
@@ -145,6 +146,7 @@ typedef struct {
   uint8_t saved_count;
   HbSavedRoute saved[HB_MAX_SAVED_ROUTES];
   uint8_t alert_lead_min;
+  bool resume_last_stop;
 
   // Session pinned route (empty = unpinned)
   char pinned_route[10];

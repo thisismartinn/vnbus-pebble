@@ -1421,7 +1421,7 @@ void hb_tracker_on_eta_update(void) {
                            g_app.etas[0].sec_left <= 45);
   s_last_stale = eta_is_stale();
 
-  if (g_app.active_stop_id > 0 && g_app.active_stop_name[0]) {
+  if (g_app.resume_last_stop && g_app.active_stop_id > 0 && g_app.active_stop_name[0]) {
     hb_storage_save_last_stop(g_app.active_stop_id, g_app.active_stop_name, g_app.active_stop_dir);
   }
 
