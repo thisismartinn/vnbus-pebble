@@ -29,6 +29,8 @@
 #define HB_DIR_OUTBOUND     0x01
 #define HB_DIR_INBOUND      0x02
 #define HB_DIR_BOTH         (HB_DIR_OUTBOUND | HB_DIR_INBOUND)
+// Packed flag in HbBusEta.dir bit 2 for scheduled (type=1) terminus departures
+#define HB_ETA_SCHEDULED    0x04
 
 // City IDs for partitioned saved routes & header labels
 #define HB_CITY_HN          0
@@ -41,6 +43,7 @@
 #define HB_PERSIST_ALERT_MIN        40
 #define HB_PERSIST_SAVED_COUNT_HCM  50
 #define HB_PERSIST_SAVED_BASE_HCM   60   // 60..67 (HCMC SavedRoute items)
+#define HB_PERSIST_LAST_STOP        70
 #define HB_PERSIST_VERSION          99
 #define HB_SCHEMA_VER               2
 
@@ -103,10 +106,18 @@ typedef struct {
   char route[10];
   char dest[HB_DEST_NAME_LEN];
   int16_t sec_left;         // counts down locally every second
-  uint8_t dir;              // HB_DIR_OUTBOUND or HB_DIR_INBOUND
+  uint8_t dir;              // bits 0-1: HB_DIR_OUTBOUND/INBOUND; bit 2: HB_ETA_SCHEDULED
   char out_dest[HB_TERM_LEN];
   char in_dest[HB_TERM_LEN];
 } HbBusEta;
+
+typedef struct {
+  int32_t stop_id;
+  uint8_t stop_dir;
+  uint8_t city;
+  time_t  ts;
+  char    stop_name[HB_STOP_NAME_LEN];
+} HbLastStop;
 
 typedef struct {
   // Loaded fonts (System Gothic = exact Renaissance metrics + Pebble language pack support)
@@ -153,6 +164,7 @@ typedef struct {
   char active_filter_route[10];  // non-empty if opened from Saved Routes
   uint8_t eta_count;
   HbBusEta etas[HB_MAX_ETAS];
+  int16_t hero_next_sec;         // 2nd-bus ETA in seconds for hero route (0 = none)
   int16_t poll_sec;
   time_t last_eta_sync;
   bool offline_failed;
@@ -189,6 +201,9 @@ bool hb_strip_opposite_prefix(const char *s, const char **out_rest);
 void hb_storage_load(void);
 void hb_storage_save(void);
 void hb_storage_set_city(uint8_t city);
+void hb_storage_save_last_stop(int32_t stop_id, const char *stop_name, uint8_t stop_dir);
+bool hb_storage_load_last_stop(HbLastStop *out);
+void hb_storage_clear_last_stop(void);
 int  hb_saved_find(const char *route);
 bool hb_saved_has_any(void);
 bool hb_saved_add_both(const char *route, const char *out_dest, const char *in_dest, const char *stop_name);
@@ -209,6 +224,7 @@ void hb_draw_search_icon(GContext *ctx, GPoint center, int16_t radius, GColor co
 void hb_draw_checking_icon(GContext *ctx, GPoint center, GColor color);
 void hb_draw_flag_icon(GContext *ctx, GPoint center, GColor color, bool mini);
 void hb_draw_save_icon(GContext *ctx, GPoint center, GColor color, bool mini);
+void hb_draw_clock_icon(GContext *ctx, GPoint center, GColor color, bool mini);
 int16_t hb_hero_badge_half_w(int16_t radius, const char *route);
 void hb_draw_route_badge_small(GContext *ctx, int16_t x, int16_t cy, const char *route, GColor bg, GColor fg, int16_t *out_w);
 void hb_draw_route_badge_hero(GContext *ctx, GPoint center, int16_t radius, const char *route, GColor bg, GColor fg);
@@ -230,6 +246,7 @@ void hb_saved_window_reload(void);
 void hb_saved_window_remove(void);
 void hb_saved_window_on_city_changed(void);
 void hb_find_window_push(bool animated);
+void hb_find_window_push_deferred(void);
 bool hb_find_window_is_open(void);
 void hb_find_window_on_stops_ready(void);
 void hb_find_window_refresh_stops(void);

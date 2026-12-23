@@ -1139,10 +1139,63 @@ function fetchBatchPreviewEtas(city, stops, cb) {
   }, 10000);
 }
 
+function isApliteWatch() {
+  try {
+    if (Pebble && typeof Pebble.getActiveWatchInfo === 'function') {
+      var info = Pebble.getActiveWatchInfo();
+      if (info && info.platform) return info.platform === 'aplite';
+    }
+  } catch (e) {}
+  return true;
+}
+
+function cleanPackField(s) {
+  return String(s === undefined || s === null ? '' : s).replace(/[\x1e\x1f]/g, ' ');
+}
+
 function sendStopsToWatch(stops, gpsLoc, gpsAcc) {
   var count = Math.min(stops.length, 10);
   if (count === 0) {
     enqueueMessage({ Status: 3 }); // Not available (outside covered cities)
+    return;
+  }
+  if (!isApliteWatch()) {
+    var chunk = '';
+    var chunkStart = 0;
+    var firstChunk = true;
+    for (var k = 0; k < count; k++) {
+      var st = stops[k];
+      var rec = [
+        cleanPackField(st.id),
+        cleanPackField(st.name),
+        cleanPackField(st.dist),
+        cleanPackField(st.dir || 0),
+        cleanPackField(st.nextRoute || ''),
+        cleanPackField((typeof st.nextMin === 'number') ? st.nextMin : -1)
+      ].join('\x1f');
+      var candidate = chunk ? (chunk + '\x1e' + rec) : rec;
+      if (chunk && utf8ByteLength(candidate) > 340) {
+        var pmsg = { Status: 0, StopCount: count, StopIdx: chunkStart, StopPack: chunk };
+        if (firstChunk) {
+          pmsg.GpsLoc = gpsLoc || stops[0].name;
+          pmsg.GpsAcc = gpsAcc || 8;
+          firstChunk = false;
+        }
+        enqueueMessage(pmsg);
+        chunk = rec;
+        chunkStart = k;
+      } else {
+        chunk = candidate;
+      }
+    }
+    if (chunk) {
+      var lastMsg = { Status: 0, StopCount: count, StopIdx: chunkStart, StopPack: chunk };
+      if (firstChunk) {
+        lastMsg.GpsLoc = gpsLoc || stops[0].name;
+        lastMsg.GpsAcc = gpsAcc || 8;
+      }
+      enqueueMessage(lastMsg);
+    }
     return;
   }
   for (var i = 0; i < count; i++) {
@@ -1227,6 +1280,24 @@ function selectWatchEtas(etas, filterRoute, maxCount) {
   return out;
 }
 
+// Earliest live follow-up bus for the hero's (route, dir) spaced >= 90s later
+function findHeroFollowupSec(etas, hero) {
+  if (!Array.isArray(etas) || !hero || !hero.route) return 0;
+  var rNorm = String(hero.route).trim().toUpperCase();
+  var hDir = hero.dir || 1;
+  var hSec = hero.sec || 0;
+  var best = 0;
+  for (var i = 0; i < etas.length; i++) {
+    var e = etas[i];
+    if (!e || e.scheduled || !e.route) continue;
+    if (String(e.route).trim().toUpperCase() !== rNorm) continue;
+    if ((e.dir || 1) !== hDir) continue;
+    var s = e.sec || 0;
+    if (s >= hSec + 90 && (best === 0 || s < best)) best = s;
+  }
+  return best;
+}
+
 function sendEtasToWatch(city, stopId, stopName, stopDir, etas, stopRoutes, filterRoute, vbRoutes) {
   var selected = selectWatchEtas(etas, filterRoute, 10);
   var count = selected.length;
@@ -1252,8 +1323,66 @@ function sendEtasToWatch(city, stopId, stopName, stopDir, etas, stopRoutes, filt
     });
     return;
   }
+  var heroNextSec = (!selected[0].scheduled) ? findHeroFollowupSec(etas, selected[0]) : 0;
+  if (!isApliteWatch()) {
+    var chunk = '';
+    var chunkStart = 0;
+    var firstChunk = true;
+    for (var k = 0; k < count; k++) {
+      var bk = selected[k];
+      var dk = (bk.dir || 1) | (bk.scheduled ? 4 : 0);
+      var rec = [
+        cleanPackField(bk.route),
+        cleanPackField(bk.dest),
+        cleanPackField(bk.sec),
+        cleanPackField(dk),
+        cleanPackField(bk.outDest || ''),
+        cleanPackField(bk.inDest || '')
+      ].join('\x1f');
+      var candidate = chunk ? (chunk + '\x1e' + rec) : rec;
+      if (chunk && utf8ByteLength(candidate) > 320) {
+        var emsg = {
+          Status: 0,
+          EtaStopId: stopId,
+          EtaStopName: stopName,
+          EtaStopDir: stopDir || 0,
+          EtaCount: count,
+          EtaIdx: chunkStart,
+          PollSec: pollSec,
+          EtaPack: chunk
+        };
+        if (firstChunk) {
+          emsg.EtaNextSec = heroNextSec;
+          firstChunk = false;
+        }
+        enqueueMessage(emsg);
+        chunk = rec;
+        chunkStart = k;
+      } else {
+        chunk = candidate;
+      }
+    }
+    if (chunk) {
+      var lastEmsg = {
+        Status: 0,
+        EtaStopId: stopId,
+        EtaStopName: stopName,
+        EtaStopDir: stopDir || 0,
+        EtaCount: count,
+        EtaIdx: chunkStart,
+        PollSec: pollSec,
+        EtaPack: chunk
+      };
+      if (firstChunk) {
+        lastEmsg.EtaNextSec = heroNextSec;
+      }
+      enqueueMessage(lastEmsg);
+    }
+    return;
+  }
   for (var i = 0; i < count; i++) {
     var b = selected[i];
+    var etaDir = (b.dir || 1) | (b.scheduled ? 4 : 0);
     enqueueMessage({
       Status: 0,
       EtaStopId: stopId,
@@ -1264,9 +1393,10 @@ function sendEtasToWatch(city, stopId, stopName, stopDir, etas, stopRoutes, filt
       EtaRoute: b.route,
       EtaDest: b.dest,
       EtaSec: b.sec,
-      EtaDir: b.dir || 1,
+      EtaDir: etaDir,
       EtaOutDest: b.outDest || '',
       EtaInDest: b.inDest || '',
+      EtaNextSec: (i === 0 ? heroNextSec : 0),
       PollSec: pollSec
     });
   }
@@ -1392,6 +1522,12 @@ function handleFindStops() {
           });
           lastNearbyStops = top;
           sendStopsToWatch(top, nearestLabel, acc);
+          // Lazily warm full stop catalog after preview waves so first opposite-stop jump is instant
+          if (!cfg.demoMode && cfg.proxyUrl && !(lastCatalog[city] && lastCatalog[city].length > 500)) {
+            setTimeout(function () {
+              fetchAllStops(city, function () {});
+            }, 2500);
+          }
         }
 
         if (toFetch.length === 0) {
@@ -1613,6 +1749,11 @@ function handleFindSavedRoute(route, dirMask) {
 // the legacy up/down flag within 100 m when a bearing is unknown.
 function handleOppositeStop(stopId) {
   var city = lastNearbyCity || activeCityCode();
+  if (cfg.demoMode || !cfg.proxyUrl) {
+    var demoStops = (city === 'hcm') ? DEMO_STOPS_HCM : DEMO_STOPS_HN;
+    findOppositeStop(city, stopId, demoStops);
+    return;
+  }
   // fetchAllStops answers from memory when the catalog is already loaded, otherwise downloads it first
   fetchAllStops(city, function (err, catalog) {
     findOppositeStop(city, stopId, (!err && catalog) ? catalog : (lastCatalog[city] || []));

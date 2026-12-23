@@ -67,7 +67,10 @@
       "ConfigAlertMin",
       "PinDest",
       "StopRoutes",
-      "ConfigCity"
+      "ConfigCity",
+      "EtaNextSec",
+      "EtaPack",
+      "StopPack"
     ],
     "resources": {
       "media": [

@@ -328,11 +328,21 @@ static void init(void) {
   hb_storage_load();
   hb_comm_init();
 
-  // Boot routing: >= 1 saved route -> Saved Routes; 0 saved routes -> /find directly!
+  // Boot routing: >= 1 saved route -> Saved Routes; 0 saved routes -> /find directly.
+  // If reopened within 15 min of tracking a stop, resume that stop with zero GPS wait.
+  HbLastStop last;
+  time_t now = time(NULL);
+  bool can_resume = hb_storage_load_last_stop(&last) &&
+                    (now >= last.ts) && ((now - last.ts) <= 15 * 60);
   if (hb_saved_has_any()) {
     hb_saved_window_push(false);
+  } else if (can_resume) {
+    hb_find_window_push_deferred();
   } else {
     hb_find_window_push(false);
+  }
+  if (can_resume) {
+    hb_tracker_window_push(last.stop_id, last.stop_name, last.stop_dir, NULL);
   }
 }
 

@@ -599,3 +599,16 @@ void hb_draw_route_badge_hero(GContext *ctx, GPoint center, int16_t radius,
   }
   s_chip_ring = false;
 }
+
+// Crisp zero-heap vector clock icon for scheduled (type=1) terminus departures
+void hb_draw_clock_icon(GContext *ctx, GPoint center, GColor color, bool mini) {
+  int16_t r = mini ? (hb_is_large() ? 5 : 4) : (hb_is_large() ? 6 : 5);
+  int16_t sw = (!mini && hb_is_large()) ? 2 : 1;
+  int16_t arm = r - 2;
+  if (arm < 1) arm = 1;
+  graphics_context_set_stroke_color(ctx, color);
+  graphics_context_set_stroke_width(ctx, sw);
+  graphics_draw_circle(ctx, center, r);
+  graphics_draw_line(ctx, center, GPoint(center.x, center.y - arm));
+  graphics_draw_line(ctx, center, GPoint(center.x + arm, center.y));
+}

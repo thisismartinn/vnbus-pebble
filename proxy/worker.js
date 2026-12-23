@@ -1,5 +1,5 @@
 /**
- * TimBuyt — Unified Cloudflare Worker for Hanoi & Ho Chi Minh City (v6.5)
+ * TimBuyt — Unified Cloudflare Worker for Hanoi & Ho Chi Minh City (v6.6)
  *
  * Serves both regions from one Worker endpoint:
  *   - Hanoi (hn): 4,584 stops & 181 routes (TimBus + VinBus HN, 153 merged VB aliases)
@@ -17,7 +17,7 @@
  *     (skipped overnight 00:30–04:30 ICT when VinBus confirms no service).
  *
  * Endpoints:
- *   GET /                                              -> health check (version: 6.5)
+ *   GET /                                              -> health check (version: 6.6)
  *   GET /nearby?lat=...&lng=...&dis=1500[&city=auto|hn|hcm][&route=...]
  *                                                      -> GPS nearby stops (auto-detects city)
  *   GET /eta?stationId=...[&city=hn|hcm][&internal=0|1][&source=auto|vinbus|legacy][&compact=1]
@@ -29,7 +29,7 @@
  */
 
 const RAW_BASE = 'https://raw.githubusercontent.com/thisismartinn/vnbus-pebble/main/data';
-const CACHE_VER = 'timbuyt-v6.5';
+const CACHE_VER = 'timbuyt-v6.6';
 const ETA_CACHE_TTL_SEC = 10;
 
 const TIMBUS_BASE = 'http://timbus.vn/Engine/Business';
@@ -693,12 +693,23 @@ export function parseVinbusScheduledSec(b, nowMs = Date.now()) {
 let ETA_BIAS = null;
 let etaBiasTs = 0;
 export function setEtaBias(t) { ETA_BIAS = t && Array.isArray(t.all) ? t : null; }
-export function applyEtaBias(routeNo, sec) {
+export function isHcmcOffPeak(nowMs = Date.now()) {
+  const ictMin = (((Math.floor(nowMs / 60000) + 420) % 1440) + 1440) % 1440;
+  return ictMin >= 1200 || ictMin < 390; // 20:00 - 06:30 ICT
+}
+export function applyEtaBias(routeNo, sec, nowMs = Date.now()) {
   if (!ETA_BIAS || !(sec > 90)) return sec; // close to the stop: leave untouched (alerts / "Arrived")
   const own = ETA_BIAS.routes && ETA_BIAS.routes[routeNo];
+  const offPeak = isHcmcOffPeak(nowMs);
+  const base = (offPeak && Array.isArray(ETA_BIAS.offPeak) && ETA_BIAS.offPeak.length)
+    ? ETA_BIAS.offPeak
+    : (!offPeak && Array.isArray(ETA_BIAS.peak) && ETA_BIAS.peak.length)
+      ? ETA_BIAS.peak
+      : ETA_BIAS.all;
   const pts = [{ sec: 0, ratio: 1 }, { sec: 90, ratio: 1 }];
-  for (let i = 0; i < ETA_BIAS.all.length; i++) {
-    const p = (own && own[i]) || ETA_BIAS.all[i];
+  const len = Math.max(ETA_BIAS.all.length, base.length);
+  for (let i = 0; i < len; i++) {
+    const p = (own && own[i]) || base[i] || ETA_BIAS.all[i];
     if (p && Number.isFinite(p.sec) && Number.isFinite(p.ratio) && p.sec > pts[pts.length - 1].sec) pts.push(p);
   }
   let r = pts[pts.length - 1].ratio;
@@ -715,19 +726,42 @@ export function applyEtaBias(routeNo, sec) {
 const ETA_BIAS_RETRY_MS = 5 * 60 * 1000;
 let etaBiasPromise = null;
 let etaBiasRetryAfter = 0;
-async function loadEtaBias() {
+export async function loadEtaBias(cache, ctx, origin) {
   const now = Date.now();
   if (ETA_BIAS && now - etaBiasTs < CATALOG_TTL_MS) return;
   if (!ETA_BIAS && now < etaBiasRetryAfter) return;
   if (now - etaBiasTs < CATALOG_TTL_MS && now < etaBiasRetryAfter) return;
   if (etaBiasPromise) return etaBiasPromise;
   etaBiasPromise = (async () => {
+    const cacheKey = (cache && origin)
+      ? new Request(`${origin}/_hcmc_eta_bias_${CACHE_VER}`, { method: 'GET' })
+      : null;
+    if (cacheKey) {
+      try {
+        const cached = await cache.match(cacheKey);
+        if (cached) {
+          const data = await cached.json();
+          if (data && Array.isArray(data.all)) {
+            setEtaBias(data);
+            etaBiasTs = Date.now();
+            etaBiasRetryAfter = 0;
+            return;
+          }
+        }
+      } catch {}
+    }
     try {
       const res = await fetch(`${RAW_BASE}/hcmc-eta-bias.json`, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(4000) });
       if (res.ok) {
-        setEtaBias(await res.json());
+        const text = await res.text();
+        setEtaBias(JSON.parse(text));
         etaBiasTs = Date.now();
         etaBiasRetryAfter = 0;
+        if (cacheKey && ctx && typeof ctx.waitUntil === 'function') {
+          ctx.waitUntil(
+            cache.put(cacheKey, new Response(text, { headers: corsHeaders('public, max-age=43200') }))
+          );
+        }
         return;
       }
       etaBiasRetryAfter = Date.now() + ETA_BIAS_RETRY_MS;
@@ -798,7 +832,7 @@ export function normalizeVinbusGrouped(grouped, routeIndex, nowMs = Date.now(), 
             }
           }
         }
-        if (isHcmcBias) sec = applyEtaBias(routeNo, sec);
+        if (isHcmcBias) sec = applyEtaBias(routeNo, sec, nowMs);
         const bDir = (b.direction ?? gDir) === 1 || !inDest ? 1 : 2;
         const bDest = bDir === 2 && inDest ? inDest : outDest || fallbackOut || fallbackIn;
         liveVehicles.push({
@@ -1456,7 +1490,7 @@ async function resolveSingleStationEta({
     );
     const tbPromise = doFuse ? fetchTimbusEta(stationId, 2000).catch(() => null) : Promise.resolve(undefined);
 
-    const biasPromise = city === 'hcm' ? loadEtaBias().catch(() => {}) : Promise.resolve();
+    const biasPromise = city === 'hcm' ? loadEtaBias(cache, ctx, origin).catch(() => {}) : Promise.resolve();
     const [vbResults, tbRes] = await Promise.all([vbPromise, tbPromise, biasPromise]);
     prefetchedTb = tbRes;
 
@@ -1857,7 +1891,7 @@ export default {
         return new Response(
           JSON.stringify({
             city,
-            version: '6.5',
+            version: '6.6',
             results
           }),
           { headers: corsHeaders(`public, max-age=${ETA_CACHE_TTL_SEC}`) }
@@ -1868,7 +1902,7 @@ export default {
         JSON.stringify({
           service: 'timbuyt-proxy',
           ok: true,
-          version: '6.5',
+          version: '6.6',
           cities: ['hn', 'hcm'],
           endpoints: ['/nearby', '/eta', '/etas', '/stops', '/routes'],
           upstreams: ['vbservice-api.vinbus.vn', 'timbus.vn', 'apicms.ebms.vn']

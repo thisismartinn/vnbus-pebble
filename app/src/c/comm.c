@@ -139,6 +139,62 @@ static bool read_str(DictionaryIterator *iter, uint32_t key, char *dst, size_t s
   return true;
 }
 
+#ifndef PBL_PLATFORM_APLITE
+static const char *pack_next_field(const char *p, const char *rec_end, char *dst, size_t dst_sz) {
+  const char *sep = p;
+  while (sep < rec_end && *sep != '\x1f') sep++;
+  if (dst && dst_sz > 0) {
+    size_t len = (size_t)(sep - p);
+    if (len >= dst_sz) len = dst_sz - 1;
+    memcpy(dst, p, len);
+    dst[len] = '\0';
+    // Trim any truncated UTF-8 continuation bytes
+    size_t i = len;
+    if (len < (size_t)(sep - p) && i > 0) {
+      while (i > 0 && ((uint8_t)dst[i - 1] & 0xC0) == 0x80) i--;
+      if (i > 0 && ((uint8_t)dst[i - 1] & 0x80) != 0) i--;
+      dst[i] = '\0';
+    }
+  }
+  return (sep < rec_end) ? (sep + 1) : rec_end;
+}
+
+static int32_t pack_parse_i32(const char *s) {
+  if (!s || !s[0]) return 0;
+  bool neg = false;
+  if (*s == '-') { neg = true; s++; }
+  int32_t v = 0;
+  while (*s >= '0' && *s <= '9') {
+    v = v * 10 + (*s - '0');
+    s++;
+  }
+  return neg ? -v : v;
+}
+#endif
+
+static void eta_batch_complete(void) {
+  g_app.tracker_loading = false;
+  g_app.last_eta_sync = time(NULL);
+  g_app.offline_failed = false;
+  if (s_waiting_checking) {
+    s_waiting_checking = false;
+    hb_tracker_open_from_checking(g_app.active_stop_id, g_app.active_stop_name, g_app.active_stop_dir);
+  } else {
+    hb_tracker_on_eta_update();
+  }
+}
+
+static void update_saved_from_eta(const HbBusEta *b) {
+  int sidx = hb_saved_find(b->route);
+  if (sidx >= 0) {
+    if (b->out_dest[0]) hb_strcopy(g_app.saved[sidx].out_dest, sizeof(g_app.saved[sidx].out_dest), b->out_dest);
+    if (b->in_dest[0]) hb_strcopy(g_app.saved[sidx].in_dest, sizeof(g_app.saved[sidx].in_dest), b->in_dest);
+    if (g_app.active_stop_name[0]) {
+      hb_strcopy(g_app.saved[sidx].last_stop, sizeof(g_app.saved[sidx].last_stop), g_app.active_stop_name);
+    }
+  }
+}
+
 static void inbox_received_cb(DictionaryIterator *iter, void *ctx) {
   (void)ctx;
   int32_t v;
@@ -173,6 +229,86 @@ static void inbox_received_cb(DictionaryIterator *iter, void *ctx) {
     handle_status((int)v);
     return;
   }
+
+#ifndef PBL_PLATFORM_APLITE
+  // Packed nearby stops batch (non-aplite): id\x1fname\x1fdist\x1fdir\x1fnextRoute\x1fnextMin separated by \x1e
+  Tuple *stop_pack_t = dict_find(iter, MESSAGE_KEY_StopPack);
+  if (stop_pack_t) {
+    int32_t cnt = 0, start_idx = 0;
+    read_i32(iter, MESSAGE_KEY_StopCount, &cnt);
+    read_i32(iter, MESSAGE_KEY_StopIdx, &start_idx);
+    if (cnt > HB_MAX_STOPS) cnt = HB_MAX_STOPS;
+    if (start_idx == 0) g_app.stop_count = (uint8_t)cnt;
+    int idx = (int)start_idx;
+    const char *p = stop_pack_t->value->cstring;
+    char num_buf[16];
+    while (p && *p && idx >= 0 && idx < HB_MAX_STOPS) {
+      const char *rec_end = p;
+      while (*rec_end && *rec_end != '\x1e') rec_end++;
+      HbStop *s = &g_app.stops[idx];
+      memset(s, 0, sizeof(*s));
+      p = pack_next_field(p, rec_end, num_buf, sizeof(num_buf));
+      s->id = pack_parse_i32(num_buf);
+      p = pack_next_field(p, rec_end, s->name, sizeof(s->name));
+      p = pack_next_field(p, rec_end, num_buf, sizeof(num_buf));
+      s->dist_m = (int16_t)pack_parse_i32(num_buf);
+      p = pack_next_field(p, rec_end, num_buf, sizeof(num_buf));
+      s->dir = (uint8_t)pack_parse_i32(num_buf);
+      p = pack_next_field(p, rec_end, s->next_route, sizeof(s->next_route));
+      p = pack_next_field(p, rec_end, num_buf, sizeof(num_buf));
+      s->next_min = num_buf[0] ? (int16_t)pack_parse_i32(num_buf) : -1;
+      idx++;
+      p = (*rec_end == '\x1e') ? (rec_end + 1) : rec_end;
+    }
+    if (idx >= g_app.stop_count) {
+      g_app.stops_loading = false;
+      hb_find_window_on_stops_ready();
+    }
+    return;
+  }
+
+  // Packed ETA batch (non-aplite): route\x1fdest\x1fsec\x1fdir\x1foutDest\x1finDest separated by \x1e
+  Tuple *eta_pack_t = dict_find(iter, MESSAGE_KEY_EtaPack);
+  if (eta_pack_t) {
+    if (read_i32(iter, MESSAGE_KEY_EtaStopId, &v)) g_app.active_stop_id = v;
+    read_str(iter, MESSAGE_KEY_EtaStopName, g_app.active_stop_name, sizeof(g_app.active_stop_name), true);
+    if (read_i32(iter, MESSAGE_KEY_EtaStopDir, &v)) g_app.active_stop_dir = (uint8_t)v;
+    if (read_i32(iter, MESSAGE_KEY_PollSec, &v) && v >= 10) g_app.poll_sec = (int16_t)v;
+    read_str(iter, MESSAGE_KEY_StopRoutes, g_app.active_stop_routes, sizeof(g_app.active_stop_routes), false);
+    int32_t cnt = 0, start_idx = 0;
+    read_i32(iter, MESSAGE_KEY_EtaCount, &cnt);
+    read_i32(iter, MESSAGE_KEY_EtaIdx, &start_idx);
+    if (cnt > HB_MAX_ETAS) cnt = HB_MAX_ETAS;
+    if (start_idx == 0) {
+      g_app.eta_count = (uint8_t)cnt;
+      g_app.hero_next_sec = read_i32(iter, MESSAGE_KEY_EtaNextSec, &v) ? (int16_t)v : 0;
+    }
+    int idx = (int)start_idx;
+    const char *p = eta_pack_t->value->cstring;
+    char num_buf[16];
+    while (p && *p && idx >= 0 && idx < HB_MAX_ETAS) {
+      const char *rec_end = p;
+      while (*rec_end && *rec_end != '\x1e') rec_end++;
+      HbBusEta *b = &g_app.etas[idx];
+      memset(b, 0, sizeof(*b));
+      p = pack_next_field(p, rec_end, b->route, sizeof(b->route));
+      p = pack_next_field(p, rec_end, b->dest, sizeof(b->dest));
+      p = pack_next_field(p, rec_end, num_buf, sizeof(num_buf));
+      b->sec_left = (int16_t)pack_parse_i32(num_buf);
+      p = pack_next_field(p, rec_end, num_buf, sizeof(num_buf));
+      b->dir = (uint8_t)pack_parse_i32(num_buf);
+      p = pack_next_field(p, rec_end, b->out_dest, sizeof(b->out_dest));
+      p = pack_next_field(p, rec_end, b->in_dest, sizeof(b->in_dest));
+      update_saved_from_eta(b);
+      idx++;
+      p = (*rec_end == '\x1e') ? (rec_end + 1) : rec_end;
+    }
+    if (idx >= g_app.eta_count) {
+      eta_batch_complete();
+    }
+    return;
+  }
+#endif
 
   // Incoming nearby stop list item OR in-place live preview patch (omits StopCount)
   int32_t stop_idx;
@@ -229,20 +365,16 @@ static void inbox_received_cb(DictionaryIterator *iter, void *ctx) {
     if (cnt == 0) {
       g_app.active_stop_empty_reason = read_i32(iter, MESSAGE_KEY_EtaDir, &v) ? (uint8_t)v : HB_EMPTY_CLOSED;
       g_app.eta_count = 0;
-      g_app.tracker_loading = false;
-      g_app.last_eta_sync = time(NULL);
-      g_app.offline_failed = false;
-      if (s_waiting_checking) {
-        s_waiting_checking = false;
-        hb_tracker_open_from_checking(g_app.active_stop_id, g_app.active_stop_name, g_app.active_stop_dir);
-      } else {
-        hb_tracker_on_eta_update();
-      }
+      g_app.hero_next_sec = 0;
+      eta_batch_complete();
       return;
     }
 
     int idx = has_eta_idx ? (int)eta_idx : 0;
-    if (idx == 0) g_app.eta_count = (uint8_t)cnt;
+    if (idx == 0) {
+      g_app.eta_count = (uint8_t)cnt;
+      g_app.hero_next_sec = read_i32(iter, MESSAGE_KEY_EtaNextSec, &v) ? (int16_t)v : 0;
+    }
 
     if (idx >= 0 && idx < HB_MAX_ETAS) {
       HbBusEta *b = &g_app.etas[idx];
@@ -253,27 +385,10 @@ static void inbox_received_cb(DictionaryIterator *iter, void *ctx) {
       if (read_i32(iter, MESSAGE_KEY_EtaDir, &v)) b->dir = (uint8_t)v;
       read_str(iter, MESSAGE_KEY_EtaOutDest, b->out_dest, sizeof(b->out_dest), false);
       read_str(iter, MESSAGE_KEY_EtaInDest, b->in_dest, sizeof(b->in_dest), false);
-
-      // Update cached terminus & last stop for saved routes if matched
-      int sidx = hb_saved_find(b->route);
-      if (sidx >= 0) {
-        if (b->out_dest[0]) hb_strcopy(g_app.saved[sidx].out_dest, sizeof(g_app.saved[sidx].out_dest), b->out_dest);
-        if (b->in_dest[0]) hb_strcopy(g_app.saved[sidx].in_dest, sizeof(g_app.saved[sidx].in_dest), b->in_dest);
-        if (g_app.active_stop_name[0]) {
-          hb_strcopy(g_app.saved[sidx].last_stop, sizeof(g_app.saved[sidx].last_stop), g_app.active_stop_name);
-        }
-      }
+      update_saved_from_eta(b);
 
       if (idx + 1 >= g_app.eta_count) {
-        g_app.tracker_loading = false;
-        g_app.last_eta_sync = time(NULL);
-        g_app.offline_failed = false;
-        if (s_waiting_checking) {
-          s_waiting_checking = false;
-          hb_tracker_open_from_checking(g_app.active_stop_id, g_app.active_stop_name, g_app.active_stop_dir);
-        } else {
-          hb_tracker_on_eta_update();
-        }
+        eta_batch_complete();
       }
     }
   }
@@ -303,7 +418,7 @@ void hb_comm_init(void) {
 #ifdef PBL_PLATFORM_APLITE
   app_message_open(352, 160);
 #else
-  app_message_open(512, 256);
+  app_message_open(640, 256);
 #endif
 }
 

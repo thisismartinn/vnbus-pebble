@@ -78,8 +78,36 @@ void hb_storage_set_city(uint8_t city) {
   g_app.active_city = city;
   persist_write_int(HB_PERSIST_ACTIVE_CITY, city);
   g_app.pinned_route[0] = '\0';
+  hb_storage_clear_last_stop();
   load_active_city_saved();
   hb_saved_window_on_city_changed();
+}
+
+void hb_storage_save_last_stop(int32_t stop_id, const char *stop_name, uint8_t stop_dir) {
+  if (stop_id <= 0 || !stop_name || !stop_name[0]) return;
+  HbLastStop ls;
+  memset(&ls, 0, sizeof(ls));
+  ls.stop_id = stop_id;
+  ls.stop_dir = stop_dir;
+  ls.city = g_app.active_city;
+  ls.ts = time(NULL);
+  hb_strcopy(ls.stop_name, sizeof(ls.stop_name), stop_name);
+  persist_write_data(HB_PERSIST_LAST_STOP, &ls, sizeof(ls));
+}
+
+bool hb_storage_load_last_stop(HbLastStop *out) {
+  if (!out || !persist_exists(HB_PERSIST_LAST_STOP)) return false;
+  memset(out, 0, sizeof(*out));
+  if (persist_read_data(HB_PERSIST_LAST_STOP, out, sizeof(*out)) != (int)sizeof(*out)) {
+    return false;
+  }
+  return out->stop_id > 0 && out->stop_name[0] != '\0' && out->city == g_app.active_city;
+}
+
+void hb_storage_clear_last_stop(void) {
+  if (persist_exists(HB_PERSIST_LAST_STOP)) {
+    persist_delete(HB_PERSIST_LAST_STOP);
+  }
 }
 
 int hb_saved_find(const char *route) {

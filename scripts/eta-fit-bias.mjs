@@ -43,7 +43,9 @@ for (const obs of trips) {
     if (o.ts - lastTs < 15000) continue; lastTs = o.ts;
     const actual = (arrive - o.ts) / 1000;
     if (actual < 10 || o.sec < 30) continue;
-    samples.push({ route: o.route, trk: obs, pred: o.sec, ratio: actual / o.sec });
+    const ictMin = (((Math.floor(o.ts / 60000) + 420) % 1440) + 1440) % 1440;
+    const isOffPeak = ictMin >= 1200 || ictMin < 390; // 20:00 - 06:30 ICT
+    samples.push({ route: o.route, trk: obs, pred: o.sec, ratio: actual / o.sec, isOffPeak });
   }
 }
 const med = (a) => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
@@ -60,6 +62,8 @@ const curve = (list, minN, minTracks = 0) => {
   return pts;
 };
 const all = curve(samples, 30);
+const peak = curve(samples.filter((s) => !s.isOffPeak), 30, 12);
+const offPeak = curve(samples.filter((s) => s.isOffPeak), 30, 12);
 const routes = {};
 const byRoute = new Map();
 for (const s of samples) { if (!byRoute.has(s.route)) byRoute.set(s.route, []); byRoute.get(s.route).push(s); }
@@ -67,7 +71,13 @@ for (const [r, list] of byRoute) {
   const c = curve(list, 30, 12); // per-route needs >= 12 distinct tracks (samples within a track are correlated)
   if (c.some(Boolean)) routes[r] = c;
 }
-writeFileSync(out, JSON.stringify({ version: 1, fitted: new Date().toISOString().slice(0, 10), samples: samples.length, tracks: arrivedTracks.size, all, routes }) + '\n');
+const payload = { version: 1, fitted: new Date().toISOString().slice(0, 10), samples: samples.length, tracks: arrivedTracks.size, all };
+if (peak.filter(Boolean).length >= 2) payload.peak = peak;
+if (offPeak.filter(Boolean).length >= 2) payload.offPeak = offPeak;
+payload.routes = routes;
+writeFileSync(out, JSON.stringify(payload) + '\n');
 console.log(`samples=${samples.length} tracks=${arrivedTracks.size}`);
 console.log('all:', JSON.stringify(all));
+if (payload.peak) console.log('peak:', JSON.stringify(payload.peak));
+if (payload.offPeak) console.log('offPeak:', JSON.stringify(payload.offPeak));
 console.log('routes with own curve:', Object.keys(routes).join(',') || '(none)');
